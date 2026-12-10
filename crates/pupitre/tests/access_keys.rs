@@ -4,12 +4,20 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-mod access_support;
-
-use access_support::*;
-use procurauth_core::jws::{SigningKey, ed25519_public_pem};
+use procurauth_core::jws::{KeySet, SigningKey, ed25519_public_pem};
 use pupitre::access::{check_public_keys, parse_public_keys};
 use serde_json::{Value, json};
+
+const P256_PUBLIC_PEM: &str = include_str!("access_data/edge-p256.pub");
+
+/// The JWK Set of the edge: the Ed25519 key `ed-1` and the ES256 key `es-1`.
+fn jwks_two() -> String {
+    let ed = SigningKey::from_ed25519_seed(&[7; 32]);
+    let es = SigningKey::from_es256_scalar(&[9; 32]).unwrap();
+    let set = KeySet::from_keys(vec![ed.public_key(Some("ed-1")), es.public_key(Some("es-1"))]);
+    let keys: Vec<Value> = set.keys().iter().map(|k| k.to_jwk()).collect();
+    json!({"keys": keys}).to_string()
+}
 
 fn ed_pem(seed: u8) -> String {
     ed25519_public_pem(&SigningKey::from_ed25519_seed(&[seed; 32]).public_key(None)).unwrap()

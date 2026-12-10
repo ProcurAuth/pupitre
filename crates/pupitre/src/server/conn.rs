@@ -25,9 +25,7 @@ use super::headers::{self, new_request_id};
 use super::limits::{MAX_REFUSAL_TASKS, PARSER_HEAD_BYTES, PARSER_MAX_HEADERS, REFUSAL_WRITE_TIMEOUT};
 use super::pipeline;
 use super::response::Response;
-use super::state::AppState;
-use crate::access::Access;
-use pupitre_store::Store;
+use super::state::State;
 
 struct Times {
     last_activity: Instant,
@@ -40,6 +38,11 @@ struct Times {
 pub struct ConnShared {
     times: Mutex<Times>,
     in_flight: AtomicU32,
+    /// Wakes the loop of the connection when a deadline can be nearer than the one it waits for.
+    wake: tokio::sync::Notify,
+    /// The place of the connection in the count of `server.max_connections`. The task of each request holds this
+    /// value, so the place stays taken until the last request of the connection ends (7.10).
+    _slot: Option<ConnGuard>,
 }
 
 /// Why the server closed a connection.
@@ -65,10 +68,20 @@ enum Verdict {
 impl ConnShared {
     /// The clock of a new connection. The first head has the header time from now.
     pub fn new() -> Arc<ConnShared> {
+        Self::make(None)
+    }
+
+    fn holding(slot: ConnGuard) -> Arc<ConnShared> {
+        Self::make(Some(slot))
+    }
+
+    fn make(slot: Option<ConnGuard>) -> Arc<ConnShared> {
         let now = Instant::now();
         Arc::new(ConnShared {
             times: Mutex::new(Times { last_activity: now, head_started: Some(now) }),
             in_flight: AtomicU32::new(0),
+            wake: tokio::sync::Notify::new(),
+            _slot: slot,
         })
     }
 
@@ -82,6 +95,8 @@ impl ConnShared {
         t.last_activity = now;
         if self.in_flight.load(Ordering::SeqCst) == 0 && t.head_started.is_none() {
             t.head_started = Some(now);
+            // The header clock is now the one that counts, and its deadline can be the nearer one.
+            self.wake.notify_one();
         }
     }
 
@@ -101,6 +116,8 @@ impl ConnShared {
     pub fn request_finished(&self) {
         self.in_flight.fetch_sub(1, Ordering::SeqCst);
         self.times().last_activity = Instant::now();
+        // The connection is idle now: the loop of the connection must read the new deadline.
+        self.wake.notify_one();
     }
 
     fn verdict(&self, idle: Duration, header: Duration) -> Verdict {
@@ -216,13 +233,14 @@ where
                 }
             }
             _ = tokio::time::sleep_until(wake) => {}
+            () = shared.wake.notified() => {}
         }
     }
 }
 
-struct ConnGuard<A: Access, S: Store>(Arc<AppState<A, S>>);
+struct ConnGuard(Arc<State>);
 
-impl<A: Access, S: Store> Drop for ConnGuard<A, S> {
+impl Drop for ConnGuard {
     fn drop(&mut self) {
         self.0.connection_closed();
     }
@@ -277,10 +295,11 @@ async fn refuse(mut stream: TcpStream) {
 }
 
 /// The accept loop of `server.listen`. It ends when `stop_accept` becomes `true`; it then drops
-/// the listener. The connections that are open stay open until the graceful stop closes them.
-pub async fn accept_loop<A: Access + 'static, S: Store + 'static>(
+/// the listener. The connections that are open stay open until the graceful stop closes them. One count bounds the
+/// connections and the requests that run after their client closed the connection (7.10).
+pub async fn accept_loop(
     listener: TcpListener,
-    state: Arc<AppState<A, S>>,
+    state: Arc<State>,
     mut stop_accept: watch::Receiver<bool>,
     close_connections: watch::Receiver<bool>,
 ) {
@@ -302,7 +321,7 @@ pub async fn accept_loop<A: Access + 'static, S: Store + 'static>(
         };
         let _ = stream.set_nodelay(true);
         let open = state.connection_opened();
-        if open > max || state.inflight_requests() > max {
+        if open > max {
             state.connection_closed();
             if refusals.fetch_add(1, Ordering::SeqCst) < MAX_REFUSAL_TASKS {
                 let guard = RefusalGuard(refusals.clone());
@@ -316,13 +335,11 @@ pub async fn accept_loop<A: Access + 'static, S: Store + 'static>(
             }
             continue;
         }
-        let guard = ConnGuard(state.clone());
-        let shared = ConnShared::new();
+        let shared = ConnShared::holding(ConnGuard(state.clone()));
         let st = state.clone();
         let sh = shared.clone();
         let close_rx = close_connections.clone();
         tokio::spawn(async move {
-            let _guard = guard;
             let handler =
                 move |req: hyper::Request<Incoming>| pipeline::serve_request(st.clone(), sh.clone(), peer, req);
             run_connection(stream, shared, handler, times, close_rx).await;

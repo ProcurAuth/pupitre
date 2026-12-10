@@ -1,0 +1,11 @@
+---
+- name: Write a file in a controller play
+  hosts: host-c
+  connection: local
+  gather_facts: false
+  tasks:
+    - name: Write the render file
+      ansible.builtin.copy:
+        content: "controller play\n"
+        dest: "{{ pupitre_render_dir }}/note.txt"
+        mode: "0644"

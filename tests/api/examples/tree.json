@@ -1,0 +1,38 @@
+{
+  "volume": {
+    "counts": {
+      "playbooks": 2,
+      "inventories": 2,
+      "roles": 3,
+      "files": 41,
+      "refused": 1
+    },
+    "history_keep": 100,
+    "id": "main",
+    "inventories_dir": "inventories",
+    "path": "/srv/ansible",
+    "playbooks_dir": "playbooks",
+    "profile": "volume",
+    "refused_files": [
+      {
+        "path": "roles/web/tasks/legacy.yml",
+        "rules": [
+          "A1"
+        ]
+      }
+    ],
+    "rescan_interval_s": 5,
+    "revision": 17
+  },
+  "inventories": [
+    {
+      "name": "production",
+      "hosts_file": "inventories/production/hosts.yml"
+    }
+  ],
+  "playbooks": [
+    {
+      "path": "playbooks/site.yml"
+    }
+  ]
+}

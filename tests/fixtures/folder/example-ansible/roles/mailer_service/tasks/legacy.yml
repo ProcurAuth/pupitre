@@ -1,0 +1,11 @@
+---
+# These tasks run on the controller. The command lines of the real file are not shown here.
+- name: Read the old layout
+  ansible.builtin.stat:
+    path: /opt/mailer/legacy
+  register: _mailer_legacy
+
+- name: Move the old files
+  ansible.builtin.command: mv /opt/mailer/legacy /opt/mailer/old
+  delegate_to: localhost
+  when: _mailer_legacy.stat.exists

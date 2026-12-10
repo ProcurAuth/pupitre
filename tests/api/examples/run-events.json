@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "v": 1,
+      "seq": 1,
+      "t": "2026-12-09T09:10:01.200Z",
+      "kind": "playbook_start",
+      "playbook": "site.yml",
+      "check": false
+    },
+    {
+      "v": 1,
+      "seq": 2,
+      "t": "2026-12-09T09:10:01.300Z",
+      "kind": "play_start",
+      "play": "update web"
+    },
+    {
+      "v": 1,
+      "seq": 3,
+      "t": "2026-12-09T09:10:02.100Z",
+      "kind": "task_start",
+      "task": "Write the configuration file",
+      "action": "ansible.builtin.template",
+      "step": "9a2deff46ae163a6c486098a08b796b7f8d506fb0a25eeec025f306b33b79aeb"
+    },
+    {
+      "v": 1,
+      "seq": 4,
+      "t": "2026-12-09T09:10:03.000Z",
+      "kind": "host_result",
+      "host": "web-01",
+      "task": "Write the configuration file",
+      "status": "changed",
+      "step": "9a2deff46ae163a6c486098a08b796b7f8d506fb0a25eeec025f306b33b79aeb"
+    },
+    {
+      "v": 1,
+      "seq": 5,
+      "t": "2026-12-09T09:11:59.900Z",
+      "kind": "stats",
+      "hosts": {
+        "web-01": {
+          "changed": 4,
+          "failed": 0,
+          "ignored": 0,
+          "ok": 9,
+          "rescued": 0,
+          "skipped": 0,
+          "unreachable": 0
+        }
+      }
+    }
+  ],
+  "last_seq": 5,
+  "complete": true,
+  "truncated": false
+}

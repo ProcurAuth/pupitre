@@ -1,0 +1,112 @@
+---
+- name: "web or db serial 2"
+  hosts: "web:db"
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: "batch web or db serial 2"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order web or db serial 2"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "db then web percent"
+  hosts: "db:web"
+  gather_facts: false
+  serial: "50%"
+  tasks:
+    - name: "batch db then web percent"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order db then web percent"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "all but canary list"
+  hosts: "all:!canary"
+  gather_facts: false
+  serial: [1, "25%"]
+  order: reverse_inventory
+  tasks:
+    - name: "batch all but canary list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order all but canary list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "canary and web"
+  hosts: "web:&canary"
+  gather_facts: false
+  serial: 1
+  tasks:
+    - name: "batch canary and web"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order canary and web"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "star sorted"
+  hosts: "*"
+  gather_facts: false
+  order: sorted
+  serial: [2, 3]
+  tasks:
+    - name: "batch star sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order star sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "web or db reverse sorted"
+  hosts: "web:db"
+  gather_facts: false
+  order: reverse_sorted
+  serial: "40%"
+  tasks:
+    - name: "batch web or db reverse sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order web or db reverse sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "ungrouped"
+  hosts: "ops-01"
+  gather_facts: false
+  serial: 5
+  tasks:
+    - name: "batch ungrouped"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order ungrouped"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "serial as text"
+  hosts: "web"
+  gather_facts: false
+  serial: "3"
+  tasks:
+    - name: "batch serial as text"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order serial as text"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "no serial reverse"
+  hosts: "db:web"
+  gather_facts: false
+  order: reverse_inventory
+  tasks:
+    - name: "batch no serial reverse"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order no serial reverse"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true

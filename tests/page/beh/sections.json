@@ -1,0 +1,173 @@
+{
+ "note": "Each section of the behaviour checks belongs to a group. The runner runs the sections in this order. The section console reads the errors of the sections that ran before it.",
+ "sections": [
+  {
+   "name": "banned",
+   "group": "g0",
+   "file": "banned.mjs",
+   "title": "Banned strings in the built page"
+  },
+  {
+   "name": "header",
+   "group": "g2",
+   "file": "header.mjs",
+   "title": "The header"
+  },
+  {
+   "name": "theme",
+   "group": "g0",
+   "file": "theme.mjs",
+   "title": "The theme button and the themes"
+  },
+  {
+   "name": "new",
+   "group": "g2",
+   "file": "new.mjs",
+   "title": "The New menu"
+  },
+  {
+   "name": "kebab",
+   "group": "g2",
+   "file": "kebab.mjs",
+   "title": "The kebab menu"
+  },
+  {
+   "name": "tabs",
+   "group": "g2",
+   "file": "tabs.mjs",
+   "title": "The tabs and the buttons of the tab row"
+  },
+  {
+   "name": "selector",
+   "group": "g2",
+   "file": "selector.mjs",
+   "title": "The selector of the header"
+  },
+  {
+   "name": "host-menu",
+   "group": "g2",
+   "file": "host-menu.mjs",
+   "title": "The host chip and the host menu"
+  },
+  {
+   "name": "volume",
+   "group": "g2",
+   "file": "volume.mjs",
+   "title": "The Volume view"
+  },
+  {
+   "name": "rules",
+   "group": "g2",
+   "file": "rules.mjs",
+   "title": "The Rules page"
+  },
+  {
+   "name": "run",
+   "group": "g3",
+   "file": "run.mjs",
+   "title": "The Run tab: variables and notes"
+  },
+  {
+   "name": "popups",
+   "group": "g3",
+   "file": "popups.mjs",
+   "title": "The Check and Apply popups"
+  },
+  {
+   "name": "options",
+   "group": "g3",
+   "file": "options.mjs",
+   "title": "The Ansible options block"
+  },
+  {
+   "name": "command",
+   "group": "g3",
+   "file": "command.mjs",
+   "title": "The command preview"
+  },
+  {
+   "name": "run-layout",
+   "group": "g3",
+   "file": "run-layout.mjs",
+   "title": "The layout of the Run tab"
+  },
+  {
+   "name": "live",
+   "group": "g3",
+   "file": "live.mjs",
+   "title": "The live run and the signer state of the Run tab"
+  },
+  {
+   "name": "terminal",
+   "group": "g3",
+   "file": "terminal.mjs",
+   "title": "The terminal"
+  },
+  {
+   "name": "history",
+   "group": "g4",
+   "file": "history.mjs",
+   "title": "The History tab"
+  },
+  {
+   "name": "hosts",
+   "group": "g4",
+   "file": "hosts.mjs",
+   "title": "The Hosts tab"
+  },
+  {
+   "name": "details",
+   "group": "g4",
+   "file": "details.mjs",
+   "title": "The Details tab"
+  },
+  {
+   "name": "editor",
+   "group": "g4",
+   "file": "editor.mjs",
+   "title": "The colours of the text editors"
+  },
+  {
+   "name": "key-block",
+   "group": "g5",
+   "file": "key-block.mjs",
+   "title": "The key block of the popups"
+  },
+  {
+   "name": "keys-dialog",
+   "group": "g5",
+   "file": "keys-dialog.mjs",
+   "title": "The saved keys dialog"
+  },
+  {
+   "name": "signer",
+   "group": "g5",
+   "file": "signer.mjs",
+   "title": "The signer"
+  },
+  {
+   "name": "address",
+   "group": "g0",
+   "file": "address.mjs",
+   "title": "The state in the address"
+  },
+  {
+   "name": "layout",
+   "group": "g0",
+   "file": "layout.mjs",
+   "title": "The layout of the page"
+  },
+  {
+   "name": "front-review",
+   "group": "extra",
+   "file": "page_edge.mjs",
+   "title": "The checks added by the front review on the real binary"
+  },
+  {
+   "name": "console",
+   "group": "g0",
+   "file": "console.mjs",
+   "title": "No error in the console"
+  }
+ ]
+}

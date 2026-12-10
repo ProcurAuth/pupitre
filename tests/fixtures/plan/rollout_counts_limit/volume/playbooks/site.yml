@@ -1,0 +1,133 @@
+---
+- name: "pct 25"
+  hosts: "fleet"
+  gather_facts: false
+  serial: "25%"
+  tasks:
+    - name: "batch pct 25"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order pct 25"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "pct 10"
+  hosts: "fleet"
+  gather_facts: false
+  serial: "10%"
+  tasks:
+    - name: "batch pct 10"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order pct 10"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "pct 33"
+  hosts: "fleet"
+  gather_facts: false
+  serial: "33%"
+  tasks:
+    - name: "batch pct 33"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order pct 33"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "pct list"
+  hosts: "fleet"
+  gather_facts: false
+  serial: ["20%", "50%"]
+  tasks:
+    - name: "batch pct list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order pct list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "mixed list"
+  hosts: "fleet"
+  gather_facts: false
+  serial: [2, "100%"]
+  tasks:
+    - name: "batch mixed list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order mixed list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "number 4"
+  hosts: "fleet"
+  gather_facts: false
+  serial: 4
+  tasks:
+    - name: "batch number 4"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order number 4"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "number above count"
+  hosts: "fleet"
+  gather_facts: false
+  serial: 50
+  tasks:
+    - name: "batch number above count"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order number above count"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "pct above 100"
+  hosts: "fleet"
+  gather_facts: false
+  serial: "150%"
+  tasks:
+    - name: "batch pct above 100"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order pct above 100"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "zero percent"
+  hosts: "fleet"
+  gather_facts: false
+  serial: "0%"
+  tasks:
+    - name: "batch zero percent"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order zero percent"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "negative"
+  hosts: "fleet"
+  gather_facts: false
+  serial: -1
+  tasks:
+    - name: "batch negative"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order negative"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "list with zero"
+  hosts: "fleet"
+  gather_facts: false
+  serial: [3, 0]
+  tasks:
+    - name: "batch list with zero"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+    - name: "order list with zero"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true

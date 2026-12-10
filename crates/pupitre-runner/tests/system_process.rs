@@ -2,28 +2,32 @@
 //! Tests of `SystemProcess` with real child processes (4.17 to 4.19, 4.29): the environment, the
 //! files, the process group and the signals.
 
-mod support;
+mod executor_support;
 
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use pupitre_runner::child::{Phase, RunFolders, child_environment};
+use pupitre_runner::child::RunFolders;
 use pupitre_runner::process::{
     Child, Exit, Probe, ProcessControl, ProcessIdentity, SpawnSpec, StopSignal, SystemProcess,
 };
-use support::fixture;
 
 fn spec(dir: &Path, program: &str, args: &[&str]) -> SpawnSpec {
-    let settings = fixture::settings(dir);
+    let settings = executor_support::settings(dir, None);
     let folders = RunFolders::of(&settings, "018bcfe5-6801-7101-8101-010101010101");
     std::fs::create_dir_all(folders.run.join("home")).unwrap();
     SpawnSpec {
         program: program.into(),
         args: args.iter().map(|a| (*a).to_string()).collect(),
-        env: child_environment(&settings, &folders, Phase::Main),
+        env: vec![
+            ("PATH".to_string(), "/usr/bin:/bin".to_string()),
+            ("HOME".to_string(), folders.run.join("home").display().to_string()),
+            ("LANG".to_string(), "C.UTF-8".to_string()),
+        ],
         cwd: folders.run.clone(),
         output: folders.run.join("output.log"),
+        own_session: false,
     }
 }
 
@@ -42,7 +46,7 @@ fn proc_file(pid: u32, name: &str) -> Vec<u8> {
 /// 4.18: the child gets exactly the environment of 4.18 and no other variable. 4.19: the standard
 /// input is `/dev/null`, the output goes to `output.log` opened with `O_APPEND`, the child leads a new process group.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_child_gets_exactly_the_environment_of_4_18() {
+async fn p4_21_the_child_gets_exactly_the_given_environment() {
     let dir = tempfile::tempdir().unwrap();
     // The environment of this test process has other variables (`CARGO_HOME`, `HOME`): none reaches the child.
     assert!(std::env::var_os("PATH").is_some());
@@ -90,7 +94,7 @@ async fn the_child_gets_exactly_the_environment_of_4_18() {
 
 /// 4.23: the exit code of the child.
 #[tokio::test(flavor = "multi_thread")]
-async fn the_exit_code_is_read() {
+async fn p4_21_the_exit_code_is_read() {
     let dir = tempfile::tempdir().unwrap();
     let mut child = SystemProcess.spawn(&spec(dir.path(), "/bin/sh", &["-c", "exit 7"])).unwrap();
     assert_eq!(child.wait().await.unwrap(), Exit::Code(7));
@@ -103,7 +107,7 @@ async fn the_exit_code_is_read() {
 
 /// 4.4: a program that does not exist gives an error: the run gets `spawn_failed`.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_missing_program_gives_an_error() {
+async fn p4_21_a_missing_program_gives_an_error() {
     let dir = tempfile::tempdir().unwrap();
     assert!(SystemProcess.spawn(&spec(dir.path(), "/nonexistent/ansible-playbook", &[])).is_err());
 }
@@ -111,7 +115,7 @@ async fn a_missing_program_gives_an_error() {
 /// 4.19: `SIGTERM` goes to the process group, so a grandchild stops too. A child that ignores
 /// `SIGTERM` needs `SIGKILL`.
 #[tokio::test(flavor = "multi_thread")]
-async fn signals_go_to_the_process_group() {
+async fn p4_21_signals_go_to_the_process_group() {
     let dir = tempfile::tempdir().unwrap();
     // The shell ignores TERM, starts a grandchild, and prints its pid.
     let script = "trap '' TERM; /bin/sleep 60 & echo $!; wait";
@@ -134,7 +138,7 @@ async fn signals_go_to_the_process_group() {
 
 /// 4.29: a signal goes to a process only when the identity is the same. Another start time sends nothing.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_signal_needs_the_same_identity() {
+async fn p4_21_a_signal_needs_the_same_identity() {
     let dir = tempfile::tempdir().unwrap();
     let mut child = SystemProcess.spawn(&spec(dir.path(), "/bin/sleep", &["30"])).unwrap();
     let id = child.identity().clone();
@@ -150,7 +154,7 @@ async fn a_signal_needs_the_same_identity() {
 
 /// 4.19: the runner never kills the child when the handle goes away. A stop of Pupitre leaves the child alone.
 #[tokio::test(flavor = "multi_thread")]
-async fn a_dropped_handle_does_not_kill_the_child() {
+async fn p4_21_a_dropped_handle_does_not_kill_the_child() {
     let dir = tempfile::tempdir().unwrap();
     let child = SystemProcess.spawn(&spec(dir.path(), "/bin/sleep", &["30"])).unwrap();
     let id = child.identity().clone();

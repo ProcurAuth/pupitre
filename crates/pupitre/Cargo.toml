@@ -18,8 +18,8 @@ path = "src/main.rs"
 [dependencies]
 hclconf.workspace = true
 pupitre-core.workspace = true
-pupitre-store.workspace = true
 pupitre-runner.workspace = true
+pupitre-store.workspace = true
 tokio.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true
@@ -30,11 +30,14 @@ http.workspace = true
 bytes.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
+close_fds.workspace = true
 serde_json.workspace = true
 procurauth-pep.workspace = true
 procurauth-core.workspace = true
 
 [dev-dependencies]
+pupitre-store = { workspace = true, features = ["conformance"] }
+ring.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "macros"] }
 

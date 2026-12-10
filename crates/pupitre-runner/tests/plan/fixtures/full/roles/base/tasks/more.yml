@@ -1,0 +1,4 @@
+---
+- name: A task of an include
+  ansible.builtin.debug:
+    msg: "{{ item }}"

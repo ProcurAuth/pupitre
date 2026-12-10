@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Entry point of the role proxy_service.
+    options:
+      proxy_version:
+        type: str
+        required: true
+        description: Version tag, for example v1.2.3.

@@ -1,29 +1,18 @@
 # Operations
 
-This page tells how to run Pupitre in production. It covers the service, the network, the probes, the logs, the backup and the upgrade. It also lists the steps to find a problem. The deployment rules of 7.2 of the [specification](07-security-and-limits.md) are part of the security model. Follow them.
+This page tells how to run Pupitre: start, stop, logs, metrics, the stores, the runner node and the upgrade. The words in this page are the words of the [configuration reference](configuration-reference.md).
 
-## Deploy
+Pupitre can run playbooks as root on production hosts. Treat it as one of the most sensitive programs of your system. Read the [security model](SECURITY-MODEL.md) before you open the port to other people.
 
-A deployment has these parts:
+## Start and stop
 
-- the binary `pupitre` and the configuration file, with the mode 0600;
-- the store: three folders for the backend `files`, or a PostgreSQL database;
-- the key of the store, in a file or an environment variable that the configuration names;
-- on the runner node: `ansible-playbook` of ansible-core 2.19 or later (the start checks the version);
-- on the runner node: the SSH key, the file of pinned host keys, the work folder and a folder on `tmpfs` for the secrets;
-- a reverse proxy or an edge in front of the main listener.
+Run the binary with `pupitre serve --config <path>`. The path is absolute. The command checks the configuration, runs the start checks, opens the two ports and serves. A failed check stops the start before a port opens. The error names the key, the expected value and the value found.
 
-Make the store key with `openssl rand -hex 32`. All instances of one store MUST have the same key. Keep a copy in a safe place. A copy of the database without the key gives no secret value, and a different key stops the start.
+The user that runs Pupitre has no login session and no user manager of systemd. The start stops when `/run/user/<uid>/bus` or `/run/user/<uid>/systemd/private` exists for this user. Do not put this user in the group `docker`. Do not forward an SSH agent as this user.
 
-The runner node is a dedicated machine or container. Only its operators have a shell on it. It reaches each managed host, so protect it as a key vault.
+### A service unit
 
-The file of pinned host keys names each host `<environment>.<host>`, not by its address: `production.host-a ssh-ed25519 AAAA...`. Add one line when you add a host to an environment. A new address of a host needs no new line. Give each name the key of its own machine only.
-
-The child of a run has the user of Pupitre, so it can read each file of this user. A separate user for the child is the stronger setup.
-
-## Run as a service
-
-This unit file starts Pupitre with systemd. The key `KillMode=process` is important. It stops only the main process. A child `ansible-playbook` then lives on, and the next start adopts it.
+This unit file starts Pupitre with systemd.
 
 ```ini
 [Unit]
@@ -35,6 +24,10 @@ Wants=network-online.target
 User=pupitre
 ExecStart=/usr/local/bin/pupitre serve --config /etc/pupitre/pupitre.hcl
 KillMode=process
+Delegate=yes
+RuntimeDirectory=pupitre
+RuntimeDirectoryMode=0700
+RuntimeDirectoryPreserve=yes
 Restart=on-failure
 RestartSec=5s
 
@@ -42,105 +35,285 @@ RestartSec=5s
 WantedBy=multi-user.target
 ```
 
-The exit code 1 shows a configuration error or a failure. The runner node also exits with the code 1 when it loses the lease `runner`. `Restart=on-failure` then starts it again. A restart of a container kills the children, and the runs of the runner node become `lost`.
+- `KillMode=process` stops only the main process. The `ansible-playbook` child and the broker and signer of a run stay alive. The next start adopts them. The default `KillMode=control-group` kills them, and the runs become `lost`.
+- `Delegate=yes` gives Pupitre a subtree of cgroup v2. The value `delegated` of `runner.cgroup` needs it.
+- `RuntimeDirectory=pupitre` makes the folder `/run/pupitre` on `tmpfs`. Set `runner.secrets_dir` to this folder. Never use a folder below `/dev/shm`, because the sandbox gives `/dev/shm` to each run.
+- `RuntimeDirectoryPreserve=yes` keeps the folder of a run that the next start adopts.
+
+A restart of a container kills the children, so each run in progress becomes `lost`. Adoption needs the same machine and the same process namespace.
+
+### Stop
+
+Pupitre stops on `SIGTERM` or `SIGINT`. It writes `server.stop` with the signal name. It waits at most `server.shutdown_grace` for the requests in progress. A panic stops the process at once, because the release build uses `panic = "abort"`. A supervisor must restart Pupitre.
+
+### Adoption after a restart
+
+At start, the runner node reads each run that it owns and that is `running`. It adopts a run when the child is the same process: the boot id and the start time of the process are the same. It then reads the output from the offset that the store holds.
+
+- A run with a child that is gone becomes `lost` with the reason `process_gone`. The hosts can be in a half state.
+- An adopted run has no relay. Its open SSH connections continue. Each new connection fails, and its host becomes `unreachable`. The run ends with its child or at `runner.run_timeout`.
+- The record of an adopted run keeps the key exchange methods that the runner node wrote before the restart.
+- The seal key is a new key at each start. A run that is still `starting` and has sealed inputs for the old key ends with `sealed_unreadable`.
+- A record with no valid MAC is not adopted. The run ends `failed` with `record_not_authentic`.
 
 ## Network
 
-Pupitre opens two listeners. Both use plain HTTP. Pupitre has no TLS on its listeners: the edge or the proxy does TLS.
+| Listener | Key | What it serves | Who reaches it |
+| --- | --- | --- | --- |
+| Main | `server.listen` | The page and the API | Only the edge or the proxy |
+| Ops | `server.ops_listen` | `/livez`, `/readyz` and `/metrics` | Only the operator network |
 
-| Listener | Key | Routes |
-| --- | --- | --- |
-| Main | `server.listen` | The page, the API and the two ProcurAuth routes |
-| Ops | `server.ops_listen` | `/livez`, `/readyz` and `/metrics` |
+Pupitre has no TLS. The edge or the proxy must give HTTPS to the page, because the page key needs a secure context (`HTTPS` or `localhost`). For secrecy against a future quantum computer, set the edge to offer the hybrid key exchange `X25519MLKEM768`.
 
-The main listener serves a request only when its header `Host` is in `server.allowed_hosts`. This stops an attack with a rebound DNS name. Another value gets `421 misdirected_request`.
+The main listener checks the header `Host`. The key `server.allowed_hosts` lists the values that it serves. The key is necessary when `server.listen` is not a loopback address. The proxy must send the public name in `Host`, and the list must hold that name. A request with another name gets `421 misdirected_request`.
 
-When `server.listen` is a loopback address, the key is optional. The default is `localhost`, `127.0.0.1`, `[::1]` and the address of the listener. For any other address, the key is necessary. List the public name of the service. The proxy MUST send that name in `Host`.
+The ops listener has no check of `Host`. Put it on a network that no browser reaches. The edge never routes to it.
 
-The edge MUST NOT reach the ops listener. A network rule must enforce this. The two listeners have different ports. Only the edge or the proxy reaches the main listener.
+In the mode `open`, a reverse proxy must authenticate each person before the main listener. Pupitre then trusts each request.
 
-Pupitre connects out to these hosts only: the PDP, the PostgreSQL server, the OTLP collector and the managed hosts. It makes no request to the internet.
-
-## Health probes
+## Probes
 
 | Route | Answer |
 | --- | --- |
-| `GET /livez` | `200` with `ok` while the process serves |
-| `GET /readyz` | `200` with `ok`, or `503` with the code of the first check that fails |
+| `GET /livez` | `200` and the body `ok` while the process serves |
+| `GET /readyz` | `200` and `ok` when each check holds. Else `503` and the name of the first check that fails. |
+| `GET /metrics` | The metrics in the Prometheus text format |
 
-`/readyz` has three checks: `store` (the store is open), `catalog` (the last load is within the limits) and `runner_lease` (on the runner node, the node holds the lease). A PDP outage never changes `/readyz`.
+The checks of `/readyz` are three:
 
-The command `import --write` writes each document in its own transaction. On the backend `postgres`, each of them takes the barrier of 2.38 in shared mode, and a poll waits only for the transaction in flight. A poll that runs during an import can load some of the documents only. The catalog then shows the errors of the rules across documents until the next poll. Run `import` when nobody edits the environment.
+- `store`: the store is open and answers. This is the result of the last poll.
+- `volume`: in the profile `volume`, the last scan of the folder is within the limits of the `limits` block.
+- `runner_lease`: when `runner.execute = true`, the runner loop has started. The flag never goes back to false.
 
-When a host or an environment is deleted, remove its lines `<environment>.<host>` from the file `runner.known_hosts_file`. An id that is made again would get the old key.
+A PDP outage never changes `/readyz`.
 
-## Logs, metrics and traces
+## Logs
 
-Pupitre writes the log on the standard error: one JSON object on each line, with `t`, `level` and `event`. A line never holds a secret, a token or a value of a document. At each start, the line `server.config` holds the effective configuration with the secrets hidden. The warnings `access.mode_open`, `access.pdp_plain_http`, `runner.apply_in_open_mode` and `telemetry.plain_http` come at each start.
+Pupitre writes the log on the standard error. Each line is one JSON object. A line has `t`, `level`, `event` and the fields of the event. A line of a request also has `request_id`. The key `log.level` is the lowest level that Pupitre writes.
 
-| Event | Meaning |
-| --- | --- |
-| `http.request` | One request, with the route, the status and the duration |
-| `access.decision` | One question to the PDP and its answer |
-| `document.write` | A write: the key, the version, the etags and the key paths that changed |
-| `secret.write` | A write of a secret: the scope, the name and the fingerprint |
-| `run.queued`, `run.started`, `run.finished`, `run.cancel` | The life of a run |
-| `run.adopted`, `run.lost` | A run after a restart |
-| `runner.lease_lost`, `runner.store_error` | A fault of the runner node |
+A log line never holds a secret, a token, the content of a file or a value that a person typed. Only the event `access.decision` names a person, in the field `subject`.
 
-The ops listener gives metrics in the Prometheus text format at `/metrics`. The main ones are `pupitre_http_requests_total`, `pupitre_pdp_requests_total`, `pupitre_store_errors_total`, `pupitre_runs_total`, `pupitre_runs_queued`, `pupitre_runs_running` and `pupitre_runs_oldest_queued_seconds`. A label never holds a subject, a node id or a value.
+These events are the first ones to watch.
 
-With `telemetry.enabled = true`, Pupitre exports spans with OTLP over HTTP to the endpoint of the file. It sets each value from the file, never from an `OTEL_*` variable.
-
-## Several instances
-
-The backend `postgres` serves two or more instances. They share the database and the same store key. Set `runner.execute = true` on exactly one of them: the runner node. A second instance with `runner.execute = true` stops at start with the message `another runner node holds the lease until <time>`. The other instances serve the API and write the runs as `queued`.
-
-The backend `files` serves one instance. It is the runner node, so `runner.execute` must be `true` when `runner.enabled = true`.
-
-## Back up
-
-| Data | Backend `files` | Backend `postgres` |
+| Event | Level | What it means |
 | --- | --- | --- |
-| Documents and history | The documents folder. It can be a Git checkout. | The database |
-| Secrets | The secrets folder. Its values are in clear text. | The database. The values are encrypted. |
-| Runs | The runs folder | The database |
-| Key of the store | A file or a variable that the configuration names | The same |
+| `server.start`, `server.config`, `server.stop` | info | The start, the effective configuration with the secrets hidden, and the stop. |
+| `access.mode_open`, `runner.apply_in_open_mode`, `runner.sandbox_none`, `access.pdp_plain_http`, `telemetry.plain_http` | warn | A setting that weakens the deployment. Pupitre writes each one at each start. |
+| `run.created`, `run.started`, `run.finished` | info | The life of a run. `run.finished` has the status, the reason and the run hash. |
+| `run.refused` | warn | A run got `host_busy` or `runner_busy`. |
+| `run.lost`, `run.adopted` | warn | A run was lost or adopted after a restart or a change of the runner node. |
+| `run.signer_lost` | warn | The page was away for `runner.signer_lost_grace`, so the run stopped. |
+| `run.ssh` | warn | The broker refused or lost a connection. The field `reason` is `peer`, `request`, `host_key`, `connect`, `kex`, `auth`, `timeout` or `limit`. |
+| `run.module_refused` | warn | A task used a module that `playbooks.modules` does not list. |
+| `runner.lease_taken`, `runner.lease_lost` | info, warn | The runner lease moved (profile `postgres`). |
+| `runner.store_error`, `store.unavailable`, `volume.poll_failed` | error, warn | The store failed. |
+| `volume.limit_exceeded`, `volume.rescan_rejected` | error, warn | The folder is above a limit, or the rescan refused a changed file. |
+| `store.mac_invalid`, `relay.mac_refused`, `lease.seal_key_refused` | warn | A row of the store has a wrong MAC. Someone wrote the store, or the keys differ. |
+| `file.written`, `file.edit`, `file.changed` | info | A write of a file, a value edit, or an external change that the rescan found. |
 
-When the documents folder is a Git checkout, commit `pupitre-store.json`, `environments/` and `.history/`. Put `.lock` and `.tmp/` in `.gitignore`. Only the process that holds the lock uses them.
+Part 6 of the [specification](SPECIFICATION.md) lists each event with its fields.
 
-The command `export` writes the documents and their versions into an empty folder for a review in Git. It writes no secret and no run. The command `copy-store` copies a whole store, with the secrets, into an empty store.
+## Metrics
+
+`GET /metrics` on the ops listener gives these metrics. No label holds a person, a node id, a host name or a value.
+
+| Metric | Type | Labels |
+| --- | --- | --- |
+| `pupitre_http_requests_total` | counter | `route`, `status` |
+| `pupitre_http_request_seconds` | histogram | `route` |
+| `pupitre_pdp_requests_total` | counter | `result` |
+| `pupitre_pdp_cache_hits_total` | counter | |
+| `pupitre_store_errors_total` | counter | `method` |
+| `pupitre_runs_total` | counter | `mode`, `status` |
+| `pupitre_runs_live` | gauge | |
+| `pupitre_runs_refused_total` | counter | `code` |
+| `pupitre_signatures_total` | counter | `result` |
+| `pupitre_volume_refused_files` | gauge | |
+| `pupitre_plans_total` | counter | `status` |
+| `pupitre_plan_seconds` | histogram | |
+| `pupitre_telemetry_spans_dropped_total` | counter | |
+
+With `telemetry.enabled = true`, Pupitre also exports spans with OTLP over HTTP. Set each telemetry value in the file. Pupitre never reads an `OTEL_*` variable.
+
+## The profile `volume`: the folder and the SQLite file
+
+The folder is the Ansible folder. The SQLite file keeps the run state. Keep both on a local disk. A network file system is not supported: the locks are a best effort and WAL needs shared memory.
+
+- At start, Pupitre takes an exclusive `flock` on the root of the folder and on the file `<storage.sqlite.path>.lock`. A second instance on the same folder fails to start with a message that names the key.
+- The folder must be a folder mount. A single-file bind mount stops the start.
+- Pupitre writes the edited files and the folder `.history/`. It writes no other file in the folder. The folder `.history/` holds one file for each version of each path. Add `.history/` to the ignore file of Git if the folder is a repository.
+- Pupitre ignores each name that starts with a dot. It never reads or writes a folder of `storage.volume.excluded_dirs`.
+- The rescan finds a change that another tool makes, for example `git pull`. The period is `storage.volume.rescan_interval`. The rescan makes no version. The next write of the path stores the external version.
+- A file that a rule of the safe subset refuses stays in the tree, marked in red. It blocks Check and Apply only for the pairs that use it.
+- The SQLite file uses WAL. The keys `storage.sqlite.path` and `storage.sqlite.max_bytes` set the place and the size limit. At the size limit, a new run gets `store_over_limit`.
+- A folder that is above a limit of the `limits` block stops the start in this profile. After the start, Pupitre keeps the last good model and writes `volume.limit_exceeded`. A write then gives `store_over_limit`. Remove the extra files in the folder.
+
+## The profile `postgres`: the database
+
+PostgreSQL holds the files, their versions and the run state. Several instances share the database. Each instance serves the page and the API.
+
+- Make an empty database and an account. At the first start, Pupitre makes the base schema in one transaction and writes the key check.
+- Use one database for one volume, and let only Pupitre connect to it. The tables are in the schema `pupitre`. Pupitre stops at start when another account, that is not a superuser, has the right `CREATE` on this schema. Pupitre also stops when the database holds a second volume.
+- Set `storage.postgres.sslmode = "verify-full"` for each database that is not on the same host. Then give the blocks `tls.ca_file` and `tls.server_name`. With `disable`, the password and the data cross the network in clear text.
+- All instances of one store must have the same `storage.secret_key`. A different key stops the start with the message `storage.secret_key does not match the key of the store`.
+- The poll period is `storage.postgres.poll_interval`. An instance sees a change of a file at its next poll. A transaction that stays open can delay the poll up to `storage.postgres.statement_timeout`.
+- The account of `serve` can write files, and files run as code. It can also insert run rows. The MAC of a run record makes the runner refuse a forged run.
+- During a failover of PostgreSQL, a wait for a signature can end at `runner.ssh_sign_timeout`. The host then becomes `unreachable`.
+- A folder that is above a limit does not stop the start. The model keeps no file, a write gives `store_over_limit` and `/readyz` fails with `store`. The model loads again at each poll. Remove the extra rows outside the API.
+
+## The runner lease
+
+In the profile `postgres`, one instance at a time is the runner node. It holds the lease `runner`. Each instance with `runner.execute = true` tries to take the lease. It tries again at each `runner.lease_ttl / 3`.
+
+- Each write of the state of a run carries the `generation` of the lease. The store refuses a write with another `generation`. A paused node that wakes after a takeover cannot write.
+- When the renew of the lease fails for `runner.lease_ttl`, the runner node stops each child. It writes `runner.lease_lost`. It then polls the lease again, as an instance that serves.
+- When another instance takes the lease, it marks each run of the old node `lost` with the reason `node_changed`. It does this `runner.lease_ttl` plus `runner.cancel_grace` after the take, not before.
+- A node that pauses can start one child after the takeover. The fences stop it at its first write, and the page signs nothing for it.
+- An instance with `runner.execute = false` never starts a run. It still accepts run requests and writes them in the store.
+
+The profile `volume` has no lease. The one instance is the runner node. The keys `runner.lease_ttl` and `runner.input_ttl` are forbidden there.
+
+## The runner node
+
+The runner node is a dedicated machine or container. Only its operators have a shell on it. It reads the files of each run and the vault password. It makes the SSH connections of each run. Protect it as a key vault.
+
+### What the node needs
+
+- Linux 6.12 or later with Landlock of ABI 6, for `runner.sandbox = "landlock"`. A kernel that cannot enforce it stops the start.
+- ansible-core 2.19 or 2.20. With the sandbox `landlock`, a later version stops the start. The reason is a fact of ansible-core 2.21: it makes a Unix socket below `TMPDIR`, and the sandbox refuses it.
+- The `ssh` client of OpenSSH 8.9 or later.
+- A file `runner.known_hosts_file` with one line for each host name of the inventory, never for an address.
+- `runner.ansible_python` with the path of the interpreter that `ansible-playbook --version` shows as `python version`.
+- `runner.secrets_dir` on `tmpfs`, outside `/dev/shm`, with the mode 0700 and at most 25 bytes in the path.
+
+### Network rules
+
+The sandbox does not control UDP. A run can send data out in DNS queries. Add a network rule on the runner node. Let it reach only the SSH ports of the hosts and one DNS resolver.
+
+### The cgroup
+
+The key `runner.cgroup` is `delegated` or `none`.
+
+- With `delegated`, the node makes one cgroup for each run below the subtree that the service manager gave. The cgroup has `pids.max` from `runner.run_max_pids` and `memory.max` from `runner.run_max_memory`. A cancel or an end writes `cgroup.kill`, so each process of the run ends.
+- With `none`, the node stops the tree of the child with signals. A process that leaves this tree can live after the run.
+
+At start, a node with `delegated` moves its own process to the cgroup `<base>/main`, enables `+pids +memory` and removes the empty cgroups of old runs. It stops when it cannot do this. In a container, the cgroup v2 folder must be writable for the user of Pupitre.
+
+### Known hosts
+
+The broker connects only to hosts with a pinned key. It finds the key by the inventory host name. A line with a pattern, a hashed name, `@cert-authority` or `@revoked` is ignored. Pupitre does not check the lines at start. Remove the line of each host that you delete from the inventory. A line that gives one key to two names joins those names.
+
+### Host locks and the cap of runs
+
+A run holds its hosts when it is an Apply, or when it is a Check with a task that has `check_mode: false`. A plain Check holds nothing. Each host gives two lock keys: the host name and the address with the port. A run that conflicts with a live run gets `409 host_busy`, with the host names and the id of the run that holds them.
+
+The key `runner.max_parallel` is the most live runs. At the cap, a new run gets `409 runner_busy`. Pupitre keeps no queue. The person starts the run again later.
+
+### Protected files
+
+The node stops at start when a protected file is in a path that the sandbox reads. The protected files are the configuration file, the files of `_file` values and the folders of the store. Keep them in `/etc/pupitre`. Do not put them in `/usr` or in a path of `runner.sandbox_read_paths`.
+
+### Cleanup
+
+- After a run ends, the node deletes the oldest final runs above `runner.runs_keep`, with their rows. It then removes the run folder of each run that the store no longer holds.
+- The private folder, the vault password file and the relay rows of a run go at the end of the run.
+- At start, the node removes each private folder that is not the folder of an adopted run.
+- At start and after each run, the node removes each entry in `/dev/shm` that no active run made. Mount `/dev/shm` with a small `size`.
+- The node never removes the folder of a run that is `starting` or `running`.
+
+The raw output of a run and the raw difference of a Check stay on the disk of the node until the cleanup. They can hold a secret. Only the operators of the node must read them.
+
+## Post-quantum key exchange
+
+The broker offers the SSH key exchange `mlkem768x25519-sha256` first. It joins ML-KEM-768 and X25519. A recorded session stays secret against a future quantum computer, if the host also has the method. The key `runner.ssh_kex_policy` has no default. You must set it. It has two values.
+
+- `prefer`: the broker offers `mlkem768x25519-sha256` first. Then it offers `curve25519-sha256`, the same name with the suffix `@libssh.org`, `ecdh-sha2-nistp256` and `ecdh-sha2-nistp384`. A host without the first method gets a classical session.
+- `require`: the broker offers only `mlkem768x25519-sha256`. A host without it fails with the reason `kex`. Ansible marks the host `unreachable`, and the message holds the reason.
+
+These limits apply:
+
+- OpenSSH has the method from version 9.9. A host with an older OpenSSH stays classical with `prefer` and fails with `require`.
+- The stock `sshd` of Debian 12 and of Ubuntu 24.04 is such a host.
+- The broker also needs the strict key exchange of OpenSSH. A host that does not send `kex-strict-s-v00@openssh.com` fails with the reason `connect`. OpenSSH 9.6 has it.
+- The user authentication and the host keys stay classical. OpenSSH has no post-quantum user key.
+- The seal of the vault password uses X25519. A quantum computer can open a copy of a sealed row later.
+- The TLS clients of Pupitre (PostgreSQL, the PDP, the OTLP collector) use classical key exchanges only.
+- A proxy that removes the method from the lists of both sides breaks the signature of the host. The reason is `host_key`.
+
+The record of each run keeps the method of each host. The History tab shows it. The record keeps the first method of a host. A later classical key exchange replaces a post-quantum method, so a host never shows as post-quantum when one of its key exchanges was not.
+
+To start with `prefer`, check each host. Run `ssh -vv <host> 2>&1 | grep mlkem` from a machine with OpenSSH 9.9 or later. Move to `require` when each host of the inventories has the method.
+
+## Move a folder: `import-volume` and `export-volume`
+
+These two commands work in the profile `postgres` only. With the block `storage.sqlite`, they stop with exit code 1. Each path is absolute.
+
+```sh
+pupitre import-volume --config /etc/pupitre/pupitre.hcl --from /srv/ansible
+pupitre export-volume --config /etc/pupitre/pupitre.hcl --to /srv/ansible-export
+```
+
+- `import-volume` reads the folder with the layout keys of `storage.volume`. In one transaction, it writes each file as a version of kind `import`. It writes each file of the store that the folder does not hold as a version of kind `delete`. A failed import changes nothing.
+- The import stops before it writes in four cases. The folder holds a file that is not regular. A file is above `limits.max_file_bytes`. A path has more than 1024 bytes. The folder has more files or bytes than `limits.max_volume_files` or `limits.max_volume_bytes` give. The message names the path.
+- A regular file that breaks a rule of the safe subset is imported. It is refused in the store too, and the command prints a warning with its path.
+- `export-volume` writes the current files to an empty folder, from one consistent state. It stops when the folder is not empty.
+- Neither command moves runs or stored keys. Both can run while instances serve. An instance sees an import at its next poll.
+- The commands read the `_env` and `_file` values of the block `storage` only.
+
+There is no command that moves a folder between the profile `volume` and the profile `postgres` in one step. Use the folder as the exchange point. Use `import-volume` to go to `postgres`, and `export-volume` to return. The run state does not move.
+
+## Backup
+
+- Profile `volume`: copy the Ansible folder with your usual tool, and the key of the store. Pupitre makes the SQLite file in WAL mode. Stop Pupitre to copy the file, or use the backup API of SQLite. The folder `.history/` keeps the versions.
+- Profile `postgres`: copy the database with your usual tool, and the key of the store.
+- A backup holds the files and the run output in clear text. The vault files keep their values encrypted. The stored keys on the server are encrypted by the page. The vault password is never stored in clear.
+- A store needs the same `storage.secret_key` that made it. Keep a copy of the key in a safe place.
 
 ## Upgrade
 
-1. Read the [changelog](../CHANGELOG.md). A line `BREAKING:` gives the step to take.
-2. Stop the instances.
-3. Replace the binary.
-4. Run `pupitre migrate --config <path>`. It changes the store to the version of the binary. On a current store it changes nothing.
-5. Start the instances.
+**The store of 0.1.0 is not read.** Version 0.1.1 changed the store. The base schema of the store has the version 3. A store of an earlier schema stops the start with a message that names the store and tells you to make a new one. Pupitre has no migration and no import tool for an earlier store.
 
-A store with an older version stops the start with the message `run pupitre migrate`. A store with a newer version stops it with `the store is newer than this binary`. Before 1.0, a minor version can change a key, a route or a format.
+To go from 0.1.0 to 0.1.1:
+
+1. Keep your Ansible folder. It is a normal Ansible folder.
+2. Make a new configuration file. The old keys are not valid. Run `pupitre print-reference --format hcl --profile volume` to get a complete file, and edit it.
+3. Use a new SQLite file or an empty database. Do not point the new version at the old store.
+4. Run `pupitre check-config`, then start the new version.
+
+The 0.1.1 version removes the features of 0.1.0. [CHANGELOG.md](../CHANGELOG.md) lists them.
+
+For a later upgrade in the same schema:
+
+1. Download the new archive and check it against `SHA256SUMS`.
+2. Replace the binary and restart the service. With `KillMode=process`, a run in progress continues and the new process adopts it.
+3. In the profile `postgres`, upgrade the instances one at a time. Stop the runner node only when no run is live. When the lease moves, the new runner node marks the runs of the old node `lost`.
+
+A store of a later schema stops the start with the message `the store is newer than this binary`. A SQLite file whose `application_id` is not `PUPI` stops the start.
 
 ## Find a problem
 
-| Symptom | Cause and step |
+| Symptom | Cause and action |
 | --- | --- |
-| The start stops and names a key | A configuration error. Run `check-config` and read the message. |
-| `the folder <path> is locked by another process` | A second process uses the folders of the backend `files`. Stop it. |
-| `storage.secret_key does not match the key of the store` | The key is not the key that made the store. Use the right key. |
-| `run pupitre migrate` | The store schema is old. Run `migrate`. |
-| `another runner node holds the lease until <time>` | Another instance is the runner node. Set `runner.execute = false` here. |
-| A run stays `queued` | No runner node is up, or the environment has a run. The metric `pupitre_runs_oldest_queued_seconds` shows the age. |
-| `503 run_queue_full` | `runner.max_queued_runs` runs wait. Wait, or cancel runs. |
+| The start stops with an error that names a key | Read the key, the expected value and the value found. Run `pupitre check-config`. |
+| `421 misdirected_request` | The `Host` header is not in `server.allowed_hosts`. Add the public name of the proxy. |
+| `403 cross_site_request` | A request came from another origin. Check that the proxy keeps `Origin` and `Host` and sends one public name. |
+| The start stops on `runner.secrets_dir` | The path is not on `tmpfs`, is below `/dev/shm`, has a mode other than 0700, or has more than 25 bytes. |
+| The start stops on `runner.sandbox` | The kernel has no Landlock of ABI 6, or ansible-core is 2.21 or later. |
+| The start stops on `runner.ansible_python` | The key is not the interpreter that `ansible-playbook --version` shows. |
+| The start stops on `runner.cgroup` | The service manager gave no delegated subtree with `pids` and `memory`. Check `Delegate=yes`. |
+| `503 runner_unavailable` | `runner.enabled` is `false`, or no node holds the lease. |
+| `409 host_busy` | A live run holds a host of this run. Wait for it, or stop it. |
+| `409 runner_busy` | The count of live runs is at `runner.max_parallel`. Start the run again later. |
 | `403 apply_disabled` | The mode is `open` and `runner.allow_apply_in_open_mode` is `false`. |
-| `409 check_required`, `check_used`, `check_too_old` | The guard of an apply refuses. Start a new check run. |
-| A run fails with `snapshot_changed` | A value or a playbook changed after the check. Start a new check run. |
-| A host is `unreachable` with `Host key verification failed` | The file of pinned keys has no line `<environment>.<host>` with the key of this host, or the address is the address of another machine. Check the line and the address. |
-| A run fails with `invalid_values` and `no template marker` | A stored text holds `{{`, `{%` or `{#`. Change the value. |
-| A run is `lost` with `process_gone` | Pupitre restarted and the child did not live. Check the hosts by hand. |
-| `503 pdp_unavailable` | The PDP gives no valid answer. The writes and the runs wait for it. |
-| `/readyz` gives `503` | The code names the check: `store`, `catalog` or `runner_lease`. |
-| `503 store_over_limit` | The store holds more than a limit, for example after a Git pull added a file. A `PUT` and a `POST` wait. Delete a visible document, or remove the extra files (backend `files`) or rows (backend `postgres`) outside the API. The next poll recovers. |
-| A run record has `output_truncated` | The output is above `runner.max_log_bytes`. The full output stays on the runner node. |
-
-The log line of each refusal has the request id. The answer has the same id in the header `X-Request-Id`.
+| `file_refused` | A file of the pair breaks a rule of the safe subset. Open the Rules page to read the rule. |
+| A host is `unreachable` with the reason `host_key` | The key of the host is not in `runner.known_hosts_file` under its inventory host name, or the key changed. |
+| A host is `unreachable` with the reason `kex` | `runner.ssh_kex_policy = "require"` and the host has no post-quantum method. |
+| A host is `unreachable` with the reason `connect` | The host does not do the strict key exchange, or the port is not in `runner.ssh_ports`. |
+| A host is `unreachable` with the reason `auth` | The page did not sign in time, or the host does not trust the key. Check `runner.ssh_sign_timeout`. |
+| A run ends with `signer_lost` | The page closed or lost the network for `runner.signer_lost_grace`. Keep the page open during a run. |
+| A run ends with `sealed_unreadable` or `inputs_expired` | The runner node restarted or moved before it opened the vault password. Start the run again. |
+| A run ends with `record_not_authentic` | The MAC of the record is wrong. Check `storage.secret_key` and who writes the store. |
+| A run ends `lost` with `process_gone` or `node_changed` | The child was gone after a restart, or the lease moved. The hosts can be in a half state. Check them. |
+| A run is `failed` with the event `run.module_refused` | A task used a module that `playbooks.modules` does not list. Add the module to the configuration, or change the task. |
+| The page cannot keep a key | The page is not in a secure context. Use HTTPS or `localhost`. |
+| `store_over_limit` | The folder or the SQLite file is above a limit. Remove files, or change the limit. |

@@ -28,7 +28,7 @@ The script `scripts/check.sh` runs all the checks of the CI jobs `rust` and `doc
 - The specification in `docs/` is the reference. A change of behavior changes the paragraph that describes it. The code and the tests cite the paragraph numbers.
 - Each dependency has an exact version in `Cargo.toml` and one line with its reason. Add a dependency only when the code that it replaces is larger or less strict.
 - The program reads its configuration from the HCL file only. It reads an environment variable only when the file names it with an `_env` key. A change of the configuration changes the table of keys in `crates/pupitre/src/config/keys.rs`. Make the reference again with `pupitre print-reference --format markdown`.
-- The program never runs a playbook that the configuration file does not list. No document of the store names a program or a path.
+- The program starts only `runner.ansible_playbook`, the helper of the plan and its own commands of 4.36.
 - The page has no framework, no build step and no request to another origin.
 - The code forbids `unsafe`. The code has no `todo!`, no `unimplemented!` and no `dbg!`.
 - Add `SPDX-License-Identifier: MIT OR Apache-2.0` as the first comment of each new Rust, script or test file.

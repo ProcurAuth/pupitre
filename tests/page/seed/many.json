@@ -1,0 +1,5247 @@
+{
+ "note": "Demo data of the page tests. Every name is invented. Part 5 of the specification gives the routes that read it.",
+ "now": "2026-12-06T10:00:00.000Z",
+ "many": true,
+ "root": "example-ansible",
+ "groupOrder": [
+  "proxies",
+  "mailers",
+  "jobs",
+  "cron"
+ ],
+ "inventories": [
+  "Production",
+  "Staging"
+ ],
+ "hostsOf": {
+  "Production": [
+   {
+    "id": "proxy-eu-01",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 1,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-02",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 2,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-03",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 3,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-04",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 4,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-05",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 5,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-06",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 6,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-07",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 7,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-08",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 8,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-09",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 9,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-10",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 10,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-11",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 11,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-eu-12",
+    "group": "proxies",
+    "zone": "eu",
+    "n": 12,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-01",
+    "group": "proxies",
+    "zone": "us",
+    "n": 13,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-02",
+    "group": "proxies",
+    "zone": "us",
+    "n": 14,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-03",
+    "group": "proxies",
+    "zone": "us",
+    "n": 15,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-04",
+    "group": "proxies",
+    "zone": "us",
+    "n": 16,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-05",
+    "group": "proxies",
+    "zone": "us",
+    "n": 17,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-06",
+    "group": "proxies",
+    "zone": "us",
+    "n": 18,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-07",
+    "group": "proxies",
+    "zone": "us",
+    "n": 19,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-08",
+    "group": "proxies",
+    "zone": "us",
+    "n": 20,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-09",
+    "group": "proxies",
+    "zone": "us",
+    "n": 21,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-us-10",
+    "group": "proxies",
+    "zone": "us",
+    "n": 22,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-01",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 23,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-02",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 24,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-03",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 25,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-04",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 26,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-05",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 27,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-06",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 28,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-07",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 29,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-ap-08",
+    "group": "proxies",
+    "zone": "ap",
+    "n": 30,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-eu-01",
+    "group": "mailers",
+    "zone": "eu",
+    "n": 31,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-eu-02",
+    "group": "mailers",
+    "zone": "eu",
+    "n": 32,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-eu-03",
+    "group": "mailers",
+    "zone": "eu",
+    "n": 33,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-eu-04",
+    "group": "mailers",
+    "zone": "eu",
+    "n": 34,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-us-01",
+    "group": "mailers",
+    "zone": "us",
+    "n": 35,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-us-02",
+    "group": "mailers",
+    "zone": "us",
+    "n": 36,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-us-03",
+    "group": "mailers",
+    "zone": "us",
+    "n": 37,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-us-04",
+    "group": "mailers",
+    "zone": "us",
+    "n": 38,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-eu-01",
+    "group": "jobs",
+    "zone": "eu",
+    "n": 39,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-eu-02",
+    "group": "jobs",
+    "zone": "eu",
+    "n": 40,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-eu-03",
+    "group": "jobs",
+    "zone": "eu",
+    "n": 41,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-us-01",
+    "group": "jobs",
+    "zone": "us",
+    "n": 42,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-us-02",
+    "group": "jobs",
+    "zone": "us",
+    "n": 43,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-us-03",
+    "group": "jobs",
+    "zone": "us",
+    "n": 44,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "cron-eu-01",
+    "group": "cron",
+    "zone": "eu",
+    "n": 45,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "cron-eu-02",
+    "group": "cron",
+    "zone": "eu",
+    "n": 46,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "cron-us-01",
+    "group": "cron",
+    "zone": "us",
+    "n": 47,
+    "inv": "Production",
+    "conn": "ssh"
+   },
+   {
+    "id": "cron-us-02",
+    "group": "cron",
+    "zone": "us",
+    "n": 48,
+    "inv": "Production",
+    "conn": "ssh"
+   }
+  ],
+  "Staging": [
+   {
+    "id": "proxy-stg-01",
+    "group": "proxies",
+    "zone": "stg",
+    "n": 1,
+    "inv": "Staging",
+    "conn": "ssh"
+   },
+   {
+    "id": "proxy-stg-02",
+    "group": "proxies",
+    "zone": "stg",
+    "n": 2,
+    "inv": "Staging",
+    "conn": "ssh"
+   },
+   {
+    "id": "mailer-stg-01",
+    "group": "mailers",
+    "zone": "stg",
+    "n": 3,
+    "inv": "Staging",
+    "conn": "ssh"
+   },
+   {
+    "id": "job-stg-01",
+    "group": "jobs",
+    "zone": "stg",
+    "n": 4,
+    "inv": "Staging",
+    "conn": "local"
+   }
+  ]
+ },
+ "vars": {
+  "proxy_version": {
+   "t": "text",
+   "def": "",
+   "req": true,
+   "at": "spec:proxy_service",
+   "d": "Version tag, for example v1.2.3.",
+   "n": "proxy_version",
+   "name": "proxy_version",
+   "value": ""
+  },
+  "proxy_drain_seconds": {
+   "t": "num",
+   "def": 30,
+   "at": "play",
+   "d": "Seconds to wait for open sessions before the restart.",
+   "n": "proxy_drain_seconds",
+   "name": "proxy_drain_seconds",
+   "value": 30
+  },
+  "proxy_restart": {
+   "t": "bool",
+   "def": true,
+   "at": "play",
+   "n": "proxy_restart",
+   "name": "proxy_restart",
+   "value": true
+  },
+  "proxy_config_template": {
+   "t": "text",
+   "def": "proxy.toml.j2",
+   "at": "play",
+   "n": "proxy_config_template",
+   "name": "proxy_config_template",
+   "value": "proxy.toml.j2"
+  },
+  "proxy_log_level": {
+   "t": "text",
+   "def": "info",
+   "at": "play",
+   "d": "One of debug, info, warn, error.",
+   "n": "proxy_log_level",
+   "name": "proxy_log_level",
+   "value": "info"
+  },
+  "mailer_version": {
+   "t": "text",
+   "def": "",
+   "req": true,
+   "at": "spec:mailer_service",
+   "d": "Version tag, for example v0.9.5.",
+   "n": "mailer_version",
+   "name": "mailer_version",
+   "value": ""
+  },
+  "mailer_start_timeout": {
+   "t": "num",
+   "def": 60,
+   "at": "play",
+   "d": "Seconds to wait for the first block.",
+   "n": "mailer_start_timeout",
+   "name": "mailer_start_timeout",
+   "value": 60
+  },
+  "mailer_config_template": {
+   "t": "text",
+   "def": "mailer.toml.j2",
+   "at": "play",
+   "n": "mailer_config_template",
+   "name": "mailer_config_template",
+   "value": "mailer.toml.j2"
+  },
+  "job_commit": {
+   "t": "text",
+   "def": "",
+   "at": "play",
+   "d": "Tip of origin/main when empty. Or 12 to 40 lowercase hex characters.",
+   "n": "job_commit",
+   "name": "job_commit",
+   "value": ""
+  },
+  "job_image": {
+   "t": "text",
+   "def": "registry.example.test/job",
+   "at": "play",
+   "n": "job_image",
+   "name": "job_image",
+   "value": "registry.example.test/job"
+  },
+  "job_build": {
+   "t": "bool",
+   "def": true,
+   "at": "play",
+   "d": "Pull the repository and build the job on each host.",
+   "n": "job_build",
+   "name": "job_build",
+   "value": true
+  },
+  "restart": {
+   "t": "bool",
+   "def": true,
+   "at": "play",
+   "n": "restart",
+   "name": "restart",
+   "value": true
+  },
+  "job_rustflags": {
+   "t": "text",
+   "def": "-C target-cpu=native",
+   "at": "play",
+   "d": "RUSTFLAGS of the build.",
+   "n": "job_rustflags",
+   "name": "job_rustflags",
+   "value": "-C target-cpu=native"
+  },
+  "job_settle_seconds": {
+   "t": "num",
+   "def": 90,
+   "at": "play",
+   "d": "Seconds that the job runs before the last checks.",
+   "n": "job_settle_seconds",
+   "name": "job_settle_seconds",
+   "value": 90
+  },
+  "job_log_level": {
+   "t": "text",
+   "def": "info",
+   "at": "play",
+   "n": "job_log_level",
+   "name": "job_log_level",
+   "value": "info"
+  },
+  "job_features": {
+   "t": "list",
+   "def": [
+    "metrics"
+   ],
+   "at": "play",
+   "d": "Features that the job turns on.",
+   "n": "job_features",
+   "name": "job_features",
+   "value": [
+    "metrics"
+   ]
+  },
+  "job_note": {
+   "t": "text",
+   "def": "",
+   "at": "prompt",
+   "d": "Note for the run log",
+   "n": "job_note",
+   "name": "job_note",
+   "value": ""
+  },
+  "cron_schedule": {
+   "t": "text",
+   "def": "0 0,12 * * *",
+   "at": "play",
+   "d": "Restart time as a cron expression, in UTC.",
+   "n": "cron_schedule",
+   "name": "cron_schedule",
+   "value": "0 0,12 * * *"
+  },
+  "cron_user": {
+   "t": "text",
+   "def": "job",
+   "at": "play",
+   "n": "cron_user",
+   "name": "cron_user",
+   "value": "job"
+  },
+  "log_keep_days": {
+   "t": "num",
+   "def": 14,
+   "at": "play",
+   "d": "Days that a log file stays on the host.",
+   "n": "log_keep_days",
+   "name": "log_keep_days",
+   "value": 14
+  },
+  "target_group": {
+   "t": "text",
+   "def": "jobs",
+   "at": "play",
+   "d": "Group of hosts that this playbook targets (the hosts: of its play).",
+   "n": "target_group",
+   "name": "target_group",
+   "value": "jobs"
+  },
+  "restart_wait": {
+   "t": "num",
+   "def": 10,
+   "at": "play",
+   "d": "Seconds to wait after the restart.",
+   "n": "restart_wait",
+   "name": "restart_wait",
+   "value": 10
+  },
+  "drain_proxy_timeout": {
+   "n": "drain_proxy_timeout",
+   "name": "drain_proxy_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_proxy_timeout": {
+   "n": "check_proxy_timeout",
+   "name": "check_proxy_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_proxy_keys_list_timeout": {
+   "n": "update_proxy_keys_list_timeout",
+   "name": "update_proxy_keys_list_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "tune_proxy_kernel_timeout": {
+   "n": "tune_proxy_kernel_timeout",
+   "name": "tune_proxy_kernel_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_mailer_timeout": {
+   "n": "check_mailer_timeout",
+   "name": "check_mailer_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "tune_mailer_kernel_timeout": {
+   "n": "tune_mailer_kernel_timeout",
+   "name": "tune_mailer_kernel_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_mailer_plugins_timeout": {
+   "n": "update_mailer_plugins_timeout",
+   "name": "update_mailer_plugins_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_job_timeout": {
+   "n": "check_job_timeout",
+   "name": "check_job_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "clean_job_builds_timeout": {
+   "n": "clean_job_builds_timeout",
+   "name": "clean_job_builds_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "rotate_job_logs_timeout": {
+   "n": "rotate_job_logs_timeout",
+   "name": "rotate_job_logs_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "pause_job_timeout": {
+   "n": "pause_job_timeout",
+   "name": "pause_job_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_packages_timeout": {
+   "n": "update_packages_timeout",
+   "name": "update_packages_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_disk_timeout": {
+   "n": "check_disk_timeout",
+   "name": "check_disk_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "sync_time_timeout": {
+   "n": "sync_time_timeout",
+   "name": "sync_time_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_motd_timeout": {
+   "n": "update_motd_timeout",
+   "name": "update_motd_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_ports_timeout": {
+   "n": "check_ports_timeout",
+   "name": "check_ports_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "backup_db_timeout": {
+   "n": "backup_db_timeout",
+   "name": "backup_db_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "vacuum_db_timeout": {
+   "n": "vacuum_db_timeout",
+   "name": "vacuum_db_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_replication_timeout": {
+   "n": "check_replication_timeout",
+   "name": "check_replication_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "rotate_db_logs_timeout": {
+   "n": "rotate_db_logs_timeout",
+   "name": "rotate_db_logs_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_db_config_timeout": {
+   "n": "update_db_config_timeout",
+   "name": "update_db_config_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_firewall_timeout": {
+   "n": "update_firewall_timeout",
+   "name": "update_firewall_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "rotate_certs_timeout": {
+   "n": "rotate_certs_timeout",
+   "name": "rotate_certs_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_dns_timeout": {
+   "n": "check_dns_timeout",
+   "name": "check_dns_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "update_hosts_file_timeout": {
+   "n": "update_hosts_file_timeout",
+   "name": "update_hosts_file_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "check_routes_timeout": {
+   "n": "check_routes_timeout",
+   "name": "check_routes_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  },
+  "tune_network_timeout": {
+   "n": "tune_network_timeout",
+   "name": "tune_network_timeout",
+   "t": "num",
+   "def": 60,
+   "value": 60,
+   "at": "play"
+  }
+ },
+ "hostVarDefs": {
+  "proxy_service_site": {
+   "t": "text",
+   "where": "host",
+   "d": "Site code of the proxy.",
+   "n": "proxy_service_site"
+  },
+  "proxy_service_server_name": {
+   "t": "text",
+   "where": "host",
+   "n": "proxy_service_server_name"
+  },
+  "proxy_service_upstream_endpoint": {
+   "t": "text",
+   "where": "host",
+   "d": "Upstream that the proxy reads from.",
+   "n": "proxy_service_upstream_endpoint"
+  },
+  "proxy_service_alts_retry_count": {
+   "t": "num",
+   "where": "role",
+   "role": "proxy_service",
+   "def": 2,
+   "d": "Retries of an alternative upstream before the proxy fails.",
+   "n": "proxy_service_alts_retry_count"
+  },
+  "mailer_service_site": {
+   "t": "text",
+   "where": "host",
+   "n": "mailer_service_site"
+  },
+  "mailer_service_server_name": {
+   "t": "text",
+   "where": "host",
+   "n": "mailer_service_server_name"
+  },
+  "mailer_service_public_endpoint": {
+   "t": "text",
+   "where": "host",
+   "d": "Address that clients use.",
+   "n": "mailer_service_public_endpoint"
+  },
+  "mailer_service_source_url": {
+   "t": "text",
+   "where": "host",
+   "n": "mailer_service_source_url"
+  },
+  "proxy_service_log_format": {
+   "t": "text",
+   "where": "group",
+   "group": "proxies",
+   "val": "json",
+   "d": "Format of the proxy log lines.",
+   "n": "proxy_service_log_format"
+  },
+  "mailer_service_log_format": {
+   "t": "text",
+   "where": "group",
+   "group": "mailers",
+   "val": "json",
+   "d": "Format of the mailer log lines.",
+   "n": "mailer_service_log_format"
+  },
+  "job_site": {
+   "t": "text",
+   "where": "host",
+   "n": "job_site"
+  },
+  "job_dir": {
+   "t": "text",
+   "where": "group",
+   "group": "jobs",
+   "val": "/opt/job",
+   "d": "Folder of the job on the host.",
+   "n": "job_dir"
+  },
+  "job_session": {
+   "t": "text",
+   "where": "host",
+   "d": "Name of the session that runs the job.",
+   "n": "job_session"
+  },
+  "job_rpc_url": {
+   "t": "text",
+   "where": "host",
+   "n": "job_rpc_url"
+  },
+  "job_signing_key": {
+   "t": "text",
+   "where": "host",
+   "secret": true,
+   "d": "Key that signs the orders of the job.",
+   "n": "job_signing_key"
+  },
+  "cron_site": {
+   "t": "text",
+   "where": "host",
+   "n": "cron_site"
+  },
+  "cron_log_dir": {
+   "t": "text",
+   "where": "role",
+   "role": "cron_jobs",
+   "def": "/var/log/cron-job",
+   "play_wins": true,
+   "n": "cron_log_dir"
+  },
+  "log_dir": {
+   "t": "text",
+   "where": "role",
+   "role": "ops_common",
+   "def": "/var/log/example",
+   "d": "Folder of the log files.",
+   "n": "log_dir"
+  }
+ },
+ "files": {
+  "ansible.cfg": "[defaults]\ninventory = inventories/production/hosts.yml\nroles_path = roles\nforks = 5\nhost_key_checking = True\nretry_files_enabled = False\n\n[ssh_connection]\npipelining = True\nssh_args = -o ControlMaster=auto -o ControlPersist=600s\n\n# Pupitre writes inventory, host_key_checking and retry_files_enabled.\n; This comment style also works.\n",
+  "configs/config.toml": "# config.toml of the job\n# Pupitre renders this file for each host at each run.\n# The same source serves every host.\n\n[job]\nzone = \"${job_site}\"\ndir = \"${job_dir}\"\nsession = \"${job_session}\"\nlog_level = \"${job_log_level}\"\ncron_restart = \"${job_cron_restart}\"\n\n[rpc]\nurl = \"${job_rpc_url}\"\n\n[signing]\nkey = \"${job_signing_key}\"\n",
+  "inventories/production/group_vars/all.yml": "---\nansible_user: deploy\nansible_python_interpreter: /usr/bin/python3\n",
+  "inventories/production/group_vars/jobs.yml": "---\njob_dir: /opt/job\n",
+  "inventories/production/group_vars/mailers.yml": "---\nmailer_service_log_format: json\n",
+  "inventories/production/group_vars/proxies.yml": "---\nproxy_service_log_format: json\n",
+  "inventories/production/host_vars/cron-eu-01.yml": "---\ncron_site: eu-1\n",
+  "inventories/production/host_vars/cron-eu-02.yml": "---\ncron_site: eu-1\n",
+  "inventories/production/host_vars/cron-us-01.yml": "---\ncron_site: us-1\n",
+  "inventories/production/host_vars/cron-us-02.yml": "---\ncron_site: us-1\n",
+  "inventories/production/host_vars/job-eu-01.yml": "---\njob_site: eu-1\njob_session: job-eu\njob_rpc_url: \"http://203.0.113.139:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/job-eu-02.yml": "---\njob_site: eu-1\njob_session: job-eu\njob_rpc_url: \"http://203.0.113.140:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/job-eu-03.yml": "---\njob_site: eu-1\njob_session: job-eu\njob_rpc_url: \"http://203.0.113.141:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/job-us-01.yml": "---\njob_site: us-1\njob_session: job-us\njob_rpc_url: \"http://203.0.113.142:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/job-us-02.yml": "---\njob_site: us-1\njob_session: job-us\njob_rpc_url: \"http://203.0.113.143:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/job-us-03.yml": "---\njob_site: us-1\njob_session: job-us\njob_rpc_url: \"http://203.0.113.144:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/production/host_vars/mailer-eu-01.yml": "---\nmailer_service_site: eu-1\nmailer_service_server_name: mailer-eu-01\nmailer_service_public_endpoint: \"mailer-eu-01.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-eu-01.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-eu-02.yml": "---\nmailer_service_site: eu-1\nmailer_service_server_name: mailer-eu-02\nmailer_service_public_endpoint: \"mailer-eu-02.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-eu-02.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-eu-03.yml": "---\nmailer_service_site: eu-1\nmailer_service_server_name: mailer-eu-03\nmailer_service_public_endpoint: \"mailer-eu-03.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-eu-03.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-eu-04.yml": "---\nmailer_service_site: eu-1\nmailer_service_server_name: mailer-eu-04\nmailer_service_public_endpoint: \"mailer-eu-04.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-eu-04.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-us-01.yml": "---\nmailer_service_site: us-1\nmailer_service_server_name: mailer-us-01\nmailer_service_public_endpoint: \"mailer-us-01.example.test:443\"\n",
+  "inventories/production/host_vars/mailer-us-02.yml": "---\nmailer_service_site: us-1\nmailer_service_server_name: mailer-us-02\nmailer_service_public_endpoint: \"mailer-us-02.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-us-02.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-us-03.yml": "---\nmailer_service_site: us-1\nmailer_service_server_name: mailer-us-03\nmailer_service_public_endpoint: \"mailer-us-03.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-us-03.example.test:10000\"\n",
+  "inventories/production/host_vars/mailer-us-04.yml": "---\nmailer_service_site: us-1\nmailer_service_server_name: mailer-us-04\nmailer_service_public_endpoint: \"mailer-us-04.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-us-04.example.test:10000\"\n",
+  "inventories/production/host_vars/proxy-ap-01.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-01\nproxy_service_upstream_endpoint: \"http://203.0.113.33:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-02.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-02\nproxy_service_upstream_endpoint: \"http://203.0.113.34:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-03.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-03\nproxy_service_upstream_endpoint: \"http://203.0.113.35:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-04.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-04\nproxy_service_upstream_endpoint: \"http://203.0.113.36:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-05.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-05\nproxy_service_upstream_endpoint: \"http://203.0.113.37:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-06.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-06\nproxy_service_upstream_endpoint: \"http://203.0.113.38:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-07.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-07\nproxy_service_upstream_endpoint: \"http://203.0.113.39:9093\"\n",
+  "inventories/production/host_vars/proxy-ap-08.yml": "---\nproxy_service_site: ap-1\nproxy_service_server_name: proxy-ap-08\nproxy_service_upstream_endpoint: \"http://203.0.113.40:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-01.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-01\nproxy_service_upstream_endpoint: \"http://203.0.113.11:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-02.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-02\nproxy_service_upstream_endpoint: \"http://203.0.113.12:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-03.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-03\nproxy_service_upstream_endpoint: \"http://203.0.113.13:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-04.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-04\nproxy_service_upstream_endpoint: \"http://203.0.113.14:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-05.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-05\nproxy_service_upstream_endpoint: \"http://203.0.113.15:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-06.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-06\nproxy_service_upstream_endpoint: \"http://203.0.113.16:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-07.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-07\nproxy_service_upstream_endpoint: \"http://203.0.113.17:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-08.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-08\nproxy_service_upstream_endpoint: \"http://203.0.113.18:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-09.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-09\nproxy_service_upstream_endpoint: \"http://203.0.113.19:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-10.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-10\nproxy_service_upstream_endpoint: \"http://203.0.113.20:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-11.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-11\nproxy_service_upstream_endpoint: \"http://203.0.113.21:9093\"\n",
+  "inventories/production/host_vars/proxy-eu-12.yml": "---\nproxy_service_site: eu-1\nproxy_service_server_name: proxy-eu-12\nproxy_service_upstream_endpoint: \"http://203.0.113.22:9093\"\n",
+  "inventories/production/host_vars/proxy-us-01.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-01\nproxy_service_upstream_endpoint: \"http://203.0.113.23:9093\"\nproxy_service_alts_retry_count: 3\n",
+  "inventories/production/host_vars/proxy-us-02.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-02\nproxy_service_upstream_endpoint: \"http://203.0.113.24:9093\"\n",
+  "inventories/production/host_vars/proxy-us-03.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-03\nproxy_service_upstream_endpoint: \"http://203.0.113.25:9093\"\n",
+  "inventories/production/host_vars/proxy-us-04.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-04\nproxy_service_upstream_endpoint: \"http://203.0.113.26:9093\"\n",
+  "inventories/production/host_vars/proxy-us-05.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-05\nproxy_service_upstream_endpoint: \"http://203.0.113.27:9093\"\n",
+  "inventories/production/host_vars/proxy-us-06.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-06\nproxy_service_upstream_endpoint: \"http://203.0.113.28:9093\"\n",
+  "inventories/production/host_vars/proxy-us-07.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-07\nproxy_service_upstream_endpoint: \"http://203.0.113.29:9093\"\n",
+  "inventories/production/host_vars/proxy-us-08.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-08\nproxy_service_upstream_endpoint: \"http://203.0.113.30:9093\"\n",
+  "inventories/production/host_vars/proxy-us-09.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-09\nproxy_service_upstream_endpoint: \"http://203.0.113.31:9093\"\n",
+  "inventories/production/host_vars/proxy-us-10.yml": "---\nproxy_service_site: us-1\nproxy_service_server_name: proxy-us-10\nproxy_service_upstream_endpoint: \"http://203.0.113.32:9093\"\n",
+  "inventories/production/hosts.yml": "---\nall:\n  children:\n    proxies:\n      hosts:\n        proxy-eu-01:\n        proxy-eu-02:\n        proxy-eu-03:\n        proxy-eu-04:\n        proxy-eu-05:\n        proxy-eu-06:\n        proxy-eu-07:\n        proxy-eu-08:\n        proxy-eu-09:\n        proxy-eu-10:\n        proxy-eu-11:\n        proxy-eu-12:\n        proxy-us-01:\n        proxy-us-02:\n        proxy-us-03:\n        proxy-us-04:\n        proxy-us-05:\n        proxy-us-06:\n        proxy-us-07:\n        proxy-us-08:\n        proxy-us-09:\n        proxy-us-10:\n        proxy-ap-01:\n        proxy-ap-02:\n        proxy-ap-03:\n        proxy-ap-04:\n        proxy-ap-05:\n        proxy-ap-06:\n        proxy-ap-07:\n        proxy-ap-08:\n    mailers:\n      hosts:\n        mailer-eu-01:\n        mailer-eu-02:\n        mailer-eu-03:\n        mailer-eu-04:\n        mailer-us-01:\n        mailer-us-02:\n        mailer-us-03:\n        mailer-us-04:\n    jobs:\n      hosts:\n        job-eu-01:\n        job-eu-02:\n        job-eu-03:\n        job-us-01:\n        job-us-02:\n        job-us-03:\n    cron:\n      hosts:\n        cron-eu-01:\n        cron-eu-02:\n        cron-us-01:\n        cron-us-02:\n",
+  "inventories/staging/group_vars/all.yml": "---\nansible_user: deploy\nansible_python_interpreter: /usr/bin/python3\n",
+  "inventories/staging/group_vars/jobs.yml": "---\njob_dir: /opt/job\n",
+  "inventories/staging/group_vars/mailers.yml": "---\nmailer_service_log_format: json\n",
+  "inventories/staging/group_vars/proxies.yml": "---\nproxy_service_log_format: json\n",
+  "inventories/staging/host_vars/job-stg-01.yml": "---\njob_site: stg-1\njob_session: job-stg\njob_rpc_url: \"http://203.0.113.104:8899\"\njob_signing_key: \"{{ vault_job_signing_key }}\"\n",
+  "inventories/staging/host_vars/mailer-stg-01.yml": "---\nmailer_service_site: stg-1\nmailer_service_server_name: mailer-stg-01\nmailer_service_public_endpoint: \"mailer-stg-01.example.test:443\"\nmailer_service_source_url: \"http://source-mailer-stg-01.example.test:10000\"\n",
+  "inventories/staging/host_vars/proxy-stg-01.yml": "---\nproxy_service_site: stg-1\nproxy_service_server_name: proxy-stg-01\nproxy_service_upstream_endpoint: \"http://203.0.113.11:9093\"\n",
+  "inventories/staging/host_vars/proxy-stg-02.yml": "---\nproxy_service_site: stg-1\nproxy_service_server_name: proxy-stg-02\nproxy_service_upstream_endpoint: \"http://203.0.113.12:9093\"\n",
+  "inventories/staging/hosts.yml": "---\nall:\n  children:\n    proxies:\n      hosts:\n        proxy-stg-01:\n        proxy-stg-02:\n    mailers:\n      hosts:\n        mailer-stg-01:\n    jobs:\n      hosts:\n        job-stg-01:\n          ansible_connection: local\n    cron:\n      hosts:\n",
+  "playbooks/job/check-job.yml": "---\n- name: check job\n  hosts: jobs\n  gather_facts: false\n  vars:\n    check_job_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/job/clean-job-builds.yml": "---\n- name: clean job builds\n  hosts: jobs\n  gather_facts: false\n  vars:\n    clean_job_builds_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/job/pause-job.yml": "---\n- name: pause job\n  hosts: jobs\n  gather_facts: false\n  vars:\n    pause_job_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/job/rotate-job-logs.yml": "---\n- name: rotate job logs\n  hosts: jobs\n  gather_facts: false\n  vars:\n    rotate_job_logs_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/job/update-job.yml": "---\n- name: update job\n  hosts: jobs\n  serial: 1\n  gather_facts: false\n  vars:\n    # Tip of origin/main when empty. Or 12 to 40 lowercase hex characters.\n    job_commit: \"\"\n    job_image: registry.example.test/job\n    # Pull the repository and build the job on each host.\n    job_build: true\n    restart: true\n    # RUSTFLAGS of the build.\n    job_rustflags: \"-C target-cpu=native\"\n    # Seconds that the job runs before the last checks.\n    job_settle_seconds: 90\n    job_log_level: info\n    # Features that the job turns on.\n    job_features: [metrics]\n  vars_prompt:\n    - name: job_note\n      prompt: Note for the run log\n      private: false\n      default: \"\"\n  vars_files:\n    - vars.yml\n  roles:\n    - job_runner\n",
+  "playbooks/job/vars.yml": "---\njob_deploy_user: deploy\n",
+  "playbooks/mailer/check-mailer.yml": "---\n- name: check mailer\n  hosts: mailers\n  gather_facts: false\n  vars:\n    check_mailer_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/mailer/deploy-mailer.yml": "---\n- name: Check the prerequisites\n  hosts: mailers\n  gather_facts: false\n  roles:\n    - ops_common\n- name: Roll out the mailer\n  hosts: mailers\n  serial: 1\n  max_fail_percentage: 0\n  gather_facts: false\n  vars:\n    mailer_version: \"\"\n    # Seconds to wait for the first block.\n    mailer_start_timeout: 60\n  roles:\n    - mailer_service\n",
+  "playbooks/mailer/render-mailer-config.yml": "---\n- name: render mailer config\n  hosts: mailers\n  gather_facts: false\n  vars:\n    mailer_config_template: mailer.toml.j2\n  roles:\n    - mailer_service\n",
+  "playbooks/mailer/tune-mailer-kernel.yml": "---\n- name: tune mailer kernel\n  hosts: mailers\n  gather_facts: false\n  vars:\n    tune_mailer_kernel_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/mailer/update-mailer-plugins.yml": "---\n- name: update mailer plugins\n  hosts: mailers\n  gather_facts: false\n  vars:\n    update_mailer_plugins_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/check-disk.yml": "---\n- name: check disk\n  hosts: all\n  gather_facts: false\n  vars:\n    check_disk_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/check-ports.yml": "---\n- name: check ports\n  hosts: all\n  gather_facts: false\n  vars:\n    check_ports_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/cron-restart.yml": "---\n- name: cron restart\n  hosts: cron\n  gather_facts: false\n  vars:\n    # Restart time as a cron expression, in UTC.\n    cron_schedule: \"0 0,12 * * *\"\n    cron_user: job\n  roles:\n    - cron_jobs\n",
+  "playbooks/ops/db/backup-db.yml": "---\n- name: backup db\n  hosts: all\n  gather_facts: false\n  vars:\n    backup_db_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/db/check-replication.yml": "---\n- name: check replication\n  hosts: all\n  gather_facts: false\n  vars:\n    check_replication_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/db/rotate-db-logs.yml": "---\n- name: rotate db logs\n  hosts: all\n  gather_facts: false\n  vars:\n    rotate_db_logs_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/db/update-db-config.yml": "---\n- name: update db config\n  hosts: all\n  gather_facts: false\n  vars:\n    update_db_config_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/db/vacuum-db.yml": "---\n- name: vacuum db\n  hosts: all\n  gather_facts: false\n  vars:\n    vacuum_db_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/check-dns.yml": "---\n- name: check dns\n  hosts: all\n  gather_facts: false\n  vars:\n    check_dns_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/check-routes.yml": "---\n- name: check routes\n  hosts: all\n  gather_facts: false\n  vars:\n    check_routes_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/rotate-certs.yml": "---\n- name: rotate certs\n  hosts: all\n  gather_facts: false\n  vars:\n    rotate_certs_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/tune-network.yml": "---\n- name: tune network\n  hosts: all\n  gather_facts: false\n  vars:\n    tune_network_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/update-firewall.yml": "---\n- name: update firewall\n  hosts: all\n  gather_facts: false\n  vars:\n    update_firewall_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/net/update-hosts-file.yml": "---\n- name: update hosts file\n  hosts: all\n  gather_facts: false\n  vars:\n    update_hosts_file_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/restart-service.yml": "---\n- name: restart service\n  hosts: \"{{ target_group }}\"\n  gather_facts: false\n  vars:\n    # Group of hosts that this playbook targets (the hosts: of its play).\n    target_group: jobs\n    # Seconds to wait after the restart.\n    restart_wait: 10\n  roles:\n    - ops_common\n",
+  "playbooks/ops/rotate-logs.yml": "---\n- name: rotate logs\n  hosts: all\n  gather_facts: false\n  vars:\n    # Days that a log file stays on the host.\n    log_keep_days: 14\n  roles:\n    - ops_common\n",
+  "playbooks/ops/sync-time.yml": "---\n- name: sync time\n  hosts: all\n  gather_facts: false\n  vars:\n    sync_time_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/update-motd.yml": "---\n- name: update motd\n  hosts: all\n  gather_facts: false\n  vars:\n    update_motd_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/ops/update-packages.yml": "---\n- name: update packages\n  hosts: all\n  gather_facts: false\n  vars:\n    update_packages_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/proxy/check-proxy.yml": "---\n- name: check proxy\n  hosts: proxies\n  gather_facts: false\n  vars:\n    check_proxy_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/proxy/deploy-proxy.yml": "---\n- name: Roll out the proxy\n  hosts: proxies\n  serial: 50%\n  max_fail_percentage: 0\n  order: sorted\n  gather_facts: false\n  vars:\n    proxy_version: \"\"\n    # Seconds to wait for open sessions before the restart.\n    proxy_drain_seconds: 30\n    proxy_restart: true\n  vars_files:\n    - vars.yml\n  roles:\n    - proxy_service\n- name: Switch and restart the proxy\n  hosts: proxies\n  strategy: free\n  gather_facts: false\n  tasks:\n    - name: Switch, restart and wait for readiness\n      ansible.builtin.include_role:\n        name: proxy_service\n        tasks_from: rollout.yml\n",
+  "playbooks/proxy/drain-proxy.yml": "---\n- name: drain proxy\n  hosts: proxies\n  gather_facts: false\n  vars:\n    drain_proxy_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/proxy/render-config.yml": "---\n- name: Render the proxy config\n  hosts: proxies\n  gather_facts: false\n  vars:\n    proxy_config_template: proxy.toml.j2\n    # One of debug, info, warn, error.\n    proxy_log_level: info\n  roles:\n    - proxy_service\n",
+  "playbooks/proxy/tune-proxy-kernel.yml": "---\n- name: tune proxy kernel\n  hosts: proxies\n  gather_facts: false\n  vars:\n    tune_proxy_kernel_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/proxy/update-proxy-keys-list.yml": "---\n- name: update proxy keys list\n  hosts: proxies\n  gather_facts: false\n  vars:\n    update_proxy_keys_list_timeout: 60\n  roles:\n    - ops_common\n",
+  "playbooks/proxy/vars.yml": "---\nproxy_service_user: proxy\n",
+  "roles/cron_jobs/defaults/main.yml": "---\ncron_log_dir: /var/log/cron-job\n",
+  "roles/cron_jobs/meta/main.yml": "---\ndependencies: []\n",
+  "roles/cron_jobs/tasks/main.yml": "---\n- name: Read the cron entry\n  ansible.builtin.command: crontab -l -u {{ cron_user }}\n  register: _cron_now\n  changed_when: false\n  check_mode: false\n\n- name: Write the cron entry\n  ansible.builtin.cron:\n    name: restart the job\n    job: \"systemctl restart job\"\n    user: \"{{ cron_user }}\"\n    minute: \"{{ cron_schedule }}\"\n\n- name: Check the next run\n  ansible.builtin.command: crontab -l -u {{ cron_user }}\n  changed_when: false\n",
+  "roles/job_runner/handlers/main.yml": "---\n- name: Reload the job\n  ansible.builtin.service:\n    name: job\n    state: reloaded\n",
+  "roles/job_runner/meta/main.yml": "---\ndependencies: []\n",
+  "roles/job_runner/tasks/main.yml": "---\n- name: Find the target commit\n  ansible.builtin.command: git -C {{ job_dir }} rev-parse HEAD\n  register: _job_commit\n  changed_when: false\n  check_mode: false\n\n- name: Build the job on the host\n  when: job_build | bool\n  block:\n    - name: Pull the repository\n      ansible.builtin.git:\n        repo: \"{{ job_image }}\"\n        dest: \"{{ job_dir }}\"\n        version: \"{{ job_commit }}\"\n\n    - name: Build each feature\n      ansible.builtin.command: cargo build --locked --features {{ item }}\n      loop: \"{{ job_features }}\"\n\n- name: Write config.toml\n  ansible.builtin.template:\n    src: config.toml.j2\n    dest: \"{{ job_dir }}/config.toml\"\n\n- name: Restart the session\n  ansible.builtin.include_tasks: restart_tmux.yml\n  when: (restart | bool) and job_restart_mode == 'tmux'\n\n- name: Wait for the settle time\n  ansible.builtin.pause:\n    seconds: \"{{ job_settle_seconds }}\"\n",
+  "roles/job_runner/tasks/restart_tmux.yml": "---\n- name: Restart the tmux session\n  ansible.builtin.command: tmux kill-session -t {{ job_session }}\n",
+  "roles/job_runner/templates/config.toml.j2": "# Config of the job\nsite = \"{{ job_site }}\"\nrpc_url = \"{{ job_rpc_url }}\"\nsigning_key = \"{{ job_signing_key }}\"\n",
+  "roles/job_runner/vars/main.yml": "---\njob_restart_mode: tmux\n",
+  "roles/mailer_service/handlers/main.yml": "---\n- name: Restart the mailer\n  ansible.builtin.service:\n    name: mailer\n    state: restarted\n",
+  "roles/mailer_service/meta/argument_specs.yml": "---\nargument_specs:\n  main:\n    short_description: Entry point of the role mailer_service.\n    options:\n      mailer_version:\n        type: str\n        required: true\n        description: Version tag, for example v0.9.5.\n",
+  "roles/mailer_service/meta/main.yml": "---\ndependencies: []\n",
+  "roles/mailer_service/tasks/legacy.yml": "---\n# These tasks run on the controller. The command lines of the real file are not shown here.\n- name: Read the old layout\n  ansible.builtin.stat:\n    path: /opt/mailer/legacy\n  register: _mailer_legacy\n\n- name: Move the old files\n  ansible.builtin.command: mv /opt/mailer/legacy /opt/mailer/old\n  delegate_to: localhost\n  when: _mailer_legacy.stat.exists\n",
+  "roles/mailer_service/tasks/main.yml": "---\n- name: Validate the version and the endpoints\n  ansible.builtin.assert:\n    that:\n      - mailer_version | length > 0\n      - mailer_service_public_endpoint | length > 0\n    quiet: true\n\n- name: Check the old layout\n  ansible.builtin.import_tasks: legacy.yml\n\n- name: Install the archive\n  when: not (mailer_installed | default(false))\n  block:\n    - name: Download the archive\n      ansible.builtin.get_url:\n        url: \"{{ mailer_service_source_url }}/{{ mailer_version }}.tar.gz\"\n        dest: /opt/mailer/cache/\n\n    - name: Unpack the archive\n      ansible.builtin.unarchive:\n        src: \"/opt/mailer/cache/{{ mailer_version }}.tar.gz\"\n        dest: /opt/mailer\n        remote_src: true\n\n- name: Write the config file\n  ansible.builtin.template:\n    src: mailer.toml.j2\n    dest: /etc/mailer/mailer.toml\n  notify: Restart the mailer\n\n- name: Start the service\n  ansible.builtin.service:\n    name: mailer\n    state: started\n\n- name: Wait for the first block\n  ansible.builtin.uri:\n    url: \"http://127.0.0.1:8899/health\"\n  register: _mailer_health\n  until: _mailer_health.status == 200\n  retries: 60\n  delay: 2\n  check_mode: false\n",
+  "roles/mailer_service/templates/mailer.toml.j2": "# Config of the mailer\nsite = \"{{ mailer_service_site }}\"\npublic = \"{{ mailer_service_public_endpoint }}\"\n",
+  "roles/ops_common/defaults/main.yml": "---\n# Folder of the log files.\nlog_dir: /var/log/example\n",
+  "roles/ops_common/files/logrotate.conf": "/var/log/example/*.log {\n  weekly\n  rotate 4\n}\n",
+  "roles/ops_common/meta/main.yml": "---\ndependencies: []\n",
+  "roles/ops_common/tasks/main.yml": "---\n- name: Find the log files\n  ansible.builtin.find:\n    paths: \"{{ log_dir }}\"\n    age: \"{{ log_keep_days }}d\"\n  register: _ops_old\n  check_mode: false\n\n- name: Remove the old files\n  ansible.builtin.file:\n    path: \"{{ item.path }}\"\n    state: absent\n  loop: \"{{ _ops_old.files }}\"\n\n- name: Install the log rotation\n  ansible.builtin.copy:\n    src: logrotate.conf\n    dest: /etc/logrotate.d/example\n\n- name: Check the free space\n  ansible.builtin.command: df -h {{ log_dir }}\n  changed_when: false\n",
+  "roles/proxy_service/defaults/main.yml": "---\n# Retries of an alternative upstream before the proxy fails.\nproxy_service_alts_retry_count: 2\n",
+  "roles/proxy_service/handlers/main.yml": "---\n- name: Restart the proxy\n  ansible.builtin.service:\n    name: proxy\n    state: restarted\n",
+  "roles/proxy_service/meta/argument_specs.yml": "---\nargument_specs:\n  main:\n    short_description: Entry point of the role proxy_service.\n    options:\n      proxy_version:\n        type: str\n        required: true\n        description: Version tag, for example v1.2.3.\n",
+  "roles/proxy_service/meta/main.yml": "---\ndependencies: []\n",
+  "roles/proxy_service/tasks/activate.yml": "---\n# Safety of the rollout: when a host does not become ready, the rescue restores\n# what ran before, and the play stops (serial: 1, max_fail_percentage: 0). The\n# play does not restart the next hosts, but the preparation pass already wrote\n# their new files (note N58).\n# - New version: current points to the previous version again, and the rescue\n#   restores the copy of its config when prepare.yml made one.\n# - Same version: the rescue restores the copy of the config that prepare.yml made.\n# - First install: there is nothing to restore.\n- name: Activate the proxy\n  when: not _proxy_service_skip_runtime\n  block:\n    - name: Enable the service at boot\n      ansible.builtin.systemd_service:\n        name: \"{{ proxy_service_service_name }}\"\n        enabled: true\n\n    - name: Read the service state\n      ansible.builtin.command:\n        argv: [systemctl, is-active, \"{{ proxy_service_service_name }}\"]\n      register: _proxy_service_active\n      changed_when: false\n      failed_when: false\n      check_mode: false\n\n    # A unit that is not active can be in a restart loop after the exit code 1.\n    # The restart below then adds one more start, and systemd refuses a start\n    # after StartLimitBurst (default 5) starts in StartLimitIntervalSec (default\n    # 10 s). This command sets the start counter to zero and clears the state\n    # \"failed\". Check mode skips it.\n    - name: Clear the failed state and the start counter of a service that is not active\n      ansible.builtin.command:\n        argv: [systemctl, reset-failed, \"{{ proxy_service_service_name }}\"]\n      changed_when: false\n      when: _proxy_service_active.stdout != 'active'\n\n    # A unit that stopped with the exit code 2 (configuration error) is in the\n    # state \"failed\" (RestartPreventExitStatus=2): it is not active, so it restarts.\n    - name: Restart the service (graceful SIGTERM drain, then start)\n      ansible.builtin.systemd_service:\n        name: \"{{ proxy_service_service_name }}\"\n        state: restarted\n      register: _proxy_service_restart\n      when: _proxy_service_restart_needed or _proxy_service_active.stdout != 'active'\n\n    - name: Wait for readiness\n      ansible.builtin.uri:\n        url: \"http://127.0.0.1:{{ _proxy_service_listen_port }}/_internal/ready\"\n        status_code: 200\n      register: _proxy_service_ready\n      until: _proxy_service_ready.status == 200\n      retries: \"{{ proxy_service_ready_timeout_seconds | int }}\"\n      delay: 1\n      when: not ansible_check_mode\n\n    # Only a restart proves that the config on disk starts.\n    - name: Delete the copy of the previous configuration (the start succeeded)\n      ansible.builtin.file:\n        path: \"{{ _proxy_service_version_dir }}/config.hcl.rollback\"\n        state: absent\n      when: _proxy_service_restart is changed\n\n  rescue:\n    - name: Read the previous version\n      ansible.builtin.slurp:\n        src: \"{{ proxy_service_root }}/previous\"\n      register: _proxy_service_previous\n      failed_when: false\n\n    # New version: the previous version, when there is one. Same version: the\n    # current version. First install: none ('').\n    - name: Choose the version to go back to\n      ansible.builtin.set_fact:\n        _proxy_service_back_version: >-\n          {{ ((_proxy_service_previous.content | b64decode | trim) if _proxy_service_previous.content is defined else '')\n             if _proxy_service_switch.changed else _proxy_service_version_dir }}\n\n    - name: Read the copy of the configuration that this version used before\n      ansible.builtin.stat:\n        path: \"{{ _proxy_service_back_version }}/config.hcl.rollback\"\n        get_checksum: false\n      register: _proxy_service_config_copy\n      when: _proxy_service_back_version | length > 0\n\n    - name: Note what goes back\n      ansible.builtin.set_fact:\n        _proxy_service_back_to_version: \"{{ _proxy_service_switch.changed and _proxy_service_back_version | length > 0 }}\"\n        _proxy_service_back_config: \"{{ _proxy_service_config_copy.stat.exists | default(false) }}\"\n\n    - name: Go back to the previous version or configuration\n      when: _proxy_service_back_to_version or _proxy_service_back_config\n      block:\n        - name: Point current back at the previous version\n          ansible.builtin.file:\n            src: \"{{ _proxy_service_back_version }}\"\n            dest: \"{{ proxy_service_root }}/current\"\n            state: link\n            force: true\n          when: _proxy_service_back_to_version\n\n        - name: Restore the previous-version marker\n          ansible.builtin.copy:\n            content: \"{{ _proxy_service_previous_before.content | b64decode }}\"\n            dest: \"{{ proxy_service_root }}/previous\"\n            owner: root\n            group: root\n            mode: \"0644\"\n          when:\n            - _proxy_service_back_to_version\n            - _proxy_service_previous_before.content is defined\n\n        - name: Drop the previous-version marker (there was none before)\n          ansible.builtin.file:\n            path: \"{{ proxy_service_root }}/previous\"\n            state: absent\n          when:\n            - _proxy_service_back_to_version\n            - _proxy_service_previous_before.content is not defined\n\n        - name: Put the copy of the previous configuration back\n          ansible.builtin.copy:\n            src: \"{{ _proxy_service_back_version }}/config.hcl.rollback\"\n            dest: \"{{ _proxy_service_back_version }}/config.hcl\"\n            remote_src: true\n            owner: root\n            group: \"{{ proxy_service_user }}\"\n            mode: \"0440\"\n          when: _proxy_service_back_config\n\n        # systemd counts each start: more than StartLimitBurst (default 5) starts\n        # in StartLimitIntervalSec (default 10 s) stop the unit. The restarts of\n        # Restart=on-failure and the restart below can pass this limit. This\n        # command sets the counter to zero and clears the state \"failed\".\n        - name: Clear the failed state and the start counter of the service\n          ansible.builtin.command:\n            argv: [systemctl, reset-failed, \"{{ proxy_service_service_name }}\"]\n          changed_when: false\n\n        - name: Restart on the previous version or configuration\n          ansible.builtin.systemd_service:\n            name: \"{{ proxy_service_service_name }}\"\n            state: restarted\n\n        - name: Wait for readiness of the previous version or configuration\n          ansible.builtin.uri:\n            url: \"http://127.0.0.1:{{ _proxy_service_listen_port }}/_internal/ready\"\n            status_code: 200\n          register: _proxy_service_rollback_ready\n          until: _proxy_service_rollback_ready.status == 200\n          retries: \"{{ proxy_service_ready_timeout_seconds | int }}\"\n          delay: 1\n          when: not ansible_check_mode\n\n        - name: Delete the copy of the previous configuration (it started again)\n          ansible.builtin.file:\n            path: \"{{ _proxy_service_back_version }}/config.hcl.rollback\"\n            state: absent\n          when: _proxy_service_back_config\n\n    - name: Stop the rollout\n      ansible.builtin.fail:\n        msg: >-\n          {{ version }} did not become ready on {{ inventory_hostname }} ({{ _proxy_service_back_outcome }}).\n          Check: journalctl -u {{ proxy_service_service_name }} -n 200\n      vars:\n        _proxy_service_back_outcome: >-\n          {% if _proxy_service_back_to_version %}rolled back to {{ _proxy_service_back_version }}{{ ' with its previous configuration' if _proxy_service_back_config else '' }}{% elif _proxy_service_back_config %}restored the previous configuration of {{ _proxy_service_back_version }}{% else %}no previous version or configuration to go back to{% endif %}\n",
+  "roles/proxy_service/tasks/facts.yml": "---\n- name: Validate the version tag and durations\n  ansible.builtin.assert:\n    that:\n      - version is match('^v[0-9]+\\.[0-9]+\\.[0-9]+([-.][0-9A-Za-z.-]+)?$')\n      - proxy_service_zone is match('^[A-Z]{2,5}$')\n      - proxy_service_http_listen is match('^[0-9.:\\[\\]a-fA-F]+:[0-9]+$')\n      - proxy_service_shutdown_grace is match('^[0-9]+s$')\n      - proxy_service_keep_versions | int >= 2\n    fail_msg: \"Invalid version / proxy_service_zone / proxy_service_http_listen / proxy_service_shutdown_grace / proxy_service_keep_versions\"\n    quiet: true\n\n- name: Collect the upstream endpoints of the proxy group\n  ansible.builtin.set_fact:\n    _proxy_service_upstreams: >-\n      {{ (_proxy_service_upstreams | default([])) + [{'zone': hostvars[item].proxy_service_zone,\n         'endpoint': hostvars[item].proxy_service_upstream_endpoint, 'name': item}] }}\n  loop: \"{{ groups[proxy_service_group] }}\"\n\n- name: Derive version paths and service settings\n  ansible.builtin.set_fact:\n    _proxy_service_upstreams: \"{{ _proxy_service_upstreams + proxy_service_extra_upstreams }}\"\n    _proxy_service_version_dir: \"{{ proxy_service_root }}/versions/{{ version }}\"\n    _proxy_service_local_binary: \"{{ proxy_service_version_cache_dir }}/{{ version }}/proxy-service\"\n    _proxy_service_listen_port: \"{{ proxy_service_http_listen.rsplit(':', 1)[1] | int }}\"\n    _proxy_service_stop_timeout_seconds: \"{{ (proxy_service_shutdown_grace[:-1] | int) + 20 }}\"\n\n- name: Validate the upstream list\n  ansible.builtin.assert:\n    that:\n      - _proxy_service_upstreams | map(attribute='zone') | select('match', '^[A-Z]{2,5}$') | list | length == _proxy_service_upstreams | length\n      - _proxy_service_upstreams | map(attribute='name') | select('match', '^[A-Za-z0-9._-]{1,64}$') | list | length == _proxy_service_upstreams | length\n      - _proxy_service_upstreams | map(attribute='name') | unique | list | length == _proxy_service_upstreams | length\n      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^https?://[^/@?#]+$') | list | length == _proxy_service_upstreams | length\n      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^http://[^/]+:80$') | list | length == 0\n      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^https://[^/]+:443$') | list | length == 0\n      - _proxy_service_upstreams | map(attribute='endpoint') | unique | list | length == _proxy_service_upstreams | length\n      - proxy_service_zone in (_proxy_service_upstreams | map(attribute='zone'))\n      - inventory_hostname in (_proxy_service_upstreams | map(attribute='name'))\n    fail_msg: >-\n      Upstreams must have [A-Z]{2,5} zones, unique labels from [A-Za-z0-9._-]{1,64},\n      unique http://host:port or https://host:port endpoints with no path, no \"@\" and no default port (80 for http, 443 for https), and include {{ proxy_service_zone }}\n      and the host {{ inventory_hostname }}\n    quiet: true\n",
+  "roles/proxy_service/tasks/main.yml": "---\n# Entry point \"main\": prepare a proxy without touching the running service.\n# playbooks/deploy-proxy.yml runs it on every proxy in parallel, then \"rollout\"\n# (switch + restart) one zone at a time.\n- name: Skip hosts whose proxy is disabled in the inventory\n  when: not (proxy_service_enable | bool)\n  block:\n    - name: Report the disabled proxy\n      ansible.builtin.debug:\n        msg: \"proxy_service_enable is false for {{ inventory_hostname }}: nothing is changed.\"\n\n    - name: Stop processing this host\n      ansible.builtin.meta: end_host\n\n- name: Validate inputs and derive facts\n  ansible.builtin.import_tasks: facts.yml\n\n- name: Check the verified version binary on the controller\n  ansible.builtin.stat:\n    path: \"{{ _proxy_service_local_binary }}\"\n  register: _proxy_service_local_binary_stat\n\n- name: Require the version role to have run\n  ansible.builtin.assert:\n    that: _proxy_service_local_binary_stat.stat.exists\n    fail_msg: \"{{ _proxy_service_local_binary }} not found: run the proxy_service_version role first (playbooks/deploy-proxy.yml does)\"\n    quiet: true\n\n- name: Require every secret locally\n  ansible.builtin.import_tasks: secrets_local.yml\n\n- name: Install version, secrets, config and unit (the running service is not touched)\n  ansible.builtin.import_tasks: prepare.yml\n",
+  "roles/proxy_service/tasks/prepare.yml": "---\n- name: Read the install root\n  ansible.builtin.stat:\n    path: \"{{ proxy_service_root }}\"\n  register: _proxy_service_root_stat\n\n- name: Create the service group\n  ansible.builtin.group:\n    name: \"{{ proxy_service_user }}\"\n    system: true\n\n- name: Create the service user\n  ansible.builtin.user:\n    name: \"{{ proxy_service_user }}\"\n    group: \"{{ proxy_service_user }}\"\n    system: true\n    shell: /usr/sbin/nologin\n    home: \"{{ proxy_service_root }}\"\n    create_home: false\n\n- name: Create install directories\n  ansible.builtin.file:\n    path: \"{{ item.path }}\"\n    state: directory\n    owner: root\n    group: \"{{ item.group }}\"\n    mode: \"{{ item.mode }}\"\n  loop:\n    - {path: \"{{ proxy_service_root }}\", group: root, mode: \"0755\"}\n    - {path: \"{{ proxy_service_root }}/versions\", group: root, mode: \"0755\"}\n    - {path: \"{{ _proxy_service_version_dir }}\", group: root, mode: \"0755\"}\n    # 0550 = the mode the secrets archive carries for its directories.\n    - {path: \"{{ proxy_service_root }}/secrets\", group: \"{{ proxy_service_user }}\", mode: \"0550\"}\n\n# A check-mode run on a host without the install root cannot inspect files\n# that would only be created virtually; later steps are previewed only.\n- name: Note whether this run can only simulate the install\n  ansible.builtin.set_fact:\n    _proxy_service_simulated: \"{{ ansible_check_mode and not _proxy_service_root_stat.stat.exists }}\"\n\n# One transfer for all the secrets: the deterministic archive built by\n# secrets_local.yml only changes (and is unpacked) when a secret changes.\n- name: Ship the secrets archive\n  ansible.builtin.copy:\n    src: \"{{ proxy_service_secrets_archive }}\"\n    dest: \"{{ proxy_service_root }}/secrets.tgz\"\n    owner: root\n    group: root\n    mode: \"0400\"\n  register: _proxy_service_secrets\n  when: not _proxy_service_simulated\n\n- name: Unpack the secrets (files 0440, directories 0550)\n  ansible.builtin.unarchive:\n    src: \"{{ proxy_service_root }}/secrets.tgz\"\n    dest: \"{{ proxy_service_root }}/secrets\"\n    remote_src: true\n  when:\n    - _proxy_service_secrets is changed\n    - not ansible_check_mode\n\n- name: Give the service group read access to the secrets\n  ansible.builtin.file:\n    path: \"{{ proxy_service_root }}/secrets\"\n    state: directory\n    recurse: true\n    owner: root\n    group: \"{{ proxy_service_user }}\"\n  when: not _proxy_service_simulated\n\n- name: Install the version binary\n  ansible.builtin.copy:\n    src: \"{{ _proxy_service_local_binary }}\"\n    dest: \"{{ _proxy_service_version_dir }}/proxy-service\"\n    owner: root\n    group: root\n    mode: \"0755\"\n  register: _proxy_service_binary\n  when: not _proxy_service_simulated\n\n# When the version does not change, the service runs this version directory,\n# and the template below replaces the live config.hcl. So keep a copy of the\n# live file first. When the start fails, the rescue of activate.yml restores\n# the copy (note N58). The role does not replace a copy that exists: such a\n# copy is from a rollout that stopped before the restart of this host, so it\n# holds the config of the service that runs. activate.yml deletes the copy\n# after a restart and a good start.\n- name: Read the current version link\n  ansible.builtin.stat:\n    path: \"{{ proxy_service_root }}/current\"\n  register: _proxy_service_current_link\n\n- name: Read the live configuration\n  ansible.builtin.stat:\n    path: \"{{ _proxy_service_version_dir }}/config.hcl\"\n    get_checksum: false\n  register: _proxy_service_live_config\n  when:\n    - not _proxy_service_simulated\n    - _proxy_service_current_link.stat.lnk_target | default('') == _proxy_service_version_dir\n\n- name: Preview the change of the live configuration\n  ansible.builtin.template:\n    src: config.hcl.j2\n    dest: \"{{ _proxy_service_version_dir }}/config.hcl\"\n    owner: root\n    group: \"{{ proxy_service_user }}\"\n    mode: \"0440\"\n  check_mode: true\n  diff: false\n  register: _proxy_service_config_preview\n  when: _proxy_service_live_config.stat.exists | default(false)\n\n- name: Keep a copy of the live configuration (the rescue puts it back)\n  ansible.builtin.copy:\n    src: \"{{ _proxy_service_version_dir }}/config.hcl\"\n    dest: \"{{ _proxy_service_version_dir }}/config.hcl.rollback\"\n    remote_src: true\n    force: false\n    owner: root\n    group: \"{{ proxy_service_user }}\"\n    mode: \"0440\"\n  when: _proxy_service_config_preview is changed\n\n- name: Render the configuration, validated by this version's binary\n  ansible.builtin.template:\n    src: config.hcl.j2\n    dest: \"{{ _proxy_service_version_dir }}/config.hcl\"\n    owner: root\n    group: \"{{ proxy_service_user }}\"\n    mode: \"0440\"\n    validate: \"{{ _proxy_service_version_dir }}/proxy-service --check-config --config %s\"\n  register: _proxy_service_config\n  when: not _proxy_service_simulated\n\n- name: Install the systemd unit\n  ansible.builtin.template:\n    src: proxy-service.service.j2\n    dest: \"/etc/systemd/system/{{ proxy_service_service_name }}.service\"\n    owner: root\n    group: root\n    mode: \"0644\"\n  register: _proxy_service_unit\n\n- name: Reload systemd after a unit change\n  ansible.builtin.systemd_service:\n    daemon_reload: true\n  when: _proxy_service_unit.changed and not ansible_check_mode\n",
+  "roles/proxy_service/tasks/prune.yml": "---\n- name: List installed versions\n  ansible.builtin.find:\n    paths: \"{{ proxy_service_root }}/versions\"\n    file_type: directory\n  register: _proxy_service_versions\n\n- name: Read the previous version marker\n  ansible.builtin.slurp:\n    src: \"{{ proxy_service_root }}/previous\"\n  register: _proxy_service_prune_previous\n  failed_when: false\n\n- name: Remove versions beyond proxy_service_keep_versions (never current or previous)\n  ansible.builtin.file:\n    path: \"{{ item.path }}\"\n    state: absent\n  loop: >-\n    {{ (_proxy_service_versions.files | sort(attribute='mtime', reverse=true))[proxy_service_keep_versions | int:]\n       | rejectattr('path', 'equalto', _proxy_service_version_dir)\n       | rejectattr('path', 'equalto', (_proxy_service_prune_previous.content | default('') | b64decode | trim))\n       | list }}\n  loop_control:\n    label: \"{{ item.path }}\"\n",
+  "roles/proxy_service/tasks/rollout.yml": "---\n# Entry point \"rollout\": switch current to the prepared version, restart the\n# service and wait for readiness. Runs one zone at a time after \"main\".\n- name: Skip hosts whose proxy is disabled in the inventory\n  when: not (proxy_service_enable | bool)\n  block:\n    - name: Report the disabled proxy\n      ansible.builtin.debug:\n        msg: \"proxy_service_enable is false for {{ inventory_hostname }}: nothing is changed.\"\n\n    - name: Stop processing this host\n      ansible.builtin.meta: end_host\n\n- name: Switch current to the prepared version\n  ansible.builtin.import_tasks: switch.yml\n\n- name: Start or restart the service and wait until it is ready\n  ansible.builtin.include_tasks: activate.yml\n\n- name: Remove old versions\n  ansible.builtin.import_tasks: prune.yml\n",
+  "roles/proxy_service/tasks/secrets_local.yml": "---\n# These tasks run on the controller. The command lines of the real file are not shown here.\n- name: Read the local secrets\n  ansible.builtin.stat:\n    path: \"{{ proxy_service_local_secrets_dir }}/{{ item }}\"\n  loop: \"{{ proxy_service_secret_files }}\"\n  register: _proxy_service_local_secrets\n  run_once: true\n  check_mode: false\n  delegate_to: localhost\n\n- name: Require every secret locally\n  ansible.builtin.assert:\n    that:\n      - _proxy_service_local_secrets.results | length > 0\n      - _proxy_service_local_secrets.results | rejectattr(\"stat.exists\") | list | length == 0\n    fail_msg: \"A secret file is missing in {{ proxy_service_local_secrets_dir }}\"\n    quiet: true\n\n\n\n\n\n\n\n\n\n\n\n\n- name: Build the secrets archive\n  ansible.builtin.shell: |\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n    # (command line not shown)\n  delegate_to: localhost\n  run_once: true\n  check_mode: false\n  changed_when: false\n",
+  "roles/proxy_service/tasks/switch.yml": "---\n- name: Read the current version link\n  ansible.builtin.stat:\n    path: \"{{ proxy_service_root }}/current\"\n  register: _proxy_service_current\n\n- name: Read the previous version marker before replacing it\n  ansible.builtin.slurp:\n    src: \"{{ proxy_service_root }}/previous\"\n  register: _proxy_service_previous_before\n  failed_when: false\n\n- name: Remember the version being replaced (used by rollback)\n  ansible.builtin.copy:\n    content: \"{{ _proxy_service_current.stat.lnk_target }}\\n\"\n    dest: \"{{ proxy_service_root }}/previous\"\n    owner: root\n    group: root\n    mode: \"0644\"\n  when:\n    - not _proxy_service_simulated\n    - _proxy_service_current.stat.islnk | default(false)\n    - _proxy_service_current.stat.lnk_target != _proxy_service_version_dir\n\n- name: Point current at the version\n  ansible.builtin.file:\n    src: \"{{ _proxy_service_version_dir }}\"\n    dest: \"{{ proxy_service_root }}/current\"\n    state: link\n    force: true\n  register: _proxy_service_switch\n  when: not _proxy_service_simulated\n\n- name: Decide whether the service must restart\n  ansible.builtin.set_fact:\n    _proxy_service_restart_needed: >-\n      {{ (_proxy_service_secrets is changed)\n         or _proxy_service_binary.changed or _proxy_service_config.changed\n         or _proxy_service_unit.changed or _proxy_service_switch.changed }}\n    _proxy_service_skip_runtime: \"{{ ansible_check_mode and (_proxy_service_simulated or _proxy_service_unit.changed) }}\"\n",
+  "roles/proxy_service/templates/config.hcl.j2": "{# Rendered per version (versions/<version>/config.hcl) and validated by that\n   version's binary before install, so a rollback also restores its config.\n   Every key is explicit. A secret is only a <name>_file path. The block\n   \"specific\" is last (spec section 18, docs/configuration-common.md). #}\n{% set secrets = proxy_service_root ~ '/secrets' %}\n{% macro b(value) %}{{ 'true' if value else 'false' }}{% endmacro %}\n# Managed by Ansible (deploy/ansible, role proxy_service). Do not edit on the host.\n\nruntime {\n  mode   = \"{{ proxy_service_mode }}\"\n  zone = \"{{ proxy_service_zone }}\"\n  server = \"{{ proxy_service_server_name }}\"\n}\n\nserver {\n  trusted_proxies = {{ proxy_service_trusted_proxies | to_json }}\n  shutdown_grace  = \"{{ proxy_service_shutdown_grace }}\"\n}\n\nhttp {\n  listen                = \"{{ proxy_service_http_listen }}\"\n  documentation_enabled = {{ b(proxy_service_http_documentation_enabled) }}\n}\n\ngrpc {\n  listen             = \"{{ proxy_service_grpc.listen }}\"\n  keepalive_interval = \"{{ proxy_service_grpc.keepalive_interval }}\"\n  keepalive_timeout  = \"{{ proxy_service_grpc.keepalive_timeout }}\"\n  max_message_bytes  = {{ proxy_service_grpc.max_message_bytes }}\n  public_endpoint    = \"{{ proxy_service_grpc.public_endpoint }}\"\n}\n\nauth {\n  allowed_plans    = {{ proxy_service_allowed_plans | to_json }}\n  refresh_interval = \"{{ proxy_service_auth_refresh_interval }}\"\n  max_staleness    = \"{{ proxy_service_auth_max_staleness }}\"\n}\n\nmongo {\n  auth                       = \"PASSWORD\"\n  host                       = \"{{ proxy_service_mongo.host }}\"\n  port                       = {{ proxy_service_mongo.port }}\n  database                   = \"{{ proxy_service_mongo.database }}\"\n  api_keys_collection        = \"{{ proxy_service_mongo.api_keys_collection }}\"\n  plans_collection           = \"{{ proxy_service_mongo.plans_collection }}\"\n  username_file              = \"{{ secrets }}/mongo_username\"\n  password_file              = \"{{ secrets }}/mongo_password\"\n  client_pem_file            = \"{{ secrets }}/mongo/mongodb.pem\"\n  ca_file                    = \"{{ secrets }}/mongo/ca.crt\"\n  allow_invalid_certificates = {{ b(proxy_service_mongo.allow_invalid_certificates) }}\n  allow_invalid_hostnames    = {{ b(proxy_service_mongo.allow_invalid_hostnames) }}\n  timeout                    = \"{{ proxy_service_mongo_timeout }}\"\n}\n\nclickhouse {\n  auth              = \"CERTIFICATE\"\n  host              = \"{{ proxy_service_clickhouse.host }}\"\n  port              = {{ proxy_service_clickhouse.port }}\n  database          = \"{{ proxy_service_clickhouse.database }}\"\n  credits_table     = \"{{ proxy_service_clickhouse.credits_table }}\"\n  stream_logs_table = \"{{ proxy_service_clickhouse.stream_logs_table }}\"\n  username_file     = \"{{ secrets }}/clickhouse_username\"\n  client_cert_file  = \"{{ secrets }}/clickhouse/client.crt\"\n  client_key_file   = \"{{ secrets }}/clickhouse/client.key\"\n  ca_file           = \"{{ secrets }}/clickhouse/authority_ca.crt\"\n  verify_tls        = {{ b(proxy_service_clickhouse.verify_tls) }}\n  timeout           = \"{{ proxy_service_clickhouse_timeout }}\"\n}\n\ncredits {\n  resync_interval = \"{{ proxy_service_credits_resync_interval }}\"\n  max_staleness   = \"{{ proxy_service_credits_max_staleness }}\"\n  batch_size      = {{ proxy_service_credits_batch_size }}\n  unit            = \"transaction\"\n  charge_credits  = {{ proxy_service_credits_charge_credits }}\n  charge_units    = 1\n}\n\nbilling {\n  unavailable_timeout = \"{{ proxy_service_billing_unavailable_timeout }}\"\n  workers             = {{ proxy_service_billing_workers }}\n  mode                = \"per_delivery\"\n}\n\nkafka {\n  brokers               = {{ proxy_service_kafka.brokers | to_json }}\n  topic                 = \"{{ proxy_service_kafka.topic }}\"\n  ca_file               = \"{{ secrets }}/kafka/authority_ca.crt\"\n  client_cert_file      = \"{{ secrets }}/kafka/client.crt\"\n  client_key_file       = \"{{ secrets }}/kafka/client.key\"\n  verify_hostname       = {{ b(proxy_service_kafka.verify_hostname) }}\n  local_line_capacity  = {{ proxy_service_kafka_local_line_capacity }}\n  events_line_capacity = {{ proxy_service_kafka_events_line_capacity }}\n  max_inflight          = {{ proxy_service_kafka_max_inflight }}\n  timeout               = \"{{ proxy_service_kafka_timeout }}\"\n}\n\nsessions {\n  max_per_user           = {{ proxy_service_sessions.max_per_user }}\n  max_per_ip             = {{ proxy_service_sessions.max_per_ip }}\n  write_timeout          = \"{{ proxy_service_sessions.write_timeout }}\"\n  subscribe_timeout      = \"{{ proxy_service_sessions.subscribe_timeout }}\"\n  workers                = {{ proxy_service_sessions.workers }}\n  line_max_bytes        = {{ proxy_service_sessions.line_max_bytes }}\n  total_line_max_bytes  = {{ proxy_service_sessions.total_line_max_bytes }}\n  control_line_capacity = {{ proxy_service_sessions.control_line_capacity }}\n}\n\nfilters {\n  max_items_per_filter = {{ proxy_service_filters_max_items_per_filter }}\n}\n\notel {\n  enabled          = {{ b(proxy_service_otel.enabled) }}\n  session_window   = \"{{ proxy_service_otel_session_window }}\"\n  delivery_spans   = {{ b(proxy_service_otel_delivery_spans) }}\n  otlp_endpoint    = \"{{ proxy_service_otel.endpoint }}\"\n  ca_file          = \"{{ secrets }}/otel/authority_ca.crt\"\n  client_cert_file = \"{{ secrets }}/otel/client.crt\"\n  client_key_file  = \"{{ secrets }}/otel/client.key\"\n  server_name      = \"{{ proxy_service_otel.server_name }}\"\n}\n\nmetrics {\n  ws_push_interval = \"{{ proxy_service_metrics_ws_push_interval }}\"\n}\n\nlogging {\n  level                    = \"{{ proxy_service_logging_level }}\"\n  connected_users_interval = \"{{ proxy_service_connected_users_log_interval }}\"\n}\n\nupstream {\n  connect_timeout      = \"{{ proxy_service_upstream_connect_timeout }}\"\n  reconnect_initial    = \"{{ proxy_service_upstream_reconnect_initial }}\"\n  reconnect_max        = \"{{ proxy_service_upstream_reconnect_max }}\"\n  reconnect_multiplier = {{ proxy_service_upstream_reconnect_multiplier }}\n  min_healthy          = {{ _proxy_service_upstreams | length }}\n  unhealthy_grace      = \"{{ proxy_service_upstream_unhealthy_grace }}\"\n  ping_interval        = \"{{ proxy_service_upstream_ping_interval }}\"\n  ping_timeout         = \"{{ proxy_service_upstream_ping_timeout }}\"\n{% for upstream in _proxy_service_upstreams %}\n\n  endpoint \"{{ upstream.name }}\" {\n    url                     = \"{{ upstream.endpoint }}\"\n    zone                  = \"{{ upstream.zone }}\"\n    token_file              = \"{{ secrets }}/arb_grpc_api_key\"\n    auth_header             = \"{{ proxy_service_upstream_auth_header }}\"\n    max_channels            = {{ proxy_service_upstream_max_channels }}\n    max_streams_per_channel = {{ proxy_service_upstream_max_streams_per_channel }}\n    decode_limit_bytes      = {{ proxy_service_upstream_decode_limit_bytes }}\n    stream_window_bytes     = {{ proxy_service_upstream_stream_window_bytes }}\n    connection_window_bytes = {{ proxy_service_upstream_connection_window_bytes }}\n  }\n{% endfor %}\n}\n\nspecific {\n  dispatch_line_capacity         = {{ proxy_service_dispatch_line_capacity }}\n  grpc_max_streams_per_connection = {{ proxy_service_grpc_max_streams_per_connection }}\n\n  alts {\n    url         = \"{{ proxy_service_alts_url }}\"\n    jwt_file    = \"{{ secrets }}/alt_jwt_secret\"\n    timeout     = \"{{ proxy_service_alts_timeout }}\"\n    retry_count = {{ proxy_service_alts_retry_count }}\n    retry_delay = \"{{ proxy_service_alts_retry_delay }}\"\n  }\n\n  filters {\n    max_signers {\n      enable   = {{ b(proxy_service_specific_filters.max_signers.enable) }}\n      include  = {{ proxy_service_specific_filters.max_signers.include }}\n      required = {{ proxy_service_specific_filters.max_signers.required }}\n      exclude  = {{ proxy_service_specific_filters.max_signers.exclude }}\n      total    = {{ proxy_service_specific_filters.max_signers.total }}\n    }\n\n    zones {\n      enable = {{ b(proxy_service_specific_filters.zones_enable) }}\n    }\n\n    lookup_tables {\n      enable = {{ b(proxy_service_specific_filters.lookup_tables_enable) }}\n    }\n  }\n\n  # The endpoint of this host is the default zone of the proxy.\n  endpoint \"{{ inventory_hostname }}\" {\n    default = true\n  }\n}\n",
+  "roles/proxy_service/templates/proxy-old.toml.j2": "# Old config of the proxy. No task uses it.\nsite = \"{{ proxy_service_site }}\"\n",
+  "roles/proxy_service/templates/proxy-service.service.j2": "# Managed by Ansible (deploy/ansible, role proxy_service).\n[Unit]\nDescription=Proxy Service ({{ proxy_service_zone }})\nDocumentation=https://github.com/example-org/example-proxy\nWants=network-online.target\nAfter=network-online.target\n\n[Service]\nType=simple\nUser={{ proxy_service_user }}\nGroup={{ proxy_service_user }}\nWorkingDirectory={{ proxy_service_root }}\nExecStart={{ proxy_service_root }}/current/proxy-service --config {{ proxy_service_root }}/current/config.hcl\n\n# SIGTERM starts the graceful drain (sessions + Kafka billing flush) bounded\n# by server.shutdown_grace; systemd waits a little longer before SIGKILL.\nKillSignal=SIGTERM\nTimeoutStopSec={{ _proxy_service_stop_timeout_seconds }}\n# systemd restarts the proxy after the exit code 1 (a failed start check or a\n# runtime failure). It does not restart the proxy after the exit code 2 (a\n# configuration error, or a missing or unreadable file): a restart cannot\n# correct it. So the unit stays in the state \"failed\".\nRestart=on-failure\nRestartSec=2\nRestartPreventExitStatus=2\n\nLimitNOFILE=1048576\n# Session logs are the audit trail; never drop them to journald rate limiting.\nLogRateLimitIntervalSec=0\n\nNoNewPrivileges=yes\nProtectSystem=strict\nProtectHome=yes\nPrivateTmp=yes\nPrivateDevices=yes\nProtectKernelTunables=yes\nProtectKernelModules=yes\nProtectControlGroups=yes\nRestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX\nRestrictSUIDSGID=yes\nLockPersonality=yes\n\n[Install]\nWantedBy=multi-user.target\n",
+  "roles/proxy_service/vars/main.yml": "---\nproxy_service_service_user: proxy\n",
+  "vars/unused.yml": "---\nunused_example: true\n"
+ },
+ "roles": {
+  "proxy_service": {
+   "spec": [
+    "proxy_version"
+   ],
+   "defaults": [
+    "proxy_service_alts_retry_count"
+   ],
+   "files": [
+    "tasks/main.yml",
+    "tasks/facts.yml",
+    "tasks/prepare.yml",
+    "tasks/secrets_local.yml",
+    "tasks/activate.yml",
+    "tasks/prune.yml",
+    "tasks/rollout.yml",
+    "tasks/switch.yml"
+   ],
+   "refused": [
+    "tasks/secrets_local.yml",
+    "tasks/prepare.yml"
+   ]
+  },
+  "mailer_service": {
+   "spec": [
+    "mailer_version"
+   ],
+   "defaults": [],
+   "files": [
+    "tasks/main.yml",
+    "tasks/legacy.yml"
+   ],
+   "refused": [
+    "tasks/legacy.yml"
+   ]
+  },
+  "job_runner": {
+   "spec": [],
+   "defaults": [],
+   "files": [
+    "tasks/main.yml"
+   ],
+   "refused": []
+  },
+  "cron_jobs": {
+   "spec": [],
+   "defaults": [
+    "cron_log_dir"
+   ],
+   "files": [
+    "tasks/main.yml"
+   ],
+   "refused": []
+  },
+  "ops_common": {
+   "spec": [],
+   "defaults": [
+    "log_dir"
+   ],
+   "files": [
+    "tasks/main.yml"
+   ],
+   "refused": []
+  }
+ },
+ "refused": {
+  "roles/proxy_service/tasks/secrets_local.yml": true,
+  "roles/proxy_service/tasks/prepare.yml": true,
+  "roles/mailer_service/tasks/legacy.yml": true
+ },
+ "problems": {
+  "roles/mailer_service/tasks/legacy.yml": [
+   {
+    "file": "roles/mailer_service/tasks/legacy.yml",
+    "line": 10,
+    "rule": "A3",
+    "title": "delegate_to is refused",
+    "change": "Remove delegate_to. The step then runs on the hosts of the run. Pupitre does the work on the controller."
+   }
+  ],
+  "roles/proxy_service/tasks/secrets_local.yml": [
+   {
+    "file": "roles/proxy_service/tasks/secrets_local.yml",
+    "line": 10,
+    "rule": "A3",
+    "title": "delegate_to is refused",
+    "change": "Remove delegate_to. The step then runs on the hosts of the run. Pupitre does the work on the controller: it gives the version and the secret files."
+   },
+   {
+    "file": "roles/proxy_service/tasks/secrets_local.yml",
+    "line": 32,
+    "rule": "A1",
+    "title": "Module not allowed",
+    "change": "Use another module of the list, for example ansible.builtin.command with argv. Or add the module to playbooks.modules."
+   },
+   {
+    "file": "roles/proxy_service/tasks/secrets_local.yml",
+    "line": 44,
+    "rule": "A3",
+    "title": "delegate_to is refused",
+    "change": "Remove delegate_to. The step then runs on the hosts of the run. Pupitre does the work on the controller: it gives the version and the secret files."
+   }
+  ],
+  "roles/proxy_service/tasks/prepare.yml": [
+   {
+    "file": "roles/proxy_service/tasks/prepare.yml",
+    "line": 45,
+    "rule": "A8",
+    "title": "src is not a literal path",
+    "change": "One copy for each file, with src: \"{{ pupitre_secret_files[pupitre_unit]['<key>'] }}\"."
+   },
+   {
+    "file": "roles/proxy_service/tasks/prepare.yml",
+    "line": 73,
+    "rule": "A8",
+    "title": "src is not a literal path",
+    "change": "src: \"{{ pupitre_versions_dir }}/<version path>\". Pupitre downloads the version."
+   }
+  ]
+ },
+ "playbooks": [
+  {
+   "dir": "proxy",
+   "file": "deploy-proxy.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "proxy_version",
+    "proxy_drain_seconds",
+    "proxy_restart"
+   ],
+   "hv": [
+    "proxy_service_log_format",
+    "proxy_service_site",
+    "proxy_service_server_name",
+    "proxy_service_upstream_endpoint",
+    "proxy_service_alts_retry_count"
+   ],
+   "role": "proxy_service",
+   "tasks": "proxies",
+   "path": "playbooks/proxy/deploy-proxy.yml",
+   "id": "deploy-proxy.yml"
+  },
+  {
+   "dir": "proxy",
+   "file": "render-config.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "proxy_config_template",
+    "proxy_log_level"
+   ],
+   "hv": [
+    "proxy_service_log_format",
+    "proxy_service_site",
+    "proxy_service_server_name"
+   ],
+   "role": "proxy_service",
+   "tasks": "proxies",
+   "path": "playbooks/proxy/render-config.yml",
+   "id": "render-config.yml"
+  },
+  {
+   "dir": "mailer",
+   "file": "deploy-mailer.yml",
+   "groups": [
+    "mailers"
+   ],
+   "vars": [
+    "mailer_version",
+    "mailer_start_timeout"
+   ],
+   "hv": [
+    "mailer_service_log_format",
+    "mailer_service_site",
+    "mailer_service_server_name",
+    "mailer_service_public_endpoint",
+    "mailer_service_source_url"
+   ],
+   "role": "mailer_service",
+   "tasks": "mailers",
+   "vault": true,
+   "path": "playbooks/mailer/deploy-mailer.yml",
+   "id": "deploy-mailer.yml"
+  },
+  {
+   "dir": "mailer",
+   "file": "render-mailer-config.yml",
+   "groups": [
+    "mailers"
+   ],
+   "vars": [
+    "mailer_config_template"
+   ],
+   "hv": [
+    "mailer_service_log_format",
+    "mailer_service_site",
+    "mailer_service_public_endpoint"
+   ],
+   "role": "mailer_service",
+   "tasks": "mailers",
+   "path": "playbooks/mailer/render-mailer-config.yml",
+   "id": "render-mailer-config.yml"
+  },
+  {
+   "dir": "job",
+   "file": "update-job.yml",
+   "groups": [
+    "jobs"
+   ],
+   "vars": [
+    "job_commit",
+    "job_image",
+    "job_build",
+    "restart",
+    "job_rustflags",
+    "job_settle_seconds",
+    "job_log_level",
+    "job_features",
+    "job_note"
+   ],
+   "hv": [
+    "job_dir",
+    "job_site",
+    "job_session",
+    "job_rpc_url",
+    "job_signing_key"
+   ],
+   "role": "job_runner",
+   "tasks": "jobs",
+   "path": "playbooks/job/update-job.yml",
+   "id": "update-job.yml",
+   "extra_files": [
+    "configs/config.toml"
+   ]
+  },
+  {
+   "dir": "ops",
+   "file": "cron-restart.yml",
+   "groups": [
+    "cron"
+   ],
+   "vars": [
+    "cron_schedule",
+    "cron_user"
+   ],
+   "hv": [
+    "cron_site",
+    "cron_log_dir"
+   ],
+   "role": "cron_jobs",
+   "tasks": "cron",
+   "path": "playbooks/ops/cron-restart.yml",
+   "id": "cron-restart.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "rotate-logs.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "log_keep_days"
+   ],
+   "hv": [
+    "log_dir"
+   ],
+   "role": "ops_common",
+   "tasks": "all",
+   "path": "playbooks/ops/rotate-logs.yml",
+   "id": "rotate-logs.yml"
+  },
+  {
+   "dir": "proxy",
+   "file": "drain-proxy.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "drain_proxy_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "proxies",
+   "generic": true,
+   "path": "playbooks/proxy/drain-proxy.yml",
+   "id": "drain-proxy.yml"
+  },
+  {
+   "dir": "proxy",
+   "file": "check-proxy.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "check_proxy_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "proxies",
+   "generic": true,
+   "path": "playbooks/proxy/check-proxy.yml",
+   "id": "check-proxy.yml"
+  },
+  {
+   "dir": "proxy",
+   "file": "update-proxy-keys-list.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "update_proxy_keys_list_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "proxies",
+   "generic": true,
+   "path": "playbooks/proxy/update-proxy-keys-list.yml",
+   "id": "update-proxy-keys-list.yml"
+  },
+  {
+   "dir": "proxy",
+   "file": "tune-proxy-kernel.yml",
+   "groups": [
+    "proxies"
+   ],
+   "vars": [
+    "tune_proxy_kernel_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "proxies",
+   "generic": true,
+   "path": "playbooks/proxy/tune-proxy-kernel.yml",
+   "id": "tune-proxy-kernel.yml"
+  },
+  {
+   "dir": "mailer",
+   "file": "check-mailer.yml",
+   "groups": [
+    "mailers"
+   ],
+   "vars": [
+    "check_mailer_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "mailers",
+   "generic": true,
+   "path": "playbooks/mailer/check-mailer.yml",
+   "id": "check-mailer.yml"
+  },
+  {
+   "dir": "mailer",
+   "file": "tune-mailer-kernel.yml",
+   "groups": [
+    "mailers"
+   ],
+   "vars": [
+    "tune_mailer_kernel_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "mailers",
+   "generic": true,
+   "path": "playbooks/mailer/tune-mailer-kernel.yml",
+   "id": "tune-mailer-kernel.yml"
+  },
+  {
+   "dir": "mailer",
+   "file": "update-mailer-plugins.yml",
+   "groups": [
+    "mailers"
+   ],
+   "vars": [
+    "update_mailer_plugins_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "mailers",
+   "generic": true,
+   "path": "playbooks/mailer/update-mailer-plugins.yml",
+   "id": "update-mailer-plugins.yml"
+  },
+  {
+   "dir": "job",
+   "file": "check-job.yml",
+   "groups": [
+    "jobs"
+   ],
+   "vars": [
+    "check_job_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "jobs",
+   "generic": true,
+   "path": "playbooks/job/check-job.yml",
+   "id": "check-job.yml"
+  },
+  {
+   "dir": "job",
+   "file": "clean-job-builds.yml",
+   "groups": [
+    "jobs"
+   ],
+   "vars": [
+    "clean_job_builds_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "jobs",
+   "generic": true,
+   "path": "playbooks/job/clean-job-builds.yml",
+   "id": "clean-job-builds.yml"
+  },
+  {
+   "dir": "job",
+   "file": "rotate-job-logs.yml",
+   "groups": [
+    "jobs"
+   ],
+   "vars": [
+    "rotate_job_logs_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "jobs",
+   "generic": true,
+   "path": "playbooks/job/rotate-job-logs.yml",
+   "id": "rotate-job-logs.yml"
+  },
+  {
+   "dir": "job",
+   "file": "pause-job.yml",
+   "groups": [
+    "jobs"
+   ],
+   "vars": [
+    "pause_job_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "jobs",
+   "generic": true,
+   "path": "playbooks/job/pause-job.yml",
+   "id": "pause-job.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "update-packages.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "update_packages_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/update-packages.yml",
+   "id": "update-packages.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "check-disk.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "check_disk_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/check-disk.yml",
+   "id": "check-disk.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "sync-time.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "sync_time_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/sync-time.yml",
+   "id": "sync-time.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "update-motd.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "update_motd_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/update-motd.yml",
+   "id": "update-motd.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "check-ports.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "check_ports_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/check-ports.yml",
+   "id": "check-ports.yml"
+  },
+  {
+   "dir": "ops/db",
+   "file": "backup-db.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "backup_db_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/db/backup-db.yml",
+   "id": "backup-db.yml"
+  },
+  {
+   "dir": "ops/db",
+   "file": "vacuum-db.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "vacuum_db_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/db/vacuum-db.yml",
+   "id": "vacuum-db.yml"
+  },
+  {
+   "dir": "ops/db",
+   "file": "check-replication.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "check_replication_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/db/check-replication.yml",
+   "id": "check-replication.yml"
+  },
+  {
+   "dir": "ops/db",
+   "file": "rotate-db-logs.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "rotate_db_logs_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/db/rotate-db-logs.yml",
+   "id": "rotate-db-logs.yml"
+  },
+  {
+   "dir": "ops/db",
+   "file": "update-db-config.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "update_db_config_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/db/update-db-config.yml",
+   "id": "update-db-config.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "update-firewall.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "update_firewall_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/update-firewall.yml",
+   "id": "update-firewall.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "rotate-certs.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "rotate_certs_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/rotate-certs.yml",
+   "id": "rotate-certs.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "check-dns.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "check_dns_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/check-dns.yml",
+   "id": "check-dns.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "update-hosts-file.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "update_hosts_file_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/update-hosts-file.yml",
+   "id": "update-hosts-file.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "check-routes.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "check_routes_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/check-routes.yml",
+   "id": "check-routes.yml"
+  },
+  {
+   "dir": "ops/net",
+   "file": "tune-network.yml",
+   "groups": [
+    "all"
+   ],
+   "vars": [
+    "tune_network_timeout"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "generic": true,
+   "path": "playbooks/ops/net/tune-network.yml",
+   "id": "tune-network.yml"
+  },
+  {
+   "dir": "ops",
+   "file": "restart-service.yml",
+   "groups": [],
+   "hostsVar": "target_group",
+   "vars": [
+    "target_group",
+    "restart_wait"
+   ],
+   "hv": [],
+   "role": "ops_common",
+   "tasks": "all",
+   "path": "playbooks/ops/restart-service.yml",
+   "id": "restart-service.yml"
+  }
+ ],
+ "defaultPb": "update-job.yml",
+ "runs": [
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1000",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-01": "changed",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-12-06T09:12:00.000Z",
+   "started_at": "2026-12-06T09:12:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-06T09:15:05.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1001",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-01": "changed",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-12-06T09:05:00.000Z",
+   "started_at": "2026-12-06T09:05:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-06T09:06:13.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1002",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/mailer/deploy-mailer.yml",
+   "hosts": [
+    "mailer-eu-01",
+    "mailer-eu-02",
+    "mailer-eu-03",
+    "mailer-eu-04",
+    "mailer-us-01",
+    "mailer-us-02",
+    "mailer-us-03",
+    "mailer-us-04"
+   ],
+   "states": {
+    "mailer-eu-01": "changed",
+    "mailer-eu-02": "ok",
+    "mailer-eu-03": "ok",
+    "mailer-eu-04": "ok",
+    "mailer-us-01": "ok",
+    "mailer-us-02": "ok",
+    "mailer-us-03": "ok",
+    "mailer-us-04": "failed"
+   },
+   "created_at": "2026-12-05T16:40:00.000Z",
+   "started_at": "2026-12-05T16:40:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-12-05T16:44:32.000Z",
+   "fail": {
+    "host": "mailer-us-04",
+    "step": 4
+   }
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1003",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/mailer/deploy-mailer.yml",
+   "hosts": [
+    "mailer-eu-01",
+    "mailer-eu-02",
+    "mailer-eu-03",
+    "mailer-eu-04",
+    "mailer-us-01",
+    "mailer-us-02",
+    "mailer-us-03",
+    "mailer-us-04"
+   ],
+   "states": {
+    "mailer-eu-01": "ok",
+    "mailer-eu-02": "ok",
+    "mailer-eu-03": "ok",
+    "mailer-eu-04": "ok",
+    "mailer-us-01": "ok",
+    "mailer-us-02": "ok",
+    "mailer-us-03": "ok",
+    "mailer-us-04": "ok"
+   },
+   "created_at": "2026-12-05T16:31:00.000Z",
+   "started_at": "2026-12-05T16:31:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-05T16:31:59.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1004",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01",
+    "proxy-eu-02",
+    "proxy-eu-03"
+   ],
+   "states": {
+    "proxy-eu-01": "changed",
+    "proxy-eu-02": "changed",
+    "proxy-eu-03": "ok"
+   },
+   "created_at": "2026-12-03T11:05:00.000Z",
+   "started_at": "2026-12-03T11:05:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-03T11:11:21.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1005",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/ops/cron-restart.yml",
+   "hosts": [
+    "cron-eu-01",
+    "cron-eu-02",
+    "cron-us-01",
+    "cron-us-02"
+   ],
+   "states": {
+    "cron-eu-01": "ok",
+    "cron-eu-02": "ok",
+    "cron-us-01": "ok",
+    "cron-us-02": "ok"
+   },
+   "created_at": "2026-12-03T10:40:00.000Z",
+   "started_at": "2026-12-03T10:40:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-03T10:40:13.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1006",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/render-config.yml",
+   "hosts": [
+    "proxy-us-01",
+    "proxy-us-02"
+   ],
+   "states": {
+    "proxy-us-01": "ok",
+    "proxy-us-02": "ok"
+   },
+   "created_at": "2026-12-02T15:20:00.000Z",
+   "started_at": "2026-12-02T15:20:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-02T15:20:42.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1007",
+   "mode": "apply",
+   "inventory": "staging",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-stg-01"
+   ],
+   "states": {
+    "job-stg-01": "changed"
+   },
+   "created_at": "2026-12-06T08:20:00.000Z",
+   "started_at": "2026-12-06T08:20:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-06T08:22:51.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1008",
+   "mode": "apply",
+   "inventory": "staging",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-stg-01",
+    "proxy-stg-02"
+   ],
+   "states": {
+    "proxy-stg-01": "ok",
+    "proxy-stg-02": "ok"
+   },
+   "created_at": "2026-12-05T11:02:00.000Z",
+   "started_at": "2026-12-05T11:02:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-05T11:05:11.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1009",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01",
+    "proxy-eu-02",
+    "proxy-eu-03",
+    "proxy-eu-04",
+    "proxy-eu-05",
+    "proxy-eu-06",
+    "proxy-eu-07",
+    "proxy-eu-08",
+    "proxy-eu-09",
+    "proxy-eu-10",
+    "proxy-eu-11",
+    "proxy-eu-12",
+    "proxy-us-01",
+    "proxy-us-02",
+    "proxy-us-03",
+    "proxy-us-04",
+    "proxy-us-05",
+    "proxy-us-06",
+    "proxy-us-07",
+    "proxy-us-08",
+    "proxy-us-09",
+    "proxy-us-10",
+    "proxy-ap-01",
+    "proxy-ap-02",
+    "proxy-ap-03",
+    "proxy-ap-04",
+    "proxy-ap-05",
+    "proxy-ap-06",
+    "proxy-ap-07",
+    "proxy-ap-08"
+   ],
+   "states": {
+    "proxy-eu-01": "ok",
+    "proxy-eu-02": "ok",
+    "proxy-eu-03": "ok",
+    "proxy-eu-04": "changed",
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok",
+    "proxy-eu-07": "ok",
+    "proxy-eu-08": "ok",
+    "proxy-eu-09": "ok",
+    "proxy-eu-10": "ok",
+    "proxy-eu-11": "ok",
+    "proxy-eu-12": "ok",
+    "proxy-us-01": "ok",
+    "proxy-us-02": "ok",
+    "proxy-us-03": "ok",
+    "proxy-us-04": "ok",
+    "proxy-us-05": "ok",
+    "proxy-us-06": "failed",
+    "proxy-us-07": "unreachable",
+    "proxy-us-08": "ok",
+    "proxy-us-09": "ok",
+    "proxy-us-10": "ok",
+    "proxy-ap-01": "ok",
+    "proxy-ap-02": "ok",
+    "proxy-ap-03": "ok",
+    "proxy-ap-04": "ok",
+    "proxy-ap-05": "ok",
+    "proxy-ap-06": "ok",
+    "proxy-ap-07": "ok",
+    "proxy-ap-08": "skipped"
+   },
+   "created_at": "2026-12-01T10:00:00.000Z",
+   "started_at": "2026-12-01T10:00:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-12-01T10:41:09.000Z",
+   "fail": {
+    "host": "proxy-us-06",
+    "step": 5
+   }
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100a",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01",
+    "proxy-eu-02",
+    "proxy-eu-03",
+    "proxy-eu-04",
+    "proxy-eu-05",
+    "proxy-eu-06",
+    "proxy-eu-07",
+    "proxy-eu-08",
+    "proxy-eu-09",
+    "proxy-eu-10",
+    "proxy-eu-11",
+    "proxy-eu-12",
+    "proxy-us-01",
+    "proxy-us-02",
+    "proxy-us-03",
+    "proxy-us-04",
+    "proxy-us-05",
+    "proxy-us-06",
+    "proxy-us-07",
+    "proxy-us-08",
+    "proxy-us-09",
+    "proxy-us-10",
+    "proxy-ap-01",
+    "proxy-ap-02",
+    "proxy-ap-03",
+    "proxy-ap-04",
+    "proxy-ap-05",
+    "proxy-ap-06",
+    "proxy-ap-07",
+    "proxy-ap-08"
+   ],
+   "states": {
+    "proxy-eu-01": "ok",
+    "proxy-eu-02": "ok",
+    "proxy-eu-03": "ok",
+    "proxy-eu-04": "ok",
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok",
+    "proxy-eu-07": "ok",
+    "proxy-eu-08": "ok",
+    "proxy-eu-09": "ok",
+    "proxy-eu-10": "ok",
+    "proxy-eu-11": "ok",
+    "proxy-eu-12": "ok",
+    "proxy-us-01": "ok",
+    "proxy-us-02": "ok",
+    "proxy-us-03": "ok",
+    "proxy-us-04": "ok",
+    "proxy-us-05": "ok",
+    "proxy-us-06": "ok",
+    "proxy-us-07": "ok",
+    "proxy-us-08": "ok",
+    "proxy-us-09": "ok",
+    "proxy-us-10": "ok",
+    "proxy-ap-01": "ok",
+    "proxy-ap-02": "ok",
+    "proxy-ap-03": "ok",
+    "proxy-ap-04": "ok",
+    "proxy-ap-05": "ok",
+    "proxy-ap-06": "ok",
+    "proxy-ap-07": "ok",
+    "proxy-ap-08": "ok"
+   },
+   "created_at": "2026-12-01T09:30:00.000Z",
+   "started_at": "2026-12-01T09:30:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-01T09:42:41.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100b",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/ops/rotate-logs.yml",
+   "hosts": [
+    "proxy-eu-01",
+    "proxy-eu-02",
+    "proxy-eu-03",
+    "proxy-eu-04",
+    "proxy-eu-05",
+    "proxy-eu-06",
+    "proxy-eu-07",
+    "proxy-eu-08",
+    "proxy-eu-09",
+    "proxy-eu-10",
+    "proxy-eu-11",
+    "proxy-eu-12"
+   ],
+   "states": {
+    "proxy-eu-01": "ok",
+    "proxy-eu-02": "ok",
+    "proxy-eu-03": "ok",
+    "proxy-eu-04": "ok",
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok",
+    "proxy-eu-07": "ok",
+    "proxy-eu-08": "ok",
+    "proxy-eu-09": "ok",
+    "proxy-eu-10": "ok",
+    "proxy-eu-11": "ok",
+    "proxy-eu-12": "ok"
+   },
+   "created_at": "2026-11-30T17:00:00.000Z",
+   "started_at": "2026-11-30T17:00:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-30T17:02:06.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100c",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-28T07:05:00.000Z",
+   "started_at": "2026-11-28T07:05:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-28T07:06:10.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100d",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-27T08:06:00.000Z",
+   "started_at": "2026-11-27T08:06:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-27T08:08:11.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100e",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-26T09:07:00.000Z",
+   "started_at": "2026-11-26T09:07:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-26T09:10:12.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d100f",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-25T10:08:00.000Z",
+   "started_at": "2026-11-25T10:08:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-25T10:12:13.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1010",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-24T11:09:00.000Z",
+   "started_at": "2026-11-24T11:09:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-24T11:14:14.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1011",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-23T12:10:00.000Z",
+   "started_at": "2026-11-23T12:10:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-23T12:16:15.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1012",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "failed",
+    "job-eu-02": "failed",
+    "job-eu-03": "failed"
+   },
+   "created_at": "2026-11-22T13:11:00.000Z",
+   "started_at": "2026-11-22T13:11:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-22T13:12:16.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1013",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-21T14:12:00.000Z",
+   "started_at": "2026-11-21T14:12:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-21T14:14:17.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1014",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-20T15:13:00.000Z",
+   "started_at": "2026-11-20T15:13:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-20T15:16:18.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1015",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-19T16:14:00.000Z",
+   "started_at": "2026-11-19T16:14:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-19T16:18:19.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1016",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-18T17:15:00.000Z",
+   "started_at": "2026-11-18T17:15:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-18T17:20:20.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1017",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-17T18:16:00.000Z",
+   "started_at": "2026-11-17T18:16:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-17T18:22:21.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1018",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-16T07:17:00.000Z",
+   "started_at": "2026-11-16T07:17:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-16T07:18:22.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1019",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "failed",
+    "job-us-01": "failed"
+   },
+   "created_at": "2026-11-15T08:18:00.000Z",
+   "started_at": "2026-11-15T08:18:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-15T08:20:23.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101a",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-14T09:19:00.000Z",
+   "started_at": "2026-11-14T09:19:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-14T09:22:24.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101b",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-13T10:20:00.000Z",
+   "started_at": "2026-11-13T10:20:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-13T10:24:25.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101c",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-12T11:21:00.000Z",
+   "started_at": "2026-11-12T11:21:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-12T11:26:26.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101d",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-11T12:22:00.000Z",
+   "started_at": "2026-11-11T12:22:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-11T12:28:27.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101e",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-10T13:23:00.000Z",
+   "started_at": "2026-11-10T13:23:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-10T13:24:28.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d101f",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-09T14:24:00.000Z",
+   "started_at": "2026-11-09T14:24:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-09T14:26:29.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1020",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "failed"
+   },
+   "created_at": "2026-11-08T15:25:00.000Z",
+   "started_at": "2026-11-08T15:25:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-08T15:28:30.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1021",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-07T16:26:00.000Z",
+   "started_at": "2026-11-07T16:26:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-07T16:30:31.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1022",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-06T17:27:00.000Z",
+   "started_at": "2026-11-06T17:27:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-06T17:32:32.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1023",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-eu-03": "ok",
+    "job-us-01": "ok",
+    "job-us-02": "ok",
+    "job-us-03": "ok"
+   },
+   "created_at": "2026-11-05T18:28:00.000Z",
+   "started_at": "2026-11-05T18:28:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-05T18:34:33.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1024",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-04T07:29:00.000Z",
+   "started_at": "2026-11-04T07:29:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-04T07:30:34.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1025",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-03": "changed",
+    "job-us-01": "changed"
+   },
+   "created_at": "2026-11-03T08:30:00.000Z",
+   "started_at": "2026-11-03T08:30:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-03T08:32:35.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1026",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01",
+    "job-eu-02",
+    "job-eu-03"
+   ],
+   "states": {
+    "job-eu-01": "ok",
+    "job-eu-02": "ok",
+    "job-eu-03": "ok"
+   },
+   "created_at": "2026-11-02T09:31:00.000Z",
+   "started_at": "2026-11-02T09:31:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-02T09:34:36.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1027",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01"
+   ],
+   "states": {
+    "proxy-eu-01": "ok"
+   },
+   "created_at": "2026-11-28T07:05:00.000Z",
+   "started_at": "2026-11-28T07:05:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-28T07:06:10.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1028",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-03",
+    "proxy-eu-04"
+   ],
+   "states": {
+    "proxy-eu-03": "changed",
+    "proxy-eu-04": "changed"
+   },
+   "created_at": "2026-11-27T08:06:00.000Z",
+   "started_at": "2026-11-27T08:06:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-27T08:08:11.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1029",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-05",
+    "proxy-eu-06",
+    "proxy-eu-07"
+   ],
+   "states": {
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok",
+    "proxy-eu-07": "ok"
+   },
+   "created_at": "2026-11-26T09:07:00.000Z",
+   "started_at": "2026-11-26T09:07:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-26T09:10:12.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102a",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-07",
+    "proxy-eu-08",
+    "proxy-eu-09",
+    "proxy-eu-10"
+   ],
+   "states": {
+    "proxy-eu-07": "ok",
+    "proxy-eu-08": "ok",
+    "proxy-eu-09": "ok",
+    "proxy-eu-10": "ok"
+   },
+   "created_at": "2026-11-25T10:08:00.000Z",
+   "started_at": "2026-11-25T10:08:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-25T10:12:13.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102b",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-09"
+   ],
+   "states": {
+    "proxy-eu-09": "ok"
+   },
+   "created_at": "2026-11-24T11:09:00.000Z",
+   "started_at": "2026-11-24T11:09:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-24T11:14:14.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102c",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-11",
+    "proxy-eu-12"
+   ],
+   "states": {
+    "proxy-eu-11": "changed",
+    "proxy-eu-12": "changed"
+   },
+   "created_at": "2026-11-23T12:10:00.000Z",
+   "started_at": "2026-11-23T12:10:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-23T12:16:15.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102d",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-01",
+    "proxy-us-02",
+    "proxy-us-03"
+   ],
+   "states": {
+    "proxy-us-01": "failed",
+    "proxy-us-02": "failed",
+    "proxy-us-03": "failed"
+   },
+   "created_at": "2026-11-22T13:11:00.000Z",
+   "started_at": "2026-11-22T13:11:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-22T13:12:16.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102e",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-03",
+    "proxy-us-04",
+    "proxy-us-05",
+    "proxy-us-06"
+   ],
+   "states": {
+    "proxy-us-03": "ok",
+    "proxy-us-04": "ok",
+    "proxy-us-05": "ok",
+    "proxy-us-06": "ok"
+   },
+   "created_at": "2026-11-21T14:12:00.000Z",
+   "started_at": "2026-11-21T14:12:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-21T14:14:17.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d102f",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-05"
+   ],
+   "states": {
+    "proxy-us-05": "ok"
+   },
+   "created_at": "2026-11-20T15:13:00.000Z",
+   "started_at": "2026-11-20T15:13:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-20T15:16:18.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1030",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-07",
+    "proxy-us-08"
+   ],
+   "states": {
+    "proxy-us-07": "changed",
+    "proxy-us-08": "changed"
+   },
+   "created_at": "2026-11-19T16:14:00.000Z",
+   "started_at": "2026-11-19T16:14:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-19T16:18:19.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1031",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-09",
+    "proxy-us-10",
+    "proxy-ap-01"
+   ],
+   "states": {
+    "proxy-us-09": "ok",
+    "proxy-us-10": "ok",
+    "proxy-ap-01": "ok"
+   },
+   "created_at": "2026-11-18T17:15:00.000Z",
+   "started_at": "2026-11-18T17:15:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-18T17:20:20.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1032",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-ap-01",
+    "proxy-ap-02",
+    "proxy-ap-03",
+    "proxy-ap-04"
+   ],
+   "states": {
+    "proxy-ap-01": "ok",
+    "proxy-ap-02": "ok",
+    "proxy-ap-03": "ok",
+    "proxy-ap-04": "ok"
+   },
+   "created_at": "2026-11-17T18:16:00.000Z",
+   "started_at": "2026-11-17T18:16:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-17T18:22:21.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1033",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-ap-03"
+   ],
+   "states": {
+    "proxy-ap-03": "ok"
+   },
+   "created_at": "2026-11-16T07:17:00.000Z",
+   "started_at": "2026-11-16T07:17:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-16T07:18:22.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1034",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-ap-05",
+    "proxy-ap-06"
+   ],
+   "states": {
+    "proxy-ap-05": "failed",
+    "proxy-ap-06": "failed"
+   },
+   "created_at": "2026-11-15T08:18:00.000Z",
+   "started_at": "2026-11-15T08:18:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-15T08:20:23.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1035",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01",
+    "proxy-eu-02",
+    "proxy-eu-03"
+   ],
+   "states": {
+    "proxy-eu-01": "ok",
+    "proxy-eu-02": "ok",
+    "proxy-eu-03": "ok"
+   },
+   "created_at": "2026-11-14T09:19:00.000Z",
+   "started_at": "2026-11-14T09:19:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-14T09:22:24.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1036",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-03",
+    "proxy-eu-04",
+    "proxy-eu-05",
+    "proxy-eu-06"
+   ],
+   "states": {
+    "proxy-eu-03": "ok",
+    "proxy-eu-04": "ok",
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok"
+   },
+   "created_at": "2026-11-13T10:20:00.000Z",
+   "started_at": "2026-11-13T10:20:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-13T10:24:25.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1037",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-05"
+   ],
+   "states": {
+    "proxy-eu-05": "ok"
+   },
+   "created_at": "2026-11-12T11:21:00.000Z",
+   "started_at": "2026-11-12T11:21:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-12T11:26:26.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1038",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-07",
+    "proxy-eu-08"
+   ],
+   "states": {
+    "proxy-eu-07": "changed",
+    "proxy-eu-08": "changed"
+   },
+   "created_at": "2026-11-11T12:22:00.000Z",
+   "started_at": "2026-11-11T12:22:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-11T12:28:27.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1039",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-09",
+    "proxy-eu-10",
+    "proxy-eu-11"
+   ],
+   "states": {
+    "proxy-eu-09": "ok",
+    "proxy-eu-10": "ok",
+    "proxy-eu-11": "ok"
+   },
+   "created_at": "2026-11-10T13:23:00.000Z",
+   "started_at": "2026-11-10T13:23:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-10T13:24:28.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103a",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-11",
+    "proxy-eu-12",
+    "proxy-us-01",
+    "proxy-us-02"
+   ],
+   "states": {
+    "proxy-eu-11": "ok",
+    "proxy-eu-12": "ok",
+    "proxy-us-01": "ok",
+    "proxy-us-02": "ok"
+   },
+   "created_at": "2026-11-09T14:24:00.000Z",
+   "started_at": "2026-11-09T14:24:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-09T14:26:29.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103b",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-01"
+   ],
+   "states": {
+    "proxy-us-01": "failed"
+   },
+   "created_at": "2026-11-08T15:25:00.000Z",
+   "started_at": "2026-11-08T15:25:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-08T15:28:30.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103c",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-03",
+    "proxy-us-04"
+   ],
+   "states": {
+    "proxy-us-03": "changed",
+    "proxy-us-04": "changed"
+   },
+   "created_at": "2026-11-07T16:26:00.000Z",
+   "started_at": "2026-11-07T16:26:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-07T16:30:31.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103d",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-05",
+    "proxy-us-06",
+    "proxy-us-07"
+   ],
+   "states": {
+    "proxy-us-05": "ok",
+    "proxy-us-06": "ok",
+    "proxy-us-07": "ok"
+   },
+   "created_at": "2026-11-06T17:27:00.000Z",
+   "started_at": "2026-11-06T17:27:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-06T17:32:32.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103e",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-07",
+    "proxy-us-08",
+    "proxy-us-09",
+    "proxy-us-10"
+   ],
+   "states": {
+    "proxy-us-07": "ok",
+    "proxy-us-08": "ok",
+    "proxy-us-09": "ok",
+    "proxy-us-10": "ok"
+   },
+   "created_at": "2026-11-05T18:28:00.000Z",
+   "started_at": "2026-11-05T18:28:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-05T18:34:33.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d103f",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-us-09"
+   ],
+   "states": {
+    "proxy-us-09": "ok"
+   },
+   "created_at": "2026-11-04T07:29:00.000Z",
+   "started_at": "2026-11-04T07:29:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-04T07:30:34.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1040",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-ap-01",
+    "proxy-ap-02"
+   ],
+   "states": {
+    "proxy-ap-01": "changed",
+    "proxy-ap-02": "changed"
+   },
+   "created_at": "2026-11-03T08:30:00.000Z",
+   "started_at": "2026-11-03T08:30:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-03T08:32:35.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1041",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-ap-03",
+    "proxy-ap-04",
+    "proxy-ap-05"
+   ],
+   "states": {
+    "proxy-ap-03": "ok",
+    "proxy-ap-04": "ok",
+    "proxy-ap-05": "ok"
+   },
+   "created_at": "2026-11-02T09:31:00.000Z",
+   "started_at": "2026-11-02T09:31:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-02T09:34:36.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1042",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/mailer/render-mailer-config.yml",
+   "hosts": [
+    "mailer-eu-01",
+    "mailer-eu-02",
+    "mailer-eu-03"
+   ],
+   "states": {
+    "mailer-eu-01": "ok",
+    "mailer-eu-02": "ok",
+    "mailer-eu-03": "ok"
+   },
+   "created_at": "2026-11-29T08:10:00.000Z",
+   "started_at": "2026-11-29T08:10:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-29T08:11:08.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1043",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/check-proxy.yml",
+   "hosts": [
+    "proxy-eu-04",
+    "proxy-eu-05",
+    "proxy-eu-06"
+   ],
+   "states": {
+    "proxy-eu-04": "ok",
+    "proxy-eu-05": "ok",
+    "proxy-eu-06": "ok"
+   },
+   "created_at": "2026-11-28T09:13:00.000Z",
+   "started_at": "2026-11-28T09:13:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-28T09:15:09.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1044",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/mailer/update-mailer-plugins.yml",
+   "hosts": [
+    "mailer-eu-01",
+    "mailer-eu-02",
+    "mailer-eu-03"
+   ],
+   "states": {
+    "mailer-eu-01": "ok",
+    "mailer-eu-02": "ok",
+    "mailer-eu-03": "ok"
+   },
+   "created_at": "2026-11-27T10:16:00.000Z",
+   "started_at": "2026-11-27T10:16:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-27T10:19:10.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1045",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/ops/update-packages.yml",
+   "hosts": [
+    "proxy-eu-10",
+    "proxy-eu-11",
+    "proxy-eu-12"
+   ],
+   "states": {
+    "proxy-eu-10": "ok",
+    "proxy-eu-11": "ok",
+    "proxy-eu-12": "ok"
+   },
+   "created_at": "2026-11-26T11:19:00.000Z",
+   "started_at": "2026-11-26T11:19:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-26T11:23:11.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1046",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/ops/db/backup-db.yml",
+   "hosts": [
+    "proxy-us-01",
+    "proxy-us-02",
+    "proxy-us-03"
+   ],
+   "states": {
+    "proxy-us-01": "failed",
+    "proxy-us-02": "failed",
+    "proxy-us-03": "failed"
+   },
+   "created_at": "2026-11-25T12:22:00.000Z",
+   "started_at": "2026-11-25T12:22:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-25T12:27:12.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1047",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/ops/net/update-firewall.yml",
+   "hosts": [
+    "proxy-us-04",
+    "proxy-us-05",
+    "proxy-us-06"
+   ],
+   "states": {
+    "proxy-us-04": "ok",
+    "proxy-us-05": "ok",
+    "proxy-us-06": "ok"
+   },
+   "created_at": "2026-11-24T13:25:00.000Z",
+   "started_at": "2026-11-24T13:25:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-24T13:31:13.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1048",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/ops/net/tune-network.yml",
+   "hosts": [
+    "proxy-us-07",
+    "proxy-us-08",
+    "proxy-us-09"
+   ],
+   "states": {
+    "proxy-us-07": "ok",
+    "proxy-us-08": "ok",
+    "proxy-us-09": "ok"
+   },
+   "created_at": "2026-11-23T14:28:00.000Z",
+   "started_at": "2026-11-23T14:28:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-23T14:35:14.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1049",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-02",
+    "job-eu-03",
+    "job-us-01"
+   ],
+   "states": {
+    "job-eu-02": "ok",
+    "job-eu-03": "ok",
+    "job-us-01": "ok"
+   },
+   "created_at": "2026-11-22T15:31:00.000Z",
+   "started_at": "2026-11-22T15:31:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-22T15:39:15.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104a",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/update-proxy-keys-list.yml",
+   "hosts": [
+    "proxy-ap-03",
+    "proxy-ap-04",
+    "proxy-ap-05"
+   ],
+   "states": {
+    "proxy-ap-03": "ok",
+    "proxy-ap-04": "ok",
+    "proxy-ap-05": "ok"
+   },
+   "created_at": "2026-11-21T16:34:00.000Z",
+   "started_at": "2026-11-21T16:34:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-21T16:43:16.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104b",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/check-job.yml",
+   "hosts": [
+    "job-us-01",
+    "job-us-02",
+    "job-us-03"
+   ],
+   "states": {
+    "job-us-01": "failed",
+    "job-us-02": "failed",
+    "job-us-03": "failed"
+   },
+   "created_at": "2026-11-20T17:37:00.000Z",
+   "started_at": "2026-11-20T17:37:01.000Z",
+   "status": "failed",
+   "reason": "host_failed",
+   "finished_at": "2026-11-20T17:47:17.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104c",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/ops/check-disk.yml",
+   "hosts": [
+    "mailer-eu-01",
+    "mailer-eu-02",
+    "mailer-eu-03"
+   ],
+   "states": {
+    "mailer-eu-01": "ok",
+    "mailer-eu-02": "ok",
+    "mailer-eu-03": "ok"
+   },
+   "created_at": "2026-11-19T18:40:00.000Z",
+   "started_at": "2026-11-19T18:40:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-19T18:51:18.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104d",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/ops/db/vacuum-db.yml",
+   "hosts": [
+    "mailer-eu-04",
+    "mailer-us-01",
+    "mailer-us-02"
+   ],
+   "states": {
+    "mailer-eu-04": "ok",
+    "mailer-us-01": "ok",
+    "mailer-us-02": "ok"
+   },
+   "created_at": "2026-11-18T19:43:00.000Z",
+   "started_at": "2026-11-18T19:43:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-18T19:55:19.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104e",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/ops/net/rotate-certs.yml",
+   "hosts": [
+    "mailer-us-03",
+    "mailer-us-04",
+    "job-eu-01"
+   ],
+   "states": {
+    "mailer-us-03": "ok",
+    "mailer-us-04": "ok",
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-11-17T20:46:00.000Z",
+   "started_at": "2026-11-17T20:46:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-17T20:59:20.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d104f",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-12",
+    "proxy-us-01",
+    "proxy-us-02"
+   ],
+   "states": {
+    "proxy-eu-12": "ok",
+    "proxy-us-01": "ok",
+    "proxy-us-02": "ok"
+   },
+   "created_at": "2026-11-16T21:49:00.000Z",
+   "started_at": "2026-11-16T21:49:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-11-16T22:03:21.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1050",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-02"
+   ],
+   "states": {
+    "job-eu-02": "ok"
+   },
+   "created_at": "2026-12-04T14:30:00.000Z",
+   "started_at": "2026-12-04T14:30:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-04T14:31:43.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1051",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/job/update-job.yml",
+   "hosts": [
+    "job-eu-01"
+   ],
+   "states": {
+    "job-eu-01": "ok"
+   },
+   "created_at": "2026-12-03T16:05:00.000Z",
+   "started_at": "2026-12-03T16:05:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-03T16:05:42.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1052",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/mailer/deploy-mailer.yml",
+   "hosts": [
+    "mailer-eu-02"
+   ],
+   "states": {
+    "mailer-eu-02": "changed"
+   },
+   "created_at": "2026-12-03T15:00:00.000Z",
+   "started_at": "2026-12-03T15:00:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-03T15:02:11.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1053",
+   "mode": "check",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/deploy-proxy.yml",
+   "hosts": [
+    "proxy-eu-01"
+   ],
+   "states": {
+    "proxy-eu-01": "ok"
+   },
+   "created_at": "2026-12-04T10:15:00.000Z",
+   "started_at": "2026-12-04T10:15:01.000Z",
+   "status": "passed",
+   "finished_at": "2026-12-04T10:16:06.000Z"
+  },
+  {
+   "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1054",
+   "mode": "apply",
+   "inventory": "production",
+   "playbook": "playbooks/proxy/render-config.yml",
+   "hosts": [
+    "proxy-us-01",
+    "proxy-us-02"
+   ],
+   "states": {
+    "proxy-us-01": "running",
+    "proxy-us-02": "pending"
+   },
+   "created_at": "2026-12-06T09:59:22.000Z",
+   "started_at": "2026-12-06T09:59:23.000Z",
+   "status": "running",
+   "step": 2,
+   "live": true
+  }
+ ],
+ "keys": [
+  {
+   "name": "deploy-ed25519",
+   "type": "ed25519",
+   "pass": true,
+   "store": "browser"
+  },
+  {
+   "name": "ops-ed25519",
+   "type": "ed25519",
+   "pass": true,
+   "store": "server"
+  }
+ ],
+ "opt": [
+  {
+   "s": "defaults",
+   "k": "forks",
+   "m": "Maximum number of hosts that Ansible works on at the same time.",
+   "t": "n",
+   "v": "5",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "host_key_checking",
+   "m": "Reject a connection when the host key is not known or does not match.",
+   "t": "b",
+   "v": "true",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "interpreter_python",
+   "m": "Python interpreter on the managed hosts, or an automatic discovery mode.",
+   "t": "s",
+   "v": "/usr/bin/python3"
+  },
+  {
+   "s": "defaults",
+   "k": "retry_files_enabled",
+   "m": "Create a .retry file after a failed playbook.",
+   "t": "b",
+   "v": "false",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "action_warnings",
+   "m": "Show the warnings that a task action returns. Set false to hide them.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "allow_broken_conditionals",
+   "m": "Allow a conditional that does not return a boolean. Ansible shows a deprecation warning.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "allow_embedded_templates",
+   "m": "Allow embedded templates for backward compatibility. Ansible shows a deprecation warning.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "allow_unsafe_lookups",
+   "m": "Let lookup plugins return unsafe data.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "ansible_managed",
+   "m": "Text of the ansible_managed variable in templates.",
+   "t": "s",
+   "v": "Ansible managed"
+  },
+  {
+   "s": "defaults",
+   "k": "any_errors_fatal",
+   "m": "Default for the any_errors_fatal keyword. A failure on one host stops the play for all hosts.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "ask_pass",
+   "m": "Ask for the login password at the start of a run.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "ask_vault_pass",
+   "m": "Ask for the vault password at the start of a run.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "bin_ansible_callbacks",
+   "m": "Load callback plugins when the ansible command runs.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "callbacks_enabled",
+   "m": "List of callback plugins to enable.",
+   "t": "l",
+   "v": "",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "collections_on_ansible_version_mismatch",
+   "m": "Action when a collection does not support this Ansible version. Choices: error, ignore, warning.",
+   "t": "s",
+   "v": "warning",
+   "c": [
+    "error",
+    "ignore",
+    "warning"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "collections_scan_sys_path",
+   "m": "Scan sys.path for installed collections.",
+   "t": "b",
+   "v": "true",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "cow_selection",
+   "m": "Cowsay stencil for the banners. Use random to change it each time.",
+   "t": "s",
+   "v": "default"
+  },
+  {
+   "s": "defaults",
+   "k": "cowsay_enabled_stencils",
+   "m": "List of cowsay stencils that Ansible can use. An empty list enables all installed stencils.",
+   "t": "l",
+   "v": "bud-frogs, bunny, cheese, daemon, default, dragon, elephant-in-snake, elephant, eyes, hellokitty, kitty, luke-koala, meow, milk, moofasa, moose, ren, sheep, small, stegosaurus, stimpy, supermilker, three-eyes, turkey, turtle, tux, udder, vader-koala, vader, www"
+  },
+  {
+   "s": "defaults",
+   "k": "debug",
+   "m": "Show very verbose debug output. This can slow a run and show secrets.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "deprecation_warnings",
+   "m": "Show deprecation warnings.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "devel_warning",
+   "m": "Show the warnings about a development version.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "display_args_to_stdout",
+   "m": "Show the arguments of a task in the header of the task.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "display_skipped_hosts",
+   "m": "Show the skipped hosts in the default callback.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "display_traceback",
+   "m": "When to show a traceback in an error message. Choices: error, warning, deprecated, deprecated_value, always, never.",
+   "t": "l",
+   "v": "never",
+   "c": [
+    "error",
+    "warning",
+    "deprecated",
+    "deprecated_value",
+    "always",
+    "never"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "docsite_root_url",
+   "m": "Root URL of the documentation links in messages.",
+   "t": "s",
+   "v": "https://docs.ansible.com/ansible-core/"
+  },
+  {
+   "s": "defaults",
+   "k": "duplicate_dict_key",
+   "m": "Action when a YAML dictionary has a duplicate key. Choices: error, ignore, warn.",
+   "t": "s",
+   "v": "warn",
+   "c": [
+    "error",
+    "ignore",
+    "warn"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "editor",
+   "m": "Program that Ansible starts to edit a file.",
+   "t": "s",
+   "v": "vi"
+  },
+  {
+   "s": "defaults",
+   "k": "enable_task_debugger",
+   "m": "Enable the task debugger.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "error_on_missing_handler",
+   "m": "Fail when a task notifies a handler that does not exist.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "error_on_undefined_vars",
+   "m": "Fail a task that uses an undefined variable.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "fact_caching",
+   "m": "Fact cache plugin to use. The default keeps facts in memory only.",
+   "t": "s",
+   "v": "memory"
+  },
+  {
+   "s": "defaults",
+   "k": "fact_caching_prefix",
+   "m": "Prefix for the names that the fact cache plugin writes.",
+   "t": "s",
+   "v": "ansible_facts"
+  },
+  {
+   "s": "defaults",
+   "k": "fact_caching_timeout",
+   "m": "Seconds before cached facts expire.",
+   "t": "n",
+   "v": "86400"
+  },
+  {
+   "s": "defaults",
+   "k": "facts_modules",
+   "m": "Modules to run when Ansible gathers facts.",
+   "t": "l",
+   "v": "smart"
+  },
+  {
+   "s": "defaults",
+   "k": "force_color",
+   "m": "Force color output when there is no TTY.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "force_handlers",
+   "m": "Run the notified handlers on a host after a failure on that host.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "force_valid_group_names",
+   "m": "Change the invalid characters in the group names that an inventory source gives. Choices: always, ignore, never, silently.",
+   "t": "s",
+   "v": "never",
+   "c": [
+    "always",
+    "ignore",
+    "never",
+    "silently"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "gathering",
+   "m": "Policy for fact gathering. Choices: explicit, implicit, smart.",
+   "t": "s",
+   "v": "implicit",
+   "c": [
+    "explicit",
+    "implicit",
+    "smart"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "hash_behaviour",
+   "m": "How Ansible handles a dictionary variable that has more than one definition. Choices: merge, replace.",
+   "t": "s",
+   "v": "replace",
+   "c": [
+    "merge",
+    "replace"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "inject_facts_as_vars",
+   "m": "Also publish each fact as a variable of its own.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "internal_poll_interval",
+   "m": "Seconds between the polls of the internal Ansible processes.",
+   "t": "n",
+   "v": "0.001"
+  },
+  {
+   "s": "defaults",
+   "k": "invalid_task_attribute_failed",
+   "m": "Fail on an invalid task attribute. When false, Ansible shows a warning.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "inventory_ignore_extensions",
+   "m": "List of file extensions to ignore in an inventory folder.",
+   "t": "s",
+   "v": "{{ REJECT_EXTS + ['.orig', '.cfg', '.retry'] }}"
+  },
+  {
+   "s": "defaults",
+   "k": "inventory_ignore_patterns",
+   "m": "List of patterns to ignore in an inventory folder.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "jinja2_extensions",
+   "m": "List of extra Jinja2 extensions to enable.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "jinja2_native",
+   "m": "Keep the type of a variable during templating.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "keep_remote_files",
+   "m": "Keep the temporary files of a task on the remote host.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "localhost_warning",
+   "m": "Warn when the inventory has no hosts.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "log_filter",
+   "m": "List of logger names that Ansible removes from the log.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "log_verbosity",
+   "m": "Verbosity of the log when it is higher than the display verbosity.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "max_diff_size",
+   "m": "Maximum size in bytes of a file that Ansible compares in a diff.",
+   "t": "n",
+   "v": "104448"
+  },
+  {
+   "s": "defaults",
+   "k": "module_args",
+   "m": "Default arguments for the ansible ad-hoc command.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "module_compression",
+   "m": "Compression scheme for the Python modules that Ansible sends to a host.",
+   "t": "s",
+   "v": "ZIP_DEFLATED"
+  },
+  {
+   "s": "defaults",
+   "k": "module_ignore_exts",
+   "m": "List of extensions to ignore when Ansible looks for modules.",
+   "t": "s",
+   "v": "{{ REJECT_EXTS + ['.yaml', '.yml', '.ini'] }}"
+  },
+  {
+   "s": "defaults",
+   "k": "module_name",
+   "m": "Default module for the ansible ad-hoc command.",
+   "t": "s",
+   "v": "command"
+  },
+  {
+   "s": "defaults",
+   "k": "module_strict_utf8_response",
+   "m": "Check that a module response holds only UTF-8 data.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "network_group_modules",
+   "m": "List of network platforms that use the network modules.",
+   "t": "l",
+   "v": "eos, nxos, ios, iosxr, junos, enos, ce, vyos, sros, dellos9, dellos10, dellos6, asa, aruba, aireos, bigip, ironware, onyx, netconf, exos, voss, slxos"
+  },
+  {
+   "s": "defaults",
+   "k": "no_log",
+   "m": "Hide the details of tasks in the display and in the logs.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "no_target_syslog",
+   "m": "Do not write to the syslog of the remote host.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "nocolor",
+   "m": "Do not color the output.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "nocows",
+   "m": "Do not use cowsay, also when it is installed.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "null_representation",
+   "m": "Value that templating returns for null.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "old_plugin_cache_clear",
+   "m": "Clear all plugin caches when a role loads.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "pager",
+   "m": "Program that Ansible uses to page output.",
+   "t": "s",
+   "v": "less"
+  },
+  {
+   "s": "defaults",
+   "k": "playbook_vars_root",
+   "m": "Playbook that is the root for the vars plugins. Choices: all, bottom, top.",
+   "t": "s",
+   "v": "top",
+   "c": [
+    "all",
+    "bottom",
+    "top"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "poll_interval",
+   "m": "Seconds between the checks of an asynchronous task.",
+   "t": "n",
+   "v": "15"
+  },
+  {
+   "s": "defaults",
+   "k": "precedence",
+   "m": "Order in which Ansible merges the group variables.",
+   "t": "l",
+   "v": "all_inventory, groups_inventory, all_plugins_inventory, all_plugins_play, groups_plugins_inventory, groups_plugins_play"
+  },
+  {
+   "s": "defaults",
+   "k": "private_role_vars",
+   "m": "Do not publish the variables of an imported role to the play and to other roles.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "python_module_rlimit_nofile",
+   "m": "Soft limit of open files for the Python modules. The value 0 keeps the system limit.",
+   "t": "n",
+   "v": "0"
+  },
+  {
+   "s": "defaults",
+   "k": "remote_port",
+   "m": "Port of the remote connection.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "remote_user",
+   "m": "User name of the remote login.",
+   "t": "l",
+   "v": "",
+   "f": 1
+  },
+  {
+   "s": "defaults",
+   "k": "run_vars_plugins",
+   "m": "When the vars plugins run. Choices: demand, start.",
+   "t": "s",
+   "v": "demand",
+   "c": [
+    "demand",
+    "start"
+   ]
+  },
+  {
+   "s": "defaults",
+   "k": "show_custom_stats",
+   "m": "Show the custom statistics in the final output.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "stdout_callback",
+   "m": "Callback plugin that shows the main output.",
+   "t": "s",
+   "v": "default"
+  },
+  {
+   "s": "defaults",
+   "k": "strategy",
+   "m": "Default strategy of a play.",
+   "t": "s",
+   "v": "linear"
+  },
+  {
+   "s": "defaults",
+   "k": "su",
+   "m": "Use su for the tasks.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "syslog_facility",
+   "m": "Syslog facility for the logs on the remote host.",
+   "t": "s",
+   "v": "LOG_USER"
+  },
+  {
+   "s": "defaults",
+   "k": "system_warnings",
+   "m": "Show the warnings about the system that runs Ansible.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "target_log_info",
+   "m": "Text that Ansible adds to the logs on the target.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "task_debugger_ignore_errors",
+   "m": "Start the task debugger for a failed task that has ignore_errors.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "task_timeout",
+   "m": "Maximum seconds for a task. The value 0 means no limit.",
+   "t": "n",
+   "v": "0"
+  },
+  {
+   "s": "defaults",
+   "k": "timeout",
+   "m": "Seconds to wait when Ansible opens an SSH connection.",
+   "t": "n",
+   "v": "10"
+  },
+  {
+   "s": "defaults",
+   "k": "transport",
+   "m": "Default connection plugin.",
+   "t": "s",
+   "v": "ssh"
+  },
+  {
+   "s": "defaults",
+   "k": "use_persistent_connections",
+   "m": "Use persistent connections.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "validate_action_group_metadata",
+   "m": "Check the metadata of a module_defaults action group.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "defaults",
+   "k": "vars_plugins_enabled",
+   "m": "List of enabled vars plugins.",
+   "t": "l",
+   "v": "host_group_vars"
+  },
+  {
+   "s": "defaults",
+   "k": "vault_encrypt_identity",
+   "m": "Vault ID to use for encryption by default.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "vault_encrypt_salt",
+   "m": "Salt for vault encryption. When not set, Ansible uses a random salt.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "vault_id_match",
+   "m": "Decrypt a vault only with the password of the vault ID that matches.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "vault_identity",
+   "m": "Label of the default vault ID.",
+   "t": "s",
+   "v": "default"
+  },
+  {
+   "s": "defaults",
+   "k": "vault_identity_list",
+   "m": "List of vault IDs to use by default.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "defaults",
+   "k": "verbose_to_stderr",
+   "m": "Write the verbose output to stderr.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "defaults",
+   "k": "verbosity",
+   "m": "Default verbosity. It is the number of -v options.",
+   "t": "n",
+   "v": "0"
+  },
+  {
+   "s": "defaults",
+   "k": "win_async_startup_timeout",
+   "m": "Seconds to wait for an asynchronous task to start on Windows.",
+   "t": "n",
+   "v": "5"
+  },
+  {
+   "s": "defaults",
+   "k": "yaml_valid_extensions",
+   "m": "File extensions that Ansible accepts for variable files.",
+   "t": "l",
+   "v": ".yml, .yaml, .json"
+  },
+  {
+   "s": "ssh_connection",
+   "k": "pipelining",
+   "m": "Run a module with fewer SSH operations.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "ssh_connection",
+   "k": "ssh_args",
+   "m": "Arguments for all the SSH programs.",
+   "t": "s",
+   "v": "-o ControlMaster=auto -o ControlPersist=600s -o ServerAliveInterval=30",
+   "f": 1
+  },
+  {
+   "s": "ssh_connection",
+   "k": "password_mechanism",
+   "m": "Method for the SSH password prompt. Choices: ssh_askpass, sshpass, disable.",
+   "t": "s",
+   "v": "ssh_askpass",
+   "c": [
+    "ssh_askpass",
+    "sshpass",
+    "disable"
+   ]
+  },
+  {
+   "s": "ssh_connection",
+   "k": "scp_extra_args",
+   "m": "Extra arguments for scp only.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "ssh_connection",
+   "k": "sftp_batch_mode",
+   "m": "Run sftp in batch mode.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "ssh_connection",
+   "k": "sftp_extra_args",
+   "m": "Extra arguments for sftp only.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "ssh_connection",
+   "k": "ssh_common_args",
+   "m": "Extra arguments for all the SSH programs.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "ssh_connection",
+   "k": "ssh_extra_args",
+   "m": "Extra arguments for ssh only.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "ssh_connection",
+   "k": "sshpass_prompt",
+   "m": "Password prompt that sshpass looks for.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "ssh_connection",
+   "k": "transfer_method",
+   "m": "Method to copy files over SSH. Choices: piped, scp, sftp, smart.",
+   "t": "s",
+   "v": "smart",
+   "c": [
+    "piped",
+    "scp",
+    "sftp",
+    "smart"
+   ]
+  },
+  {
+   "s": "ssh_connection",
+   "k": "usetty",
+   "m": "Add -tt to the SSH commands to force a TTY.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "ssh_connection",
+   "k": "verbosity",
+   "m": "Verbosity of the SSH program.",
+   "t": "n",
+   "v": "0"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "agnostic_become_prompt",
+   "m": "Show a generic become prompt.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become",
+   "m": "Use privilege escalation after the login.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become_allow_same_user",
+   "m": "Use become also when the remote user is the become user.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become_ask_pass",
+   "m": "Ask for the privilege escalation password.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become_flags",
+   "m": "Flags for the privilege escalation program.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become_method",
+   "m": "Privilege escalation method.",
+   "t": "s",
+   "v": "sudo"
+  },
+  {
+   "s": "privilege_escalation",
+   "k": "become_user",
+   "m": "User that Ansible becomes.",
+   "t": "s",
+   "v": "root"
+  },
+  {
+   "s": "colors",
+   "k": "changed",
+   "m": "Color for the Changed status.",
+   "t": "s",
+   "v": "yellow"
+  },
+  {
+   "s": "colors",
+   "k": "console_prompt",
+   "m": "Color for the ansible-console prompt.",
+   "t": "s",
+   "v": "white"
+  },
+  {
+   "s": "colors",
+   "k": "debug",
+   "m": "Color for debug messages.",
+   "t": "s",
+   "v": "dark gray"
+  },
+  {
+   "s": "colors",
+   "k": "deprecate",
+   "m": "Color for deprecation messages.",
+   "t": "s",
+   "v": "purple"
+  },
+  {
+   "s": "colors",
+   "k": "diff_add",
+   "m": "Color for added lines in a diff.",
+   "t": "s",
+   "v": "green"
+  },
+  {
+   "s": "colors",
+   "k": "diff_lines",
+   "m": "Color for diff headers.",
+   "t": "s",
+   "v": "cyan"
+  },
+  {
+   "s": "colors",
+   "k": "diff_remove",
+   "m": "Color for removed lines in a diff.",
+   "t": "s",
+   "v": "red"
+  },
+  {
+   "s": "colors",
+   "k": "doc_constant",
+   "m": "Color for constants in ansible-doc.",
+   "t": "s",
+   "v": "dark gray"
+  },
+  {
+   "s": "colors",
+   "k": "doc_deprecated",
+   "m": "Color for deprecated values in ansible-doc.",
+   "t": "s",
+   "v": "magenta"
+  },
+  {
+   "s": "colors",
+   "k": "doc_link",
+   "m": "Color for links in ansible-doc.",
+   "t": "s",
+   "v": "cyan"
+  },
+  {
+   "s": "colors",
+   "k": "doc_module",
+   "m": "Color for module names in ansible-doc.",
+   "t": "s",
+   "v": "yellow"
+  },
+  {
+   "s": "colors",
+   "k": "doc_plugin",
+   "m": "Color for plugin names in ansible-doc.",
+   "t": "s",
+   "v": "yellow"
+  },
+  {
+   "s": "colors",
+   "k": "doc_reference",
+   "m": "Color for cross-references in ansible-doc.",
+   "t": "s",
+   "v": "magenta"
+  },
+  {
+   "s": "colors",
+   "k": "error",
+   "m": "Color for error messages.",
+   "t": "s",
+   "v": "red"
+  },
+  {
+   "s": "colors",
+   "k": "highlight",
+   "m": "Color for highlights.",
+   "t": "s",
+   "v": "white"
+  },
+  {
+   "s": "colors",
+   "k": "included",
+   "m": "Color for the Included status.",
+   "t": "s",
+   "v": "cyan"
+  },
+  {
+   "s": "colors",
+   "k": "ok",
+   "m": "Color for the OK status.",
+   "t": "s",
+   "v": "green"
+  },
+  {
+   "s": "colors",
+   "k": "skip",
+   "m": "Color for the Skipped status.",
+   "t": "s",
+   "v": "cyan"
+  },
+  {
+   "s": "colors",
+   "k": "unreachable",
+   "m": "Color for the Unreachable status.",
+   "t": "s",
+   "v": "bright red"
+  },
+  {
+   "s": "colors",
+   "k": "verbose",
+   "m": "Color for verbose messages.",
+   "t": "s",
+   "v": "blue"
+  },
+  {
+   "s": "colors",
+   "k": "warn",
+   "m": "Color for warnings.",
+   "t": "s",
+   "v": "bright purple"
+  },
+  {
+   "s": "selinux",
+   "k": "libvirt_lxc_noseclabel",
+   "m": "Pass --noseclabel to virsh for LXC containers.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "selinux",
+   "k": "special_context_filesystems",
+   "m": "Filesystems that Ansible tolerates when they return SELinux errors.",
+   "t": "l",
+   "v": "fuse, nfs, vboxsf, ramfs, 9p, vfat"
+  },
+  {
+   "s": "diff",
+   "k": "always",
+   "m": "Show the differences when a module changes something.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "diff",
+   "k": "context",
+   "m": "Number of lines of context in a diff.",
+   "t": "n",
+   "v": "3"
+  },
+  {
+   "s": "galaxy",
+   "k": "collection_skeleton_ignore",
+   "m": "Patterns of the files that Galaxy ignores in a collection skeleton.",
+   "t": "l",
+   "v": "^.git$, ^.*/.git_keep$"
+  },
+  {
+   "s": "galaxy",
+   "k": "collections_path_warning",
+   "m": "Warn when ansible-galaxy installs a collection in a place that the configuration does not list.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "galaxy",
+   "k": "disable_gpg_verify",
+   "m": "Do not check the GPG signatures when Galaxy installs a collection.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "galaxy",
+   "k": "display_progress",
+   "m": "Show a progress wheel in ansible-galaxy.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "galaxy",
+   "k": "ignore_certs",
+   "m": "Do not check the TLS certificates in ansible-galaxy.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "galaxy",
+   "k": "ignore_signature_status_codes",
+   "m": "GPG status codes to ignore in a signature check. Choices: EXPSIG, EXPKEYSIG, REVKEYSIG, BADSIG, ERRSIG, NO_PUBKEY, MISSING_PASSPHRASE, BAD_PASSPHRASE, NODATA, UNEXPECTED, ERROR, FAILURE, BADARMOR, KEYEXPIRED, KEYREVOKED, NO_SECKEY.",
+   "t": "l",
+   "v": "",
+   "c": [
+    "EXPSIG",
+    "EXPKEYSIG",
+    "REVKEYSIG",
+    "BADSIG",
+    "ERRSIG",
+    "NO_PUBKEY",
+    "MISSING_PASSPHRASE",
+    "BAD_PASSPHRASE",
+    "NODATA",
+    "UNEXPECTED",
+    "ERROR",
+    "FAILURE",
+    "BADARMOR",
+    "KEYEXPIRED",
+    "KEYREVOKED",
+    "NO_SECKEY"
+   ]
+  },
+  {
+   "s": "galaxy",
+   "k": "required_valid_signature_count",
+   "m": "Number of valid signatures that Galaxy needs.",
+   "t": "n",
+   "v": "1"
+  },
+  {
+   "s": "galaxy",
+   "k": "role_skeleton_ignore",
+   "m": "Patterns of the files that Galaxy ignores in a role skeleton.",
+   "t": "l",
+   "v": "^.git$, ^.*/.git_keep$"
+  },
+  {
+   "s": "galaxy",
+   "k": "server",
+   "m": "URL of the Galaxy server for a role that has no full URL.",
+   "t": "s",
+   "v": "https://galaxy.ansible.com"
+  },
+  {
+   "s": "galaxy",
+   "k": "server_list",
+   "m": "List of Galaxy servers to use to install a collection.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "galaxy",
+   "k": "server_timeout",
+   "m": "Seconds before a Galaxy API call times out.",
+   "t": "n",
+   "v": "60"
+  },
+  {
+   "s": "inventory",
+   "k": "any_unparsed_is_failed",
+   "m": "Fail when Ansible cannot parse one inventory source.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "inventory",
+   "k": "enable_plugins",
+   "m": "Enabled inventory plugins, in the order of use.",
+   "t": "l",
+   "v": "host_list, script, auto, yaml, ini, toml"
+  },
+  {
+   "s": "inventory",
+   "k": "export",
+   "m": "Make the ansible-inventory output suit an export.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "inventory",
+   "k": "host_pattern_mismatch",
+   "m": "Action when a host pattern matches no host. Choices: error, ignore, warning.",
+   "t": "s",
+   "v": "warning",
+   "c": [
+    "error",
+    "ignore",
+    "warning"
+   ]
+  },
+  {
+   "s": "inventory",
+   "k": "inventory_unparsed_warning",
+   "m": "Warn when Ansible loads no inventory.",
+   "t": "b",
+   "v": "true"
+  },
+  {
+   "s": "inventory",
+   "k": "unparsed_is_failed",
+   "m": "Fail when Ansible cannot parse any inventory source.",
+   "t": "b",
+   "v": "false"
+  },
+  {
+   "s": "persistent_connection",
+   "k": "command_timeout",
+   "m": "Seconds to wait for the reply of a remote device.",
+   "t": "n",
+   "v": "30"
+  },
+  {
+   "s": "persistent_connection",
+   "k": "connect_retry_timeout",
+   "m": "Seconds to retry the connection to the local socket.",
+   "t": "n",
+   "v": "15"
+  },
+  {
+   "s": "persistent_connection",
+   "k": "connect_timeout",
+   "m": "Seconds that an idle persistent connection stays open.",
+   "t": "n",
+   "v": "30"
+  },
+  {
+   "s": "connection",
+   "k": "retries",
+   "m": "Number of connection attempts after an SSH error.",
+   "t": "n",
+   "v": "0"
+  },
+  {
+   "s": "connection",
+   "k": "ssh_agent",
+   "m": "Manage an SSH agent. The value none does not use an agent.",
+   "t": "s",
+   "v": "none"
+  },
+  {
+   "s": "connection",
+   "k": "ssh_agent_key_lifetime",
+   "m": "Seconds that a key stays in the agent.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "jinja2",
+   "k": "dont_type_filters",
+   "m": "Filters that keep the string type during templating.",
+   "t": "l",
+   "v": "string, to_json, to_nice_json, to_yaml, to_nice_yaml, ppretty, json"
+  },
+  {
+   "s": "tags",
+   "k": "run",
+   "m": "Default list of tags to run.",
+   "t": "l",
+   "v": ""
+  },
+  {
+   "s": "tags",
+   "k": "skip",
+   "m": "Default list of tags to skip.",
+   "t": "l",
+   "v": ""
+  }
+ ],
+ "rules": {
+  "rules": [
+   {
+    "id": "A1",
+    "name": "Allowed modules",
+    "what": "The module of a task is not in playbooks.modules (6.13).",
+    "why": "Pupitre cannot know what an unknown module changes, so it cannot show a plan or a difference.",
+    "change": "Use a module of the list. Ask the operator to add a module that you need."
+   },
+   {
+    "id": "A2",
+    "name": "No local_action",
+    "what": "A task uses local_action, or the form action: with a text. A task has an args that is not a mapping.",
+    "why": "local_action runs a module on the runner node. The text form hides the module name.",
+    "change": "Write the module as the key of the task."
+   },
+   {
+    "id": "A3",
+    "name": "No delegate_to or connection",
+    "what": "delegate_to, delegate_facts or connection on a task, a block or a role. A play connection other than local or ssh.",
+    "why": "A task that leaves the hosts of the play is outside the run.",
+    "change": "Remove the keyword. Put the work in its own play."
+   },
+   {
+    "id": "A5",
+    "name": "No local hosts",
+    "what": "hosts of a play names localhost, 127.0.0.1 or ::1.",
+    "why": "The implicit local host is not an inventory host. A run cannot lock it or limit it.",
+    "change": "Name a host or a group of the inventory. Add connection: local to the play."
+   },
+   {
+    "id": "A6",
+    "name": "Allowed lookups",
+    "what": "An expression calls lookup, query or q with a name that is not in playbooks.lookups (6.13).",
+    "why": "A lookup runs code on the runner node.",
+    "change": "Use a lookup of the list, or remove it."
+   },
+   {
+    "id": "A7",
+    "name": "Safe expressions",
+    "what": "An expression with __, the filter attr, or one of the names self, cycler, joiner, namespace and lipsum. A template statement include, import, from or extends. A text that the reader cannot cut into tokens.",
+    "why": "These forms reach objects or files that the analysis cannot follow.",
+    "change": "Write the expression with plain names, attributes and filters."
+   },
+   {
+    "id": "A8",
+    "name": "Literal file sources",
+    "what": "A file that a task reads on the runner node is not a literal relative path to a file of the folder.",
+    "why": "Pupitre cannot read the file in advance, so it cannot copy it or show the plan.",
+    "change": "Write the path as plain text, such as templates/app.conf.j2. Choose between two files with when: on two tasks."
+   },
+   {
+    "id": "A9",
+    "name": "Literal role names",
+    "what": "A role name in roles, include_role, import_role or meta/main.yml is not a literal text. A tasks_from, vars_from, defaults_from or handlers_from that is not a literal file name.",
+    "why": "Pupitre cannot find the files of the role in advance.",
+    "change": "Write the role name and the file name as plain text."
+   },
+   {
+    "id": "A10",
+    "name": "Refused play keywords",
+    "what": "import_playbook, collections or module_defaults, at each level, also in meta/main.yml. validate_argspec on a play.",
+    "why": "These keywords load or change code that the analysis cannot follow.",
+    "change": "Remove the keyword. Use import_tasks or a role."
+   },
+   {
+    "id": "A14",
+    "name": "Protected variables",
+    "what": "A task sets a name that starts with ansible_ at run time. A task uses add_host. A file sets a variable of 9.5 or a name that starts with pupitre_ (9.10).",
+    "why": "These variables change the connection of the run or the variables of Pupitre.",
+    "change": "Set an ansible_ variable in the inventory. Remove a variable of 9.5 or a pupitre_ name."
+   },
+   {
+    "id": "A15",
+    "name": "No Jinja header",
+    "what": "#jinja2: in a template or a string. A task template that changes a delimiter.",
+    "why": "A header or a delimiter changes how Ansible reads a template.",
+    "change": "Remove the header or the argument."
+   },
+   {
+    "id": "A16",
+    "name": "No remote_user below the play",
+    "what": "remote_user on a task, a block or a role entry.",
+    "why": "A run has one SSH user for each host (4.13).",
+    "change": "Set remote_user on the play, or set ansible_user on the host."
+   },
+   {
+    "id": "A17",
+    "name": "Permitted ansible.cfg options",
+    "what": "ansible.cfg sets an option that is neither forced nor permitted (4.12). ansible.cfg sets forks above runner.forks (6.12).",
+    "why": "Another option can load code, run a program, read a file or change how Ansible reads the folder. Pupitre does not change a value to make it fit.",
+    "change": "Remove the row. Use the keyword or the variable that 4.12 names. Set forks at or below the limit."
+   },
+   {
+    "id": "F1",
+    "name": "No links or devices",
+    "what": "A symbolic link, a device or a hard link.",
+    "why": "A link can point outside the folder.",
+    "change": "Replace the link by a copy of the file."
+   },
+   {
+    "id": "F2",
+    "name": "Files stay in the folder",
+    "what": "A path that leaves the folder with .., an absolute path or a link.",
+    "why": "Pupitre cannot read the file in advance.",
+    "change": "Put the file in the folder."
+   },
+   {
+    "id": "F3",
+    "name": "File size",
+    "what": "A file above limits.max_file_bytes (6.14).",
+    "why": "A large file is not text that a person edits.",
+    "change": "Split the file."
+   },
+   {
+    "id": "F4",
+    "name": "File names",
+    "what": "A name that 2.1 does not permit.",
+    "why": "A closed name rule keeps paths and displays safe.",
+    "change": "Rename the file."
+   },
+   {
+    "id": "F5",
+    "name": "Readable text",
+    "what": "A file that fails the text rules (2.4) or the YAML reader (2.5).",
+    "why": "Pupitre cannot read the file as Ansible reads it.",
+    "change": "Fix the text, or fix the YAML."
+   },
+   {
+    "id": "F6",
+    "name": "No code folders",
+    "what": "A folder or a file of 9.11.",
+    "why": "A code folder loads code on the runner node. A variables folder next to a playbook loads values that 10.13 does not show.",
+    "change": "Remove the folder or the file. Use a role and the permitted modules."
+   }
+  ],
+  "modules": [
+   "ansible.builtin.assert",
+   "ansible.builtin.command",
+   "ansible.builtin.copy",
+   "ansible.builtin.debug",
+   "ansible.builtin.fail",
+   "ansible.builtin.file",
+   "ansible.builtin.find",
+   "ansible.builtin.get_url",
+   "ansible.builtin.git",
+   "ansible.builtin.import_role",
+   "ansible.builtin.import_tasks",
+   "ansible.builtin.include_role",
+   "ansible.builtin.include_tasks",
+   "ansible.builtin.package",
+   "ansible.builtin.service",
+   "ansible.builtin.set_fact",
+   "ansible.builtin.shell",
+   "ansible.builtin.stat",
+   "ansible.builtin.systemd",
+   "ansible.builtin.template",
+   "ansible.builtin.unarchive",
+   "ansible.builtin.uri",
+   "ansible.builtin.wait_for"
+  ],
+  "lookups": [
+   "env",
+   "file",
+   "vars"
+  ],
+  "forbidden_keywords": [
+   {
+    "keyword": "delegate_to",
+    "rule": "A3",
+    "why": "The task runs on another host. The play does not cover it."
+   },
+   {
+    "keyword": "local_action",
+    "rule": "A2",
+    "why": "The task runs a module on the runner node. It is the same as delegate_to: localhost."
+   },
+   {
+    "keyword": "connection",
+    "rule": "A3",
+    "why": "The task changes how Pupitre reaches the host. A play can set connection: local on the play header."
+   },
+   {
+    "keyword": "add_host",
+    "rule": "A14",
+    "why": "The task changes the inventory during the run. Pupitre resolves the hosts before the run."
+   },
+   {
+    "keyword": "ansible_connection",
+    "rule": "A14",
+    "why": "A task that sets this variable changes the connection. Set it in the inventory."
+   },
+   {
+    "keyword": "remote_user",
+    "rule": "A16",
+    "why": "A run has one SSH user for each host. Set the user on the play or on the host."
+   },
+   {
+    "keyword": "validate_argspec",
+    "rule": "A10",
+    "why": "The play reads a file next to the playbook that the analysis does not read."
+   }
+  ],
+  "refused_variables": [
+   {
+    "name": "ansible_ssh_common_args",
+    "why": "It changes the SSH arguments of the broker."
+   },
+   {
+    "name": "ansible_ssh_args",
+    "why": "It changes the SSH arguments of the broker."
+   },
+   {
+    "name": "ansible_ssh_extra_args",
+    "why": "It adds SSH arguments that the broker does not control."
+   },
+   {
+    "name": "ansible_scp_extra_args",
+    "why": "It adds SCP arguments."
+   },
+   {
+    "name": "ansible_sftp_extra_args",
+    "why": "It adds SFTP arguments."
+   },
+   {
+    "name": "ansible_ssh_executable",
+    "why": "It names another program for the SSH connection."
+   },
+   {
+    "name": "ansible_private_key_file",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_ssh_private_key_file",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_host_key_checking",
+    "why": "The pinned host keys are the only trust anchor (4.22)."
+   },
+   {
+    "name": "ansible_ssh_host_key_checking",
+    "why": "The pinned host keys are the only trust anchor (4.22)."
+   },
+   {
+    "name": "ansible_control_path",
+    "why": "It changes the control socket of the SSH connection."
+   },
+   {
+    "name": "ansible_control_path_dir",
+    "why": "It changes the folder of the control socket."
+   },
+   {
+    "name": "ansible_password",
+    "why": "A run has no password login."
+   },
+   {
+    "name": "ansible_ssh_pass",
+    "why": "A run has no password login."
+   },
+   {
+    "name": "ansible_ssh_password",
+    "why": "A run has no password login."
+   },
+   {
+    "name": "ansible_scp_executable",
+    "why": "It names another program for the file transfer."
+   },
+   {
+    "name": "ansible_sftp_executable",
+    "why": "It names another program for the file transfer."
+   },
+   {
+    "name": "ansible_private_key",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_ssh_private_key",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_private_key_passphrase",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_ssh_private_key_passphrase",
+    "why": "A run uses the key of the page only (4.22)."
+   },
+   {
+    "name": "ansible_ssh_pkcs11_provider",
+    "why": "It names a library that the SSH program loads."
+   },
+   {
+    "name": "ansible_ssh_user",
+    "why": "An alias that wins over ansible_user. It would change the lock keys and the user check (4.5, 4.13)."
+   },
+   {
+    "name": "ansible_ssh_host",
+    "why": "An alias that wins over ansible_host. It would change the lock keys and the user check (4.5, 4.13)."
+   },
+   {
+    "name": "ansible_ssh_port",
+    "why": "An alias that wins over ansible_port. It would change the lock keys and the user check (4.5, 4.13)."
+   },
+   {
+    "name": "ansible_connection with a value other than ssh or local",
+    "why": "Another connection plugin does not pass through the broker."
+   },
+   {
+    "name": "ansible_facts_modules",
+    "why": "It names the modules that gather_facts runs."
+   }
+  ],
+  "pupitre_variables": [
+   {
+    "name": "pupitre_check",
+    "type": "boolean",
+    "meaning": "True in a Check, false in an Apply.",
+    "read": "In a condition, for example when: not pupitre_check."
+   },
+   {
+    "name": "pupitre_run_id",
+    "type": "text",
+    "meaning": "The id of the run.",
+    "read": "In a template or a value, for example {{ pupitre_run_id }}."
+   },
+   {
+    "name": "pupitre_render_dir",
+    "type": "path",
+    "meaning": "The folder of the run where a controller play can write.",
+    "read": "In dest of a task of a controller play (9.7)."
+   }
+  ],
+  "layout": {
+   "entries": [
+    {
+     "path": "ansible.cfg",
+     "meaning": "The settings of the folder."
+    },
+    {
+     "path": "inventories/<name>/hosts.yml",
+     "meaning": "The hosts file of an inventory: hosts.yml, hosts.yaml, hosts or hosts.ini."
+    },
+    {
+     "path": "inventories/<name>/group_vars/",
+     "meaning": "A file or a folder of files for each group."
+    },
+    {
+     "path": "inventories/<name>/host_vars/",
+     "meaning": "A file or a folder of files for each host."
+    },
+    {
+     "path": "playbooks/**",
+     "meaning": "The playbooks, in any folder below."
+    },
+    {
+     "path": "roles/<role>/**",
+     "meaning": "The roles."
+    },
+    {
+     "path": "templates/**",
+     "meaning": "The templates."
+    }
+   ]
+  },
+  "note": "The permitted modules and lookups come from the configuration (playbooks.modules and playbooks.lookups)."
+ }
+}

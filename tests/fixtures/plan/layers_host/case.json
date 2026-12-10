@@ -1,0 +1,7 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": ["web-01", "web-02", "db-01"],
+  "values": {},
+  "extra": {}
+}

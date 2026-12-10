@@ -1,95 +1,21 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! Hooks and helpers for the tests of the backend `postgres`. This module exists in the test
-//! profile and behind the feature `conformance`. The production code does not use it.
-
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
-
-use tokio::sync::Notify;
-
-use super::PgStore;
-use crate::types::StoreError;
-
-/// Faults that a test sets on a store. Each fault fires one time.
-#[derive(Debug, Default)]
-pub struct Faults {
-    after_version: AtomicBool,
-    hold: Mutex<Option<Hold>>,
-}
-
-/// A write that a test holds after it took its change number and before its commit.
-#[derive(Debug, Clone, Default)]
-pub struct Hold {
-    reached: Arc<Notify>,
-    release: Arc<Notify>,
-}
-
-impl Hold {
-    /// Wait until the held write has its change number and waits for `release`.
-    pub async fn reached(&self) {
-        self.reached.notified().await;
-    }
-
-    /// Let the held write commit.
-    pub fn release(&self) {
-        self.release.notify_one();
-    }
-}
-
-impl Faults {
-    /// The next write of a document stops after it wrote the version and before it writes the
-    /// document (2.19). The transaction then ends with an error and the database keeps nothing.
-    pub fn crash_after_version(&self) {
-        self.after_version.store(true, Ordering::SeqCst);
-    }
-
-    /// The next write of a document waits after it took its change number and before its
-    /// commit (2.38), until `Hold::release`. A test uses it to force a commit out of order.
-    pub fn hold_before_commit(&self) -> Hold {
-        let hold = Hold::default();
-        if let Ok(mut slot) = self.hold.lock() {
-            *slot = Some(hold.clone());
-        }
-        hold
-    }
-
-    pub(crate) async fn before_commit(&self) {
-        let hold = self.hold.lock().ok().and_then(|mut slot| slot.take());
-        if let Some(hold) = hold {
-            hold.reached.notify_one();
-            hold.release.notified().await;
-        }
-    }
-
-    pub(crate) fn after_version(&self) -> Result<(), StoreError> {
-        if self.after_version.swap(false, Ordering::SeqCst) {
-            return Err(StoreError::Unavailable("fault: the process stopped after the version".to_string()));
-        }
-        Ok(())
-    }
-}
-
-impl PgStore {
-    /// The faults of this store.
-    pub fn faults(&self) -> &Faults {
-        &self.faults
-    }
-}
-
-#[cfg(feature = "conformance")]
-mod harness;
-#[cfg(feature = "conformance")]
-pub use harness::PgHarness;
+//! Helpers for the tests of the profile `postgres`. This module exists behind the feature `conformance`. The
+//! production code never uses it.
+//!
+//! The tests need a server that `tests/ci/store-pg.sh` starts. The variables `PUPITRE_TEST_PG_*` name it. A test
+//! reads them here, because a test is not the program: the rule of 6.25 is for the program.
 
 use std::time::Duration;
 
 use tokio_postgres::NoTls;
 
-use super::{PgOptions, PgPassword, PgTls, SslMode};
-use crate::secret::SecretKey;
+use super::{PgPassword, PgTls, PostgresSettings};
+use crate::mac::SecretKey;
 
-/// The server of the tests: a PostgreSQL that `tests/ci/store-pg.sh` starts. The variables
-/// `PUPITRE_TEST_PG_*` name it. A test that needs it is `#[ignore]`, and the script runs it.
+/// The size of the pool of the stores that the tests open: the default of 6.19.
+const MAX_CONNECTIONS: u32 = 8;
+
+/// The server of the tests.
 #[derive(Debug, Clone)]
 pub struct PgTestEnv {
     /// The host of the server.
@@ -98,7 +24,6 @@ pub struct PgTestEnv {
     pub port: u16,
     admin: (String, String),
     owner: (String, String),
-    app: (String, String),
     /// The CA that signed the certificate of the server.
     pub ca_pem: Vec<u8>,
     /// A CA that signed nothing.
@@ -128,7 +53,6 @@ impl PgTestEnv {
             port: var("PORT").parse().expect("PUPITRE_TEST_PG_PORT is a port"),
             admin: (var("ADMIN_USER"), var("ADMIN_PASSWORD")),
             owner: (var("OWNER_USER"), var("OWNER_PASSWORD")),
-            app: (var("APP_USER"), var("APP_PASSWORD")),
             ca_pem: file("CA_FILE"),
             wrong_ca_pem: file("WRONG_CA_FILE"),
             server_name: var("SERVER_NAME"),
@@ -136,41 +60,31 @@ impl PgTestEnv {
         }
     }
 
-    /// The options of a connection as one account, with `verify-full` and the CA of the test.
-    pub fn options(&self, database: &str, user: &str, password: &str, key: &SecretKey) -> PgOptions {
-        PgOptions {
-            host: self.host.clone(),
-            port: self.port,
-            database: database.to_string(),
-            user: user.to_string(),
-            password: PgPassword(password.to_string()),
-            sslmode: SslMode::VerifyFull,
-            tls: Some(PgTls { ca_pem: self.ca_pem.clone(), server_name: self.server_name.clone() }),
-            max_connections: 8,
-            connect_timeout: Duration::from_secs(5),
-            statement_timeout: Duration::from_secs(10),
-            poll_interval: Duration::from_secs(5),
-            history_keep: 100,
-            secret_key: key.clone(),
-            max_document_bytes: 262_144,
-        }
-    }
-
-    /// A session as the administrator of the server, to make a database.
-    async fn session(&self, database: &str, user: &str, password: &str) -> tokio_postgres::Client {
+    /// A session as the administrator of the server, in one database.
+    async fn session(&self, database: &str) -> tokio_postgres::Client {
         let mut config = tokio_postgres::Config::new();
-        config.host(&self.host).port(self.port).dbname(database).user(user).password(password);
+        config
+            .host(&self.host)
+            .port(self.port)
+            .dbname(database)
+            .user(&self.admin.0)
+            .password(&self.admin.1)
+            .connect_timeout(Duration::from_secs(10));
         let (client, connection) = config.connect(NoTls).await.expect("a session on the test server");
         tokio::spawn(async move { drop(connection.await) });
+        // The tables of the store are in the schema `pupitre` (2.19): the tests that play a person who writes the
+        // tables outside Pupitre read them by their short names.
+        client.batch_execute("SET search_path = pupitre, public").await.expect("the search path of the session");
         client
     }
 
-    /// Make a new database that the owner account owns, and that no table fills yet.
+    /// Make a new database that the owner account owns and that holds no table. Each test has its own database,
+    /// so the advisory locks of two tests never meet.
     pub async fn new_database(&self) -> TestDb {
         let mut random = [0u8; 6];
         getrandom::fill(&mut random).expect("random bytes");
         let name = format!("pt_{}", pupitre_core::etag::to_hex(&random));
-        let admin = self.session("postgres", &self.admin.0, &self.admin.1).await;
+        let admin = self.session("postgres").await;
         admin
             .batch_execute(&format!("CREATE DATABASE {name} OWNER {}", self.owner.0))
             .await
@@ -189,49 +103,28 @@ pub struct TestDb {
 }
 
 impl TestDb {
-    /// The options of the owner account: the one of `migrate`.
-    pub fn owner_options(&self, key: &SecretKey) -> PgOptions {
-        self.env.options(&self.name, &self.env.owner.0, &self.env.owner.1, key)
+    /// The settings of the account that owns the database, with `verify-full` and the CA of the test. The
+    /// store account is a normal account with no superuser right.
+    pub fn settings(&self, secret: &[u8; 32]) -> PostgresSettings {
+        PostgresSettings {
+            host: self.env.host.clone(),
+            port: self.env.port,
+            database: self.name.clone(),
+            user: self.env.owner.0.clone(),
+            password: PgPassword::new(self.env.owner.1.clone()),
+            tls: PgTls::VerifyFull { ca_pem: self.env.ca_pem.clone(), server_name: self.env.server_name.clone() },
+            max_connections: MAX_CONNECTIONS,
+            connect_timeout: Duration::from_secs(5),
+            statement_timeout: Duration::from_secs(10),
+            poll_interval: Duration::from_secs(5),
+            input_ttl: Duration::from_secs(120),
+            secret_key: SecretKey::from_bytes(*secret),
+        }
     }
 
-    /// The options of the account of `serve`: it has the rights of 2.36 and no more.
-    pub fn app_options(&self, key: &SecretKey) -> PgOptions {
-        self.env.options(&self.name, &self.env.app.0, &self.env.app.1, key)
-    }
-
-    /// A session in this database as the owner.
-    pub async fn owner_session(&self) -> tokio_postgres::Client {
-        self.env.session(&self.name, &self.env.owner.0, &self.env.owner.1).await
-    }
-
-    /// A session in this database as the administrator.
+    /// A session in this database as the administrator. A test uses it to play a person who writes the tables
+    /// outside Pupitre (2.22) and to move the stored times. The search path is `pupitre, public`.
     pub async fn admin_session(&self) -> tokio_postgres::Client {
-        self.env.session(&self.name, &self.env.admin.0, &self.env.admin.1).await
-    }
-
-    /// A session in this database as the account of `serve`.
-    pub async fn app_session(&self) -> tokio_postgres::Client {
-        self.env.session(&self.name, &self.env.app.0, &self.env.app.1).await
-    }
-
-    /// Give the account of `serve` the rights of 2.36: `SELECT`, `INSERT`, `UPDATE` and
-    /// `DELETE` on each table, and `USAGE` on each sequence. It gets no other right.
-    pub async fn grant_app(&self) {
-        let owner = self.owner_session().await;
-        owner
-            .batch_execute(&format!(
-                "GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {app}; \
-                 GRANT USAGE ON ALL SEQUENCES IN SCHEMA public TO {app}",
-                app = self.env.app.0
-            ))
-            .await
-            .expect("grant the rights of 2.36");
-    }
-
-    /// Run `migrate` as the owner, give the rights, and open the store as the account of `serve`.
-    pub async fn ready(&self, key: &SecretKey) -> PgStore {
-        super::migrate(&self.owner_options(key)).await.expect("migrate");
-        self.grant_app().await;
-        PgStore::open(self.app_options(key)).await.expect("open as the account of serve")
+        self.env.session(&self.name).await
     }
 }

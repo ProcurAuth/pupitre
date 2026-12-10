@@ -1,0 +1,91 @@
+{
+  "server": "pupitre",
+  "resource_types": [
+    {
+      "name": "volume",
+      "parent": "service",
+      "description": "The Ansible folder that the instance serves."
+    },
+    {
+      "name": "inventory",
+      "parent": "volume",
+      "description": "One inventory of the volume."
+    },
+    {
+      "name": "playbook",
+      "parent": "inventory",
+      "description": "One playbook, run against one inventory."
+    }
+  ],
+  "actions": [
+    {
+      "name": "file.read",
+      "resource_types": [
+        "service",
+        "volume",
+        "inventory"
+      ],
+      "description": "Read the files, the plans, the options and the runs. Never a secret value."
+    },
+    {
+      "name": "file.write",
+      "resource_types": [
+        "service",
+        "volume",
+        "inventory"
+      ],
+      "description": "Write, edit and create files."
+    },
+    {
+      "name": "run.check",
+      "resource_types": [
+        "service",
+        "volume",
+        "inventory",
+        "playbook"
+      ],
+      "description": "Start a Check of a pair. Stop a Check.",
+      "limits": [
+        "max_hosts"
+      ]
+    },
+    {
+      "name": "run.apply",
+      "resource_types": [
+        "service",
+        "volume",
+        "inventory",
+        "playbook"
+      ],
+      "description": "Start an Apply of a pair. Stop an Apply.",
+      "limits": [
+        "max_hosts"
+      ]
+    },
+    {
+      "name": "key.read",
+      "resource_types": [
+        "service"
+      ],
+      "description": "List the stored keys of the server. Read one encrypted blob."
+    },
+    {
+      "name": "key.write",
+      "resource_types": [
+        "service"
+      ],
+      "description": "Store a key on the server. Delete a stored key."
+    }
+  ],
+  "limits": [
+    {
+      "name": "max_hosts",
+      "label": "Most hosts of one run",
+      "description": "The most hosts that one run can reach.",
+      "unit": "hosts",
+      "kind": "ceiling",
+      "min": 1,
+      "max": 100
+    }
+  ]
+}

@@ -1,0 +1,37 @@
+{
+  "version": "0.1.1",
+  "build": "4e1c7a0b93d2",
+  "profile": "volume",
+  "mode": "open",
+  "now": "2026-12-09T10:00:00.000Z",
+  "runner": {
+    "enabled": true,
+    "execute": true,
+    "allow_apply": true,
+    "max_hosts": 50,
+    "forks": 5,
+    "run_timeout_s": 1800,
+    "ssh_sign_timeout_s": 45,
+    "signer_lost_grace_s": 300
+  },
+  "limits": {
+    "max_file_bytes": 131072,
+    "max_run_vars": 100,
+    "max_run_value_bytes": 2048,
+    "max_run_vars_bytes": 32768,
+    "max_stored_keys": 32,
+    "max_signatures_per_host": 8
+  },
+  "keys": {
+    "types": [
+      "ed25519",
+      "rsa"
+    ],
+    "rsa_min_bits": 3072,
+    "require_passphrase": true,
+    "min_kdf_rounds": 100,
+    "server_store": true,
+    "browser_store": true,
+    "stored_max_age_s": 2592000
+  }
+}

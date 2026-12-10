@@ -1,6 +1,6 @@
 [package]
 name = "pupitre-store"
-description = "Pupitre Store trait, the backends files and postgres, the secret cipher, the catalog, the transfer and the contract suite."
+description = "Pupitre store: the file layer of the profile volume and the store error. The two store contracts follow."
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -14,6 +14,7 @@ conformance = []
 [dependencies]
 pupitre-core.workspace = true
 ring.workspace = true
+zeroize.workspace = true
 getrandom.workspace = true
 rustix.workspace = true
 tokio.workspace = true
@@ -22,6 +23,7 @@ deadpool-postgres.workspace = true
 tokio-postgres-rustls.workspace = true
 rustls.workspace = true
 rustls-pki-types.workspace = true
+rusqlite.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

@@ -1,0 +1,33 @@
+---
+# Entry point "main": prepare a proxy without touching the running service.
+# playbooks/deploy-proxy.yml runs it on every proxy in parallel, then "rollout"
+# (switch + restart) one zone at a time.
+- name: Skip hosts whose proxy is disabled in the inventory
+  when: not (proxy_service_enable | bool)
+  block:
+    - name: Report the disabled proxy
+      ansible.builtin.debug:
+        msg: "proxy_service_enable is false for {{ inventory_hostname }}: nothing is changed."
+
+    - name: Stop processing this host
+      ansible.builtin.meta: end_host
+
+- name: Validate inputs and derive facts
+  ansible.builtin.import_tasks: facts.yml
+
+- name: Check the verified version binary on the controller
+  ansible.builtin.stat:
+    path: "{{ _proxy_service_local_binary }}"
+  register: _proxy_service_local_binary_stat
+
+- name: Require the version role to have run
+  ansible.builtin.assert:
+    that: _proxy_service_local_binary_stat.stat.exists
+    fail_msg: "{{ _proxy_service_local_binary }} not found: run the proxy_service_version role first (playbooks/deploy-proxy.yml does)"
+    quiet: true
+
+- name: Require every secret locally
+  ansible.builtin.import_tasks: secrets_local.yml
+
+- name: Install version, secrets, config and unit (the running service is not touched)
+  ansible.builtin.import_tasks: prepare.yml

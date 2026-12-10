@@ -1,0 +1,8 @@
+---
+- name: Write the settings of the example service
+  hosts: web
+  vars:
+    app_greeting: hello
+    app_port: 8080
+  roles:
+    - app

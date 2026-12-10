@@ -1,0 +1,6 @@
+relay_config:
+  limits:
+    max_clients: 200
+  name: "relay"
+  tls: no
+  upstream: ["a", "b"]

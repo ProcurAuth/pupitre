@@ -1,0 +1,15 @@
+{
+  "items": [
+    {
+      "id": "production",
+      "label": "production",
+      "has_children": true
+    },
+    {
+      "id": "staging",
+      "label": "staging",
+      "has_children": true
+    }
+  ],
+  "next": null
+}

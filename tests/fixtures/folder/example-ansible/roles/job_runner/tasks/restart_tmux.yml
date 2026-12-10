@@ -1,0 +1,3 @@
+---
+- name: Restart the tmux session
+  ansible.builtin.command: tmux kill-session -t {{ job_session }}

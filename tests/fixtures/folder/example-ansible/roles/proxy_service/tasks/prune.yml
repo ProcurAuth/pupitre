@@ -1,0 +1,24 @@
+---
+- name: List installed versions
+  ansible.builtin.find:
+    paths: "{{ proxy_service_root }}/versions"
+    file_type: directory
+  register: _proxy_service_versions
+
+- name: Read the previous version marker
+  ansible.builtin.slurp:
+    src: "{{ proxy_service_root }}/previous"
+  register: _proxy_service_prune_previous
+  failed_when: false
+
+- name: Remove versions beyond proxy_service_keep_versions (never current or previous)
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: >-
+    {{ (_proxy_service_versions.files | sort(attribute='mtime', reverse=true))[proxy_service_keep_versions | int:]
+       | rejectattr('path', 'equalto', _proxy_service_version_dir)
+       | rejectattr('path', 'equalto', (_proxy_service_prune_previous.content | default('') | b64decode | trim))
+       | list }}
+  loop_control:
+    label: "{{ item.path }}"

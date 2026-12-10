@@ -1,0 +1,56 @@
+---
+- name: Deploy the relay configuration
+  hosts: relay_hosts
+  gather_facts: false
+  vars:
+    relay_name: main
+    relay_config:
+      limits:
+        max_clients: 200
+  vars_files:
+    - vars/extra.yml
+  roles:
+    - role: relay
+      vars:
+        instance: first
+    - role: relay
+      vars:
+        instance: second
+  pre_tasks:
+    - name: Print the name
+      ansible.builtin.debug:
+        msg: "{{ relay_name }}"
+  tasks:
+    - name: Write the configuration file
+      ansible.builtin.template:
+        src: relay.conf.j2
+        dest: "{{ ansible_env.HOME | default('/tmp') }}/relay.conf"
+        mode: "0600"
+      notify: restart relay
+      register: relay_file
+    - name: Import a role
+      ansible.builtin.import_role:
+        name: relay
+        tasks_from: extra
+    - name: Include a role
+      ansible.builtin.include_role:
+        name: base
+    - name: Load variables
+      ansible.builtin.include_vars: vars/more.yml
+    - name: A block
+      block:
+        - name: Inside the block
+          ansible.builtin.debug:
+            msg: "{{ relay_config.limits.max_clients }}"
+      rescue:
+        - name: In the rescue part
+          ansible.builtin.debug:
+            msg: rescue
+      always:
+        - name: In the always part
+          ansible.builtin.debug:
+            msg: always
+  handlers:
+    - name: restart relay
+      ansible.builtin.debug:
+        msg: restart

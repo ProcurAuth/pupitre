@@ -1,0 +1,9 @@
+---
+- name: A task of the base role
+  ansible.builtin.debug:
+    msg: base
+- name: Include a file for each item
+  ansible.builtin.include_tasks: more.yml
+  loop:
+    - one
+    - two

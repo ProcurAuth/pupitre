@@ -1,0 +1,5 @@
+---
+job_site: stg-1
+job_session: job-stg
+job_rpc_url: "http://203.0.113.104:8899"
+job_signing_key: "{{ vault_job_signing_key }}"

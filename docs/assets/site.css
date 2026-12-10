@@ -549,6 +549,8 @@ main td p, main td li, main th p, main pre, main code, .chips li { text-align: l
 .shot figcaption strong { color: var(--text); }
 .shots { display: grid; gap: 28px 22px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 460px), 1fr)); margin: 0; }
 .shots .wide { grid-column: 1 / -1; }
+.shots-group { margin: 40px 0 18px; font-size: 1.15rem; }
+.shots-group:first-of-type { margin-top: 0; }
 .hero-shot { position: relative; min-width: 0; }
 .hero-shot .shot img { box-shadow: 0 10px 40px rgba(20, 22, 60, .22); }
 .feature-table th { width: 14rem; }

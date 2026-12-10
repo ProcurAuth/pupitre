@@ -1,0 +1,44 @@
+# Managed by Ansible (deploy/ansible, role proxy_service).
+[Unit]
+Description=Proxy Service ({{ proxy_service_zone }})
+Documentation=https://github.com/example-org/example-proxy
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+User={{ proxy_service_user }}
+Group={{ proxy_service_user }}
+WorkingDirectory={{ proxy_service_root }}
+ExecStart={{ proxy_service_root }}/current/proxy-service --config {{ proxy_service_root }}/current/config.hcl
+
+# SIGTERM starts the graceful drain (sessions + Kafka billing flush) bounded
+# by server.shutdown_grace; systemd waits a little longer before SIGKILL.
+KillSignal=SIGTERM
+TimeoutStopSec={{ _proxy_service_stop_timeout_seconds }}
+# systemd restarts the proxy after the exit code 1 (a failed start check or a
+# runtime failure). It does not restart the proxy after the exit code 2 (a
+# configuration error, or a missing or unreadable file): a restart cannot
+# correct it. So the unit stays in the state "failed".
+Restart=on-failure
+RestartSec=2
+RestartPreventExitStatus=2
+
+LimitNOFILE=1048576
+# Session logs are the audit trail; never drop them to journald rate limiting.
+LogRateLimitIntervalSec=0
+
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

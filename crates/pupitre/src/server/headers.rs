@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The headers: the request id (5.3), the security headers (7.5), the entity tags and the
-//! preconditions (5.5).
+//! preconditions (5.5), and the headers of the output of a run (5.20).
 
 use http::header::{HeaderMap, HeaderName, HeaderValue};
 use pupitre_core::etag::Etag;
@@ -8,22 +8,36 @@ use pupitre_core::etag::Etag;
 use super::error::{ApiError, Code};
 
 /// The policy of 7.5. It has no `'unsafe-inline'`: the HTML has no inline script and no `style`
-/// attribute.
+/// attribute. The worker of the page key comes from the same origin.
 pub const CSP: &str = "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; \
                        font-src 'self'; connect-src 'self'; base-uri 'self'; form-action 'self'; \
-                       frame-ancestors 'none'";
+                       frame-ancestors 'none'; worker-src 'self'";
 
 /// The value of `Permissions-Policy` (7.5).
 pub const PERMISSIONS_POLICY: &str = "camera=(), microphone=(), geolocation=(), payment=(), usb=()";
+
+/// The security headers of 7.5 with a fixed value: the name and the value, in the order of the
+/// table. The eighth header of the table, `X-Request-Id`, has a value for each request.
+pub const SECURITY_HEADERS: [(&str, &str); 7] = [
+    ("Content-Security-Policy", CSP),
+    ("X-Content-Type-Options", "nosniff"),
+    ("X-Frame-Options", "DENY"),
+    ("Referrer-Policy", "same-origin"),
+    ("Cross-Origin-Resource-Policy", "same-origin"),
+    ("Cross-Origin-Opener-Policy", "same-origin"),
+    ("Permissions-Policy", PERMISSIONS_POLICY),
+];
 
 /// The header of the request id (5.3, 7.5).
 pub const X_REQUEST_ID: HeaderName = HeaderName::from_static("x-request-id");
 /// The header of the fetch metadata (7.4).
 pub const SEC_FETCH_SITE: HeaderName = HeaderName::from_static("sec-fetch-site");
-/// The header of the output length (5.17).
+/// The header of the output length (5.20).
 pub const X_OUTPUT_LENGTH: HeaderName = HeaderName::from_static("x-pupitre-output-length");
-/// The header of the completion of a run (5.17).
+/// The header of the completion of a run (5.20).
 pub const X_RUN_COMPLETE: HeaderName = HeaderName::from_static("x-pupitre-run-complete");
+/// The header of the truncation of the output of a run (5.20).
+pub const X_OUTPUT_TRUNCATED: HeaderName = HeaderName::from_static("x-pupitre-output-truncated");
 
 /// Make a request id: 32 lower-case hexadecimal characters from the random source of the
 /// system. Pupitre gives the id (5.3). It never reads one from the request, so a client cannot
@@ -38,15 +52,17 @@ pub fn new_request_id() -> String {
     pupitre_core::etag::to_hex(&bytes)
 }
 
-/// Add the headers of 7.5 that are the same for each answer.
+/// Add the headers of 7.5 that are the same for each answer. `X-Request-Id` is not one of them:
+/// the server adds it with the id of the request.
 pub fn add_security_headers(h: &mut HeaderMap) {
-    h.insert(HeaderName::from_static("content-security-policy"), HeaderValue::from_static(CSP));
-    h.insert(HeaderName::from_static("x-content-type-options"), HeaderValue::from_static("nosniff"));
-    h.insert(HeaderName::from_static("x-frame-options"), HeaderValue::from_static("DENY"));
-    h.insert(HeaderName::from_static("referrer-policy"), HeaderValue::from_static("same-origin"));
-    h.insert(HeaderName::from_static("cross-origin-resource-policy"), HeaderValue::from_static("same-origin"));
-    h.insert(HeaderName::from_static("cross-origin-opener-policy"), HeaderValue::from_static("same-origin"));
-    h.insert(HeaderName::from_static("permissions-policy"), HeaderValue::from_static(PERMISSIONS_POLICY));
+    for (name, value) in SECURITY_HEADERS {
+        // The names and the values are constants of this module, and a test checks them against 7.5.
+        if let (Ok(name), Ok(value)) =
+            (HeaderName::from_bytes(name.to_ascii_lowercase().as_bytes()), HeaderValue::from_str(value))
+        {
+            h.insert(name, value);
+        }
+    }
 }
 
 /// The value of the header `ETag` (2.6): the hexadecimal text in double quotes.
@@ -88,16 +104,22 @@ pub fn put_precondition(headers: &HeaderMap) -> Result<PutPrecondition, ApiError
     }
 }
 
-/// Read the `If-Match` header of a `DELETE` (5.5). No header gives `428`. `If-None-Match` gives
-/// `400`.
-pub fn delete_precondition(headers: &HeaderMap) -> Result<Etag, ApiError> {
-    if headers.contains_key(HeaderName::from_static("if-none-match")) {
+/// Read the precondition of `PUT /api/keys/{name}` (5.5): exactly `If-None-Match: *`. No header gives
+/// `428`. `If-Match`, two headers or another value give `400`.
+pub fn create_precondition(headers: &HeaderMap) -> Result<(), ApiError> {
+    match put_precondition(headers)? {
+        PutPrecondition::Create => Ok(()),
+        PutPrecondition::Match(_) => Err(ApiError::bad_request()),
+    }
+}
+
+/// Check that a request has no precondition header (5.5). `PATCH /api/files` takes none: a header
+/// `If-Match` or `If-None-Match` gives `400`.
+pub fn no_precondition(headers: &HeaderMap) -> Result<(), ApiError> {
+    if headers.contains_key("if-match") || headers.contains_key("if-none-match") {
         return Err(ApiError::bad_request());
     }
-    match single(headers, &HeaderName::from_static("if-match"))? {
-        None => Err(ApiError::new(Code::PreconditionRequired)),
-        Some(v) => Etag::parse_http(&v).map_err(|_| ApiError::bad_request()),
-    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -134,10 +156,13 @@ mod tests {
     }
 
     #[test]
-    fn a_delete_needs_if_match_5_5() {
-        assert_eq!(delete_precondition(&map(&[])).unwrap_err().code, Code::PreconditionRequired);
-        assert_eq!(delete_precondition(&map(&[("if-match", &etag())])), Ok(Etag::of(b"x")));
-        assert_eq!(delete_precondition(&map(&[("if-none-match", "*")])).unwrap_err().code, Code::BadRequest);
+    fn a_key_put_needs_if_none_match_and_a_patch_takes_no_header_5_5() {
+        assert!(create_precondition(&map(&[("if-none-match", "*")])).is_ok());
+        assert_eq!(create_precondition(&map(&[])).unwrap_err().code, Code::PreconditionRequired);
+        assert_eq!(create_precondition(&map(&[("if-match", &etag())])).unwrap_err().code, Code::BadRequest);
+        assert!(no_precondition(&map(&[])).is_ok());
+        assert_eq!(no_precondition(&map(&[("if-match", &etag())])).unwrap_err().code, Code::BadRequest);
+        assert_eq!(no_precondition(&map(&[("if-none-match", "*")])).unwrap_err().code, Code::BadRequest);
     }
 
     #[test]
@@ -157,6 +182,7 @@ mod tests {
         assert!(csp.contains("style-src 'self';"));
         assert!(!csp.contains("unsafe-inline"));
         assert!(csp.contains("frame-ancestors 'none'"));
+        assert!(csp.ends_with("worker-src 'self'"));
         assert_eq!(h.get("x-frame-options").unwrap(), "DENY");
     }
 }

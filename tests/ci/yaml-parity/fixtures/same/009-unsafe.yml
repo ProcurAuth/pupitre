@@ -1,0 +1,11 @@
+a: !unsafe "{{ x }}"
+b: !unsafe plain
+c: !unsafe 5
+d: !unsafe yes
+e: !unsafe 'it''s {{ y }}'
+f: !unsafe |
+  {{ block }}
+g: !unsafe ~
+h: !unsafe 1.5
+j: [!unsafe "{{ a }}", !unsafe b]
+k: {!unsafe "{{ key }}": !unsafe "{{ val }}"}

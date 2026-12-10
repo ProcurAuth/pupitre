@@ -1,535 +1,459 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The routes of the runs (5.16 to 5.18): the run request of 4.4, the guard of 4.24, the queue
-//! of 4.5, the events, the output and the cancel of 4.27.
+//! The reads of the runs (5.19, 5.20): the list, the record, the events and the output. The runs are in the
+//! store as a runner node leaves them.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod server_common;
+mod server_run_support;
 
-use std::sync::Arc;
-use std::time::Duration;
-
-use pupitre::access::{AnyAccess, OpenAccess};
+use pupitre_core::ids::RunId;
 use pupitre_core::json::Json;
-use pupitre_core::run::{RunKind, RunMode, RunStatus};
+use pupitre_core::run::{HostStats, Place, RecordKey, RunMode, RunRecord, RunStatus};
 use pupitre_core::time::UtcMillis;
+use pupitre_store::RunStore;
+use pupitre_store::conformance::harness::{holds, local_host, run_record_in};
+use server_common::access_support::Answer;
 use server_common::*;
+use server_run_support::*;
 
-const UNIT: &str = "environment:production/unit:relay";
-const HOST: &str = "environment:production/unit:relay/host:host-a";
-
-fn deploy_check(node: &str, hosts: &str) -> String {
-    format!(r#"{{"kind":"deploy","mode":"check","node":"{node}","hosts":{hosts}}}"#)
+fn stats(ok: u64, changed: u64, failed: u64) -> HostStats {
+    HostStats { ok, changed, failed, ..HostStats::default() }
 }
 
-fn command(mode: &str, name: &str, node: &str, hosts: &str, params: &str) -> String {
-    format!(
-        r#"{{"kind":"command","mode":"{mode}","command":"{name}","node":"{node}","hosts":{hosts},"params":{params}}}"#
-    )
+/// A record of the volume of the fixture. The number `n` orders the runs.
+fn record(n: u64, hosts: &[&str]) -> RunRecord {
+    let mut r = run_record_in(n, "production", hosts);
+    r.volume = pupitre_core::folder::model::VolumeId::parse("main").unwrap();
+    r
 }
 
-fn passed_check(n: u64, kind: RunKind, node: &str, hosts: &[&str]) -> pupitre_core::run::RunRecord {
-    run_record(n, kind, RunMode::Check, RunStatus::Passed, node, hosts)
+async fn insert(f: &Fixture, r: &RunRecord) {
+    let hosts: Vec<_> = r.hosts.iter().map(|h| local_host(h.as_str())).collect();
+    f.state.runs.create_run(r, &holds(false, hosts, 100), None).await.unwrap();
 }
 
-async fn post(f: &Fixture<AnyAccess>, body: &str) -> Resp {
-    f.send(Req::post("/api/runs").json(body)).await
+/// Move a run to `running`.
+async fn start(f: &Fixture, r: &RunRecord) -> RunRecord {
+    let mut next = r.clone();
+    next.status = RunStatus::Running;
+    next.node = Some("node-1".to_string());
+    next.started_at = Some(UtcMillis(r.created_at.0 + 500));
+    f.state.runs.update_run(RunStatus::Starting, &next, None).await.unwrap()
+}
+
+/// Move a run from `running` to a final status.
+async fn finish(f: &Fixture, r: &RunRecord, status: RunStatus, change: impl FnOnce(&mut RunRecord)) -> RunRecord {
+    let mut next = r.clone();
+    next.status = status;
+    next.finished_at = Some(UtcMillis(r.created_at.0 + 2000));
+    change(&mut next);
+    f.state.runs.update_run(RunStatus::Running, &next, None).await.unwrap()
+}
+
+async fn events(f: &Fixture, id: &RunId, first: u64, lines: &[&str]) {
+    let lines: Vec<Vec<u8>> = lines.iter().map(|l| l.as_bytes().to_vec()).collect();
+    f.state.runs.append_events(id, first, &lines, None).await.unwrap();
+}
+
+fn url(id: &RunId, tail: &str) -> String {
+    format!("/api/runs/{id}{tail}")
+}
+
+const LIST: &str = "/api/runs?inventory=production&playbook=playbooks/site.yml";
+
+fn host_state(j: &Json, i: usize, member: &str) -> String {
+    obj(&obj(j)["hosts"].as_array().unwrap()[i])[member].as_str().unwrap().to_string()
 }
 
 #[tokio::test]
-async fn a_run_request_goes_into_the_store_queued_4_4_and_4_5() {
-    let f = open_fixture().await;
-    let r = post(&f, &deploy_check(UNIT, r#"["host-a","host-b"]"#)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    let body = r.json();
-    let m = body.as_object().unwrap();
-    assert_eq!(m["status"], Json::str("queued"));
-    assert_eq!(m["kind"], Json::str("deploy"));
-    assert_eq!(m["mode"], Json::str("check"));
-    assert_eq!(m["node"], Json::str(UNIT));
-    assert_eq!(m["environment"], Json::str("production"));
-    assert_eq!(m["hosts"], Json::Arr(vec![Json::str("host-a"), Json::str("host-b")]));
-    assert_eq!(m["playbook"], Json::str("deploy-relay"));
-    assert_eq!(m["subject"], Json::str("-"));
-    assert_eq!(m["format"], Json::Int(1));
-    assert!(!m.contains_key("started_at") && !m.contains_key("check_run") && !m.contains_key("snapshot"));
-    let id = m["id"].as_str().unwrap().to_string();
-    assert_eq!(r.header("location"), Some(format!("/api/runs/{id}").as_str()));
-    assert!(pupitre_core::time::UtcMillis::parse(m["created_at"].as_str().unwrap()).is_some());
-    // The store holds the record, and the runner loop is woken (4.6).
-    let rid = pupitre_core::ids::RunId::parse(&id).unwrap();
-    assert_eq!(f.store.run(&rid).unwrap().status, RunStatus::Queued);
-    tokio::time::timeout(Duration::from_millis(500), f.wake.wait()).await.expect("the runner loop is woken");
-    // The log line and the metric.
-    let lines = f.log.events("run.queued");
-    let l = lines[0].as_object().unwrap();
-    assert_eq!(l["run"], Json::str(id.clone()));
-    assert_eq!(l["kind"], Json::str("deploy"));
-    assert_eq!(l["node"], Json::str(UNIT));
-    assert_eq!(l["status"], Json::str("queued"));
-    assert_eq!(l["subject"], Json::str("-"));
-    let metrics = f.ops_get("/metrics").await.text();
-    assert!(metrics.contains(r#"pupitre_runs_total{kind="deploy",mode="check",status="queued"} 1"#), "{metrics}");
-    assert!(metrics.contains("\npupitre_runs_queued 1\n"));
-    assert!(metrics.contains("\npupitre_runs_running 0\n"));
-    // The record reads back with the same bytes.
-    let got = f.get(&format!("/api/runs/{id}")).await;
-    assert_eq!(got.body, r.body);
+async fn p5_19_the_list_gives_the_runs_of_the_pair_newest_first_with_the_host_states() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01", "web-02"]);
+    let b = record(2, &["web-01"]);
+    insert(&f, &a).await;
+    insert(&f, &b).await;
+    let running = start(&f, &a).await;
+    finish(&f, &running, RunStatus::Failed, |r| {
+        r.reason = Some(pupitre_core::run::RunReason::HostFailed);
+        r.stats = Some([("web-01".to_string(), stats(3, 1, 0)), ("web-02".to_string(), stats(1, 0, 1))].into());
+    })
+    .await;
+    let r = f.get(LIST).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    let j = r.json();
+    let items = obj(&j)["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    assert_eq!(obj(&items[0])["id"].as_str(), Some(b.id.to_string().as_str()));
+    assert_eq!(obj(&items[0])["status"].as_str(), Some("starting"));
+    assert!(!obj(&items[0]).contains_key("reason") && !obj(&items[0]).contains_key("started_at"));
+    assert_eq!(host_state(&items[0], 0, "state"), "pending");
+    let first = obj(&items[1]);
+    assert_eq!(first["status"].as_str(), Some("failed"));
+    assert_eq!(first["reason"].as_str(), Some("host_failed"));
+    assert!(first.contains_key("started_at") && first.contains_key("finished_at"));
+    assert_eq!(first["mode"].as_str(), Some("apply"));
+    assert_eq!(first["inventory"].as_str(), Some("production"));
+    assert_eq!(first["playbook"].as_str(), Some("playbooks/site.yml"));
+    assert_eq!(host_state(&items[1], 0, "state"), "changed");
+    assert_eq!(host_state(&items[1], 1, "state"), "failed");
+    assert!(obj(&j)["now"].as_str().is_some());
+    assert!(!obj(&j).contains_key("next"));
     f.stop().await;
 }
 
 #[tokio::test]
-async fn a_status_run_uses_the_status_playbook_4_3() {
-    let f = open_fixture().await;
-    let r = post(&f, &format!(r#"{{"kind":"status","mode":"apply","node":"{UNIT}","hosts":["host-a"]}}"#)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    assert_eq!(r.member("playbook"), Json::str("status-relay"));
-    // A status run has the mode apply only.
-    let r = post(&f, &format!(r#"{{"kind":"status","mode":"check","node":"{UNIT}","hosts":["host-a"]}}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (400, "bad_request"));
-    // A unit with no status playbook.
-    let ok = r#"{"document":{"format":1,"hosts":["host-c"],"label":"F","playbooks":{"deploy":"deploy-feed"},"schema":"feed"}}"#;
-    assert_eq!(f.send(Req::put("/api/environments/production/units/feed").create().json(ok)).await.status, 201);
-    let r =
-        post(&f, r#"{"kind":"status","mode":"apply","node":"environment:production/unit:feed","hosts":["host-c"]}"#)
-            .await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_rules_of_4_4_give_422_with_one_error_for_each_problem() {
-    let f = open_fixture().await;
-    let err = |r: &Resp| -> Vec<(String, String)> {
-        r.member("errors")
-            .as_array()
-            .unwrap()
-            .iter()
-            .map(|e| {
-                let m = e.as_object().unwrap();
-                (m["path"].as_str().unwrap().to_string(), m["message"].as_str().unwrap().to_string())
-            })
-            .collect()
-    };
-    // Rule 3: a host that the unit does not hold.
-    let r = post(&f, &deploy_check(UNIT, r#"["host-a","host-c"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    let e = err(&r);
-    assert_eq!(e.len(), 1);
-    assert_eq!(e[0].0, "hosts");
-    assert!(e[0].1.contains("host-c"));
-    // Rule 3: a host node takes exactly its host.
-    let r = post(&f, &deploy_check(HOST, r#"["host-a","host-b"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    let r = post(&f, &deploy_check(HOST, r#"["host-a"]"#)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    assert_eq!(r.member("node"), Json::str(HOST));
-    // Rule 1: the node of a deploy is a unit or a host.
-    let r = post(&f, &deploy_check("environment:production", r#"["host-a"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    assert_eq!(err(&r)[0].0, "node");
-    // The hosts are in byte order, each one time, and at least one (shape: 400).
-    for hosts in [r#"["host-b","host-a"]"#, r#"["host-a","host-a"]"#, "[]", r#"["Host"]"#, "\"host-a\""] {
-        let r = post(&f, &deploy_check(UNIT, hosts)).await;
-        assert_eq!((r.status, r.error().as_str()), (400, "bad_request"), "{hosts}");
+async fn p5_6_the_list_pages_with_a_cursor_and_refuses_a_cursor_of_another_list() {
+    let f = start_fixture(Opts::open().runner()).await;
+    for n in 1..=3 {
+        insert(&f, &record(n, &["web-01"])).await;
     }
-    // A node path that is not a path is a 400; a node that does not exist is a 404.
-    assert_eq!(post(&f, &deploy_check("production", r#"["host-a"]"#)).await.status, 400);
-    assert_eq!(post(&f, &deploy_check("environment:production/unit:nothing", r#"["host-a"]"#)).await.status, 404);
-    // The message: 0 to 500 characters with no control character except U+000A.
-    let long = "m".repeat(501);
-    let r = post(
-        &f,
-        &format!(r#"{{"kind":"deploy","mode":"check","node":"{UNIT}","hosts":["host-a"],"message":"{long}"}}"#),
-    )
-    .await;
-    assert_eq!(r.status, 400);
-    let r = post(
-        &f,
-        &format!(r#"{{"kind":"deploy","mode":"check","node":"{UNIT}","hosts":["host-a"],"message":"line\nline"}}"#),
-    )
-    .await;
-    assert_eq!(r.status, 201);
-    assert_eq!(r.member("message"), Json::str("line\nline"));
-    // The body has the members of its form only.
-    for body in [
-        r#"{"kind":"deploy","mode":"check","node":"X","hosts":["host-a"],"extra":1}"#.replace('X', UNIT),
-        format!(r#"{{"kind":"deploy","mode":"check","node":"{UNIT}","hosts":["host-a"],"command":"restart-service"}}"#),
-        format!(
-            r#"{{"kind":"deploy","mode":"check","node":"{UNIT}","hosts":["host-a"],"check_run":"0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42"}}"#
-        ),
-        r#"{"kind":"deploy","mode":"apply","check_run":"0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42","hosts":["host-a"]}"#
-            .to_string(),
-        r#"{"kind":"deploy","mode":"apply"}"#.to_string(),
-        r#"{"kind":"nothing","mode":"check"}"#.to_string(),
-        "[]".to_string(),
-        "{}".to_string(),
+    let first = f.get(&format!("{LIST}&limit=2")).await.json();
+    let items = obj(&first)["items"].as_array().unwrap();
+    assert_eq!(items.len(), 2);
+    let next = obj(&first)["next"].as_str().unwrap().to_string();
+    let second = f.get(&format!("{LIST}&limit=2&after={next}")).await.json();
+    let rest = obj(&second)["items"].as_array().unwrap();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(obj(&rest[0])["id"].as_str(), Some(run_id_text(1).as_str()));
+    assert!(!obj(&second).contains_key("next"));
+    // The cursor is for one pair.
+    let other = f.get(&format!("/api/runs?inventory=staging&playbook=playbooks/site.yml&limit=2&after={next}")).await;
+    assert_eq!((other.status, other.error().as_str()), (400, "bad_request"));
+    let bad = f.get(&format!("{LIST}&after=abc")).await;
+    assert_eq!(bad.status, 400);
+    f.stop().await;
+}
+
+fn run_id_text(n: u64) -> String {
+    pupitre_store::conformance::harness::run_id(n).to_string()
+}
+
+#[tokio::test]
+async fn p5_19_the_list_refuses_a_missing_parameter_and_an_unknown_inventory() {
+    let f = start_fixture(Opts::open().runner()).await;
+    for path in [
+        "/api/runs",
+        "/api/runs?inventory=production",
+        "/api/runs?playbook=playbooks/site.yml",
+        "/api/runs?inventory=production&playbook=playbooks/site.yml&limit=0",
+        "/api/runs?inventory=production&playbook=playbooks/site.yml&limit=1000",
+        "/api/runs?inventory=production&playbook=playbooks/site.yml&limit=x",
+        "/api/runs?inventory=Bad%20Name&playbook=playbooks/site.yml",
     ] {
-        let r = post(&f, &body).await;
-        assert_eq!(r.status, 400, "{body}: {}", r.text());
+        let r = f.get(path).await;
+        assert_eq!((r.status, r.error().as_str()), (400, "bad_request"), "{path}: {}", r.text());
     }
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_unit_that_is_not_valid_in_the_catalog_gives_422_4_4() {
-    let f = open_fixture().await;
-    let key = pupitre_core::doc::DocKey::parse("environments/production/units/relay").unwrap();
-    f.store.external_put(&key, b"{\"format\": 1}".to_vec());
-    tokio::time::sleep(Duration::from_millis(200)).await;
-    let r = post(&f, &deploy_check(UNIT, r#"["host-a"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"), "{}", r.text());
-    assert!(f.store.all_runs().is_empty());
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_command_follows_4_32_to_4_35() {
-    let f = open_fixture().await;
-    // `check = false`: the mode apply runs after the confirmation of the person.
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, r#"{"grace":"90s"}"#)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    assert_eq!(r.member("command"), Json::str("restart-service"));
-    assert_eq!(r.member("params"), Json::object([("grace", Json::str("90s"))]));
-    assert_eq!(r.member("playbook"), Json::str("restart-service"));
-    assert_eq!(r.member("kind"), Json::str("command"));
-    // The mode check of a command with `check = false` is refused.
-    let r = post(&f, &command("check", "restart-service", UNIT, r#"["host-a"]"#, r#"{"grace":"90s"}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    // A command with `check = true`: the mode check, then the apply with the check run.
-    let r = post(&f, &command("check", "reload-service", HOST, r#"["host-a"]"#, "{}")).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    let r = post(&f, &command("apply", "reload-service", HOST, r#"["host-a"]"#, "{}")).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    // The target of the command gives the type of the node.
-    let r = post(&f, &command("apply", "restart-service", HOST, r#"["host-a"]"#, r#"{"grace":"90s"}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    let r = post(&f, &command("check", "reload-service", UNIT, r#"["host-a"]"#, "{}")).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    // A command that the configuration does not have.
-    let r = post(&f, &command("apply", "nothing", UNIT, r#"["host-a"]"#, "{}")).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_parameters_of_a_command_follow_4_33_with_the_name_the_range_and_the_value() {
-    let f = open_fixture().await;
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, r#"{"grace":"10m","other":1}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    let errors = r.member("errors");
-    let list = errors.as_array().unwrap();
-    assert_eq!(list.len(), 2);
-    let messages: Vec<String> =
-        list.iter().map(|e| e.as_object().unwrap()["message"].as_str().unwrap().to_string()).collect();
-    assert!(messages.iter().any(|m| m == "expected a canonical duration from 1s to 5m, found \"10m\""), "{messages:?}");
-    // A missing required parameter, and a parameter that is not an object.
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, "{}")).await;
-    assert_eq!(r.member("errors").as_array().unwrap()[0].as_object().unwrap()["path"], Json::str("params.grace"));
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, "[]")).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"));
-    // A parameter that is not canonical: `120s` is `2m` (2.12).
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, r#"{"grace":"120s"}"#)).await;
-    assert_eq!(r.status, 422);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn an_apply_needs_a_check_run_of_the_same_kind_that_passed_4_24() {
-    let f = open_fixture().await;
-    let check = passed_check(1, RunKind::Deploy, UNIT, &["host-a", "host-b"]);
-    f.store.seed_run(check.clone());
-    let body = format!(r#"{{"kind":"deploy","mode":"apply","check_run":"{}","message":"go"}}"#, check.id);
-    let r = post(&f, &body).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    // The apply takes the node and the hosts of the check; the request cannot change them.
-    assert_eq!(r.member("node"), Json::str(UNIT));
-    assert_eq!(r.member("hosts"), Json::Arr(vec![Json::str("host-a"), Json::str("host-b")]));
-    assert_eq!(r.member("check_run"), Json::str(check.id.to_string()));
-    assert_eq!(r.member("mode"), Json::str("apply"));
-    assert_eq!(r.member("playbook"), Json::str("deploy-relay"));
-    // One check gives one apply at most: the check has `applied_by` (2.27).
-    let new_id = r.member("id").as_str().unwrap().to_string();
-    assert_eq!(f.store.run(&check.id).unwrap().applied_by.map(|i| i.to_string()), Some(new_id));
-    let r = post(&f, &body).await;
-    assert_eq!((r.status, r.error().as_str()), (409, "check_used"));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn each_rule_of_the_guard_has_its_code_4_24() {
-    let f = open_fixture().await;
-    let apply = |id: &pupitre_core::ids::RunId| format!(r#"{{"kind":"deploy","mode":"apply","check_run":"{id}"}}"#);
-    // A check run that failed, one that is queued, one that ran in the mode apply, one of another kind.
-    let mut failed = passed_check(1, RunKind::Deploy, UNIT, &["host-a"]);
-    failed.status = RunStatus::Failed;
-    let queued = run_record(2, RunKind::Deploy, RunMode::Check, RunStatus::Queued, UNIT, &["host-a"]);
-    let applied = run_record(3, RunKind::Deploy, RunMode::Apply, RunStatus::Passed, UNIT, &["host-a"]);
-    let status_run = run_record(4, RunKind::Status, RunMode::Apply, RunStatus::Passed, UNIT, &["host-a"]);
-    let command_check = passed_check(5, RunKind::Command, HOST, &["host-a"]);
-    for r in [&failed, &queued, &applied, &status_run, &command_check] {
-        f.store.seed_run(r.clone());
-    }
-    for r in [&failed, &queued, &applied, &status_run, &command_check] {
-        let answer = post(&f, &apply(&r.id)).await;
-        assert_eq!((answer.status, answer.error().as_str()), (409, "check_required"), "{:?}", r.id);
-    }
-    // A check that ended more than `runner.check_max_age` ago (600 seconds).
-    let mut old = passed_check(6, RunKind::Deploy, UNIT, &["host-a"]);
-    old.finished_at = Some(UtcMillis(UtcMillis::now().0 - 601_000));
-    f.store.seed_run(old.clone());
-    let answer = post(&f, &apply(&old.id)).await;
-    assert_eq!((answer.status, answer.error().as_str()), (409, "check_too_old"));
-    let mut young = passed_check(7, RunKind::Deploy, UNIT, &["host-a"]);
-    young.finished_at = Some(UtcMillis(UtcMillis::now().0 - 590_000));
-    f.store.seed_run(young.clone());
-    assert_eq!(post(&f, &apply(&young.id)).await.status, 201);
-    // A check run that does not exist is a 404 in the mode open (3.14); a bad id is a 400.
-    let answer = post(&f, &apply(&pupitre_core::ids::RunId::from_parts(5, [1; 10]))).await;
-    assert_eq!((answer.status, answer.error().as_str()), (404, "not_found"));
-    let answer = post(&f, r#"{"kind":"deploy","mode":"apply","check_run":"nope"}"#).await;
-    assert_eq!(answer.status, 400);
-    // Nothing was queued by a refusal: one run (the apply of `young`).
-    assert_eq!(f.store.all_runs().iter().filter(|r| r.status == RunStatus::Queued).count(), 2);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_apply_of_a_command_with_a_check_takes_the_command_and_the_parameters_4_24() {
-    let f = open_fixture().await;
-    let check = passed_check(1, RunKind::Command, HOST, &["host-a"]);
-    f.store.seed_run(check.clone());
-    let r = post(&f, &format!(r#"{{"kind":"command","mode":"apply","check_run":"{}"}}"#, check.id)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    assert_eq!(r.member("command"), Json::str("reload-service"));
-    assert_eq!(r.member("node"), Json::str(HOST));
-    assert_eq!(r.member("check_run"), Json::str(check.id.to_string()));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn an_apply_whose_unit_is_gone_gives_422_4_24() {
-    let f = open_fixture().await;
-    let check = passed_check(1, RunKind::Deploy, "environment:production/unit:gone", &["host-a"]);
-    f.store.seed_run(check.clone());
-    let r = post(&f, &format!(r#"{{"kind":"deploy","mode":"apply","check_run":"{}"}}"#, check.id)).await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"), "{}", r.text());
-    // The check stays free.
-    assert!(f.store.run(&check.id).unwrap().applied_by.is_none());
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_apply_and_the_commands_are_off_in_the_mode_open_without_the_key_3_22() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let mut s = settings(false);
-    s.mode = pupitre::server::state::ModeSettings::Open { allow_apply: false };
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    let session = f.get("/api/session").await;
-    assert_eq!(session.member("runner").as_object().unwrap()["allow_apply"], Json::Bool(false));
-    // A check run and a status run still run.
-    assert_eq!(post(&f, &deploy_check(UNIT, r#"["host-a"]"#)).await.status, 201);
-    assert_eq!(
-        post(&f, &format!(r#"{{"kind":"status","mode":"apply","node":"{UNIT}","hosts":["host-a"]}}"#)).await.status,
-        201
-    );
-    // An apply and each command request give 403 apply_disabled.
-    let check = passed_check(1, RunKind::Deploy, UNIT, &["host-a"]);
-    f.store.seed_run(check.clone());
-    let r = post(&f, &format!(r#"{{"kind":"deploy","mode":"apply","check_run":"{}"}}"#, check.id)).await;
-    assert_eq!((r.status, r.error().as_str()), (403, "apply_disabled"));
-    let r = post(&f, &command("apply", "restart-service", UNIT, r#"["host-a"]"#, r#"{"grace":"90s"}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (403, "apply_disabled"));
-    let r = post(&f, &command("check", "reload-service", HOST, r#"["host-a"]"#, "{}")).await;
-    assert_eq!((r.status, r.error().as_str()), (403, "apply_disabled"));
-    // The refusal comes before the rules of 4.4: a bad request of a command is the same 403.
-    let r = post(&f, &command("apply", "nothing", UNIT, r#"["host-a"]"#, "{}")).await;
-    assert_eq!(r.error(), "apply_disabled");
-    // The check was not used.
-    assert!(f.store.run(&check.id).unwrap().applied_by.is_none());
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_queue_at_its_bound_refuses_with_503_and_retry_after_4_5() {
-    let f = open_fixture().await;
-    for _ in 0..3 {
-        assert_eq!(post(&f, &deploy_check(UNIT, r#"["host-a"]"#)).await.status, 201);
-    }
-    let r = post(&f, &deploy_check(UNIT, r#"["host-a"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "run_queue_full"));
-    assert_eq!(r.header("retry-after"), Some("5"));
-    assert_eq!(r.member("retryable"), Json::Bool(true));
-    assert_eq!(f.store.all_runs().len(), 3);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_failure_of_the_store_gives_503_store_unavailable() {
-    let f = open_fixture().await;
-    f.store.down.store(true, std::sync::atomic::Ordering::SeqCst);
-    let r = post(&f, &deploy_check(UNIT, r#"["host-a"]"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_unavailable"));
-    assert_eq!(r.member("retryable"), Json::Bool(true));
-    let r = f.get("/api/runs").await;
-    assert_eq!(r.error(), "store_unavailable");
-    let m = f.ops_get("/metrics").await.text();
-    assert!(m.contains("pupitre_store_errors_total{method=\"create_run\"} 1"), "{m}");
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_run_list_5_16() {
-    let f = open_fixture().await;
-    for n in 1..=7u64 {
-        let status = if n % 2 == 0 { RunStatus::Passed } else { RunStatus::Queued };
-        f.store.seed_run(run_record(n, RunKind::Deploy, RunMode::Check, status, UNIT, &["host-a"]));
-    }
-    f.store.seed_run(run_record(
-        8,
-        RunKind::Deploy,
-        RunMode::Check,
-        RunStatus::Passed,
-        "environment:other/unit:relay",
-        &["host-a"],
-    ));
-    let r = f.get("/api/runs").await;
-    assert_eq!(r.status, 200);
-    let binding = r.member("items");
-    let items = binding.as_array().unwrap();
-    assert_eq!(items.len(), 5, "the page has max_page_items = 5");
-    let ids: Vec<String> = items.iter().map(|i| i.as_object().unwrap()["id"].as_str().unwrap().to_string()).collect();
-    let mut sorted = ids.clone();
-    sorted.sort();
-    sorted.reverse();
-    assert_eq!(ids, sorted, "newest first");
-    let next = r.member("next").as_str().unwrap().to_string();
-    let r2 = f.get(&format!("/api/runs?after={next}")).await;
-    let binding = r2.member("items");
-    let items2 = binding.as_array().unwrap();
-    assert_eq!(items2.len(), 3);
-    assert!(items2.iter().all(|i| !ids.contains(&i.as_object().unwrap()["id"].as_str().unwrap().to_string())));
-    assert!(r2.json().as_object().unwrap().get("next").is_none());
-    let r = f.get("/api/runs?status=queued").await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 4);
-    let r = f.get("/api/runs?environment=other").await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 1);
-    let r = f.get("/api/runs?environment=other&status=queued").await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 0);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_events_and_the_output_of_a_run_5_17() {
-    let f = open_fixture().await;
-    let mut run = run_record(1, RunKind::Deploy, RunMode::Check, RunStatus::Running, UNIT, &["host-a"]);
-    run.started_at = Some(UtcMillis::now());
-    f.store.seed_run(run.clone());
-    for seq in 1..=3 {
-        f.store.seed_event(&run.id, &format!(r#"{{"kind":"task_start","phase":"main","seq":{seq},"t":"2026-11-24T10:00:00.000Z","task":"t{seq}","v":1}}"#));
-    }
-    f.store.seed_output(&run.id, b"PLAY [all] ****\nok: [host-a]\n");
-    let path = format!("/api/runs/{}", run.id);
-    // The events after a number, with the last number and `complete`.
-    let r = f.get(&format!("{path}/events")).await;
+    let r = f.get("/api/runs?inventory=nowhere&playbook=playbooks/site.yml").await;
+    assert_eq!((r.status, r.error().as_str()), (404, "not_found"));
+    // A pair with no run gives an empty list.
+    let r = f.get("/api/runs?inventory=staging&playbook=playbooks/site.yml").await;
     assert_eq!(r.status, 200, "{}", r.text());
-    assert_eq!(r.member("last_seq"), Json::Int(3));
-    assert_eq!(r.member("complete"), Json::Bool(false));
-    let binding = r.member("items");
-    let items = binding.as_array().unwrap();
-    assert_eq!(items.len(), 3);
-    assert_eq!(items[0].as_object().unwrap()["task"], Json::str("t1"));
-    let r = f.get(&format!("{path}/events?after=1&limit=1")).await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 1);
-    assert_eq!(r.member("last_seq"), Json::Int(2));
-    let r = f.get(&format!("{path}/events?after=3")).await;
-    assert_eq!(r.member("items"), Json::Arr(vec![]));
-    assert_eq!(r.member("last_seq"), Json::Int(3));
-    assert_eq!(f.get(&format!("{path}/events?limit=6")).await.status, 400);
-    assert_eq!(f.get(&format!("{path}/events?after=-1")).await.status, 400);
-    // The output: raw bytes, the length and the completion in two headers.
-    let r = f.get(&format!("{path}/output")).await;
+    assert_eq!(r.member("items"), Json::Arr(Vec::new()));
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p4_27_a_live_host_is_pending_then_running_and_the_counts_come_from_its_events() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01", "web-02"]);
+    insert(&f, &a).await;
+    let live = start(&f, &a).await;
+    let got = f.get(&url(&a.id, "")).await;
+    assert_eq!(got.status, 200, "{}", got.text());
+    let j = got.json();
+    let counts = obj(&j)["counts"].as_array().unwrap();
+    assert_eq!(obj(&counts[0])["state"].as_str(), Some("pending"));
+    events(
+        &f,
+        &a.id,
+        1,
+        &[
+            r#"{"v":1,"kind":"host_result","host":"web-01","task":"a","status":"changed","step":"s"}"#,
+            r#"{"v":1,"kind":"host_result","host":"web-01","task":"b","status":"ok","step":"s"}"#,
+            r#"{"v":1,"kind":"host_result","host":"web-01","task":"c","status":"skipped","step":"s"}"#,
+            r#"{"v":1,"kind":"host_result","host":"web-01","task":"d","status":"failed","step":"s"}"#,
+        ],
+    )
+    .await;
+    let j = f.get(&url(&a.id, "")).await.json();
+    let counts = obj(&j)["counts"].as_array().unwrap();
+    let first = obj(&counts[0]);
+    assert_eq!(first["host"].as_str(), Some("web-01"));
+    assert_eq!(first["state"].as_str(), Some("running"));
+    let c = obj(&first["counts"]);
+    // `ok` counts the results `ok` and `changed`. `rescued` and `ignored` are 0 before `stats`.
+    assert_eq!(c["ok"], Json::Int(2));
+    assert_eq!(c["changed"], Json::Int(1));
+    assert_eq!(c["skipped"], Json::Int(1));
+    assert_eq!(c["failed"], Json::Int(1));
+    assert_eq!(c["rescued"], Json::Int(0));
+    assert_eq!(c["ignored"], Json::Int(0));
+    assert_eq!(obj(&counts[1])["state"].as_str(), Some("pending"));
+    // A final run with no `stats` shows the status of the last result, else `pending`.
+    finish(&f, &live, RunStatus::Failed, |_| {}).await;
+    let j = f.get(&url(&a.id, "")).await.json();
+    let counts = obj(&j)["counts"].as_array().unwrap();
+    assert_eq!(obj(&counts[0])["state"].as_str(), Some("failed"));
+    assert_eq!(obj(&counts[1])["state"].as_str(), Some("pending"));
+    f.stop().await;
+}
+
+/// 7.10: the read of the host results stops after 100,000 events. A result after the 100,000th event does not count.
+/// The route of a pair reads with the same function (`server_pair.rs`).
+#[tokio::test]
+async fn p7_10_the_read_of_the_host_results_stops_after_100000_events() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01", "web-02"]);
+    insert(&f, &a).await;
+    let live = start(&f, &a).await;
+    let filler = r#"{"v":1,"kind":"task","task":"t"}"#;
+    let mut first = 1;
+    for _ in 0..99 {
+        events(&f, &a.id, first, &vec![filler; 1000]).await;
+        first += 1000;
+    }
+    let mut last_page = vec![filler; 999];
+    last_page.push(r#"{"v":1,"kind":"host_result","host":"web-01","task":"a","status":"ok","step":"s"}"#);
+    events(&f, &a.id, first, &last_page).await;
+    first += 1000;
+    // The event 100,001 is after the bound.
+    events(
+        &f,
+        &a.id,
+        first,
+        &[r#"{"v":1,"kind":"host_result","host":"web-02","task":"a","status":"failed","step":"s"}"#],
+    )
+    .await;
+    let j = f.get(&url(&a.id, "")).await.json();
+    let counts = obj(&j)["counts"].as_array().unwrap();
+    assert_eq!(obj(&counts[0])["state"].as_str(), Some("running"));
+    assert_eq!(obj(&counts[1])["state"].as_str(), Some("pending"));
+    finish(&f, &live, RunStatus::Failed, |_| {}).await;
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_19_the_stats_give_the_counts_and_the_record_has_no_secret() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01"]);
+    insert(&f, &a).await;
+    let live = start(&f, &a).await;
+    finish(&f, &live, RunStatus::Passed, |r| {
+        r.stats = Some(
+            [("web-01".to_string(), HostStats { ok: 5, changed: 2, rescued: 1, ignored: 3, ..HostStats::default() })]
+                .into(),
+        );
+        r.exit_code = Some(0);
+    })
+    .await;
+    let r = f.get(&url(&a.id, "")).await;
+    let j = r.json();
+    let m = obj(&j);
+    for key in [
+        "id",
+        "mode",
+        "volume",
+        "inventory",
+        "playbook",
+        "hosts",
+        "command",
+        "status",
+        "versions",
+        "created_at",
+        "counts",
+    ] {
+        assert!(m.contains_key(key), "{key}: {}", r.text());
+    }
+    let counts = obj(&obj(&m["counts"].as_array().unwrap()[0])["counts"]);
+    assert_eq!(counts["ok"], Json::Int(5));
+    assert_eq!(counts["rescued"], Json::Int(1));
+    assert_eq!(counts["ignored"], Json::Int(3));
+    assert_eq!(obj(&m["counts"].as_array().unwrap()[0])["state"].as_str(), Some("changed"));
+    assert!(!m.contains_key("relay"));
+    // The member `mac` has 128 characters (4.35). The record holds no vault password and no private key.
+    assert_eq!(m["mac"].as_str().map(str::len), Some(128));
+    for word in ["private", "sealed", "passphrase", "password"] {
+        assert!(!r.text().contains(word), "{word}: {}", r.text());
+    }
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_19_a_live_run_with_a_page_key_has_the_relay_member() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let mut a = record(1, &["web-01"]);
+    a.mode = RunMode::Check;
+    a.key = Some(RecordKey {
+        key_type: pupitre_core::run::KeyType::Ed25519,
+        public_key: ed25519_key(1),
+        fingerprint: "SHA256:abc".to_string(),
+        place: Place::Page,
+    });
+    insert(&f, &a).await;
+    start(&f, &a).await;
+    // No poll yet: the relay is detached, and the stop time is the start plus 40 s plus the grace (120 s).
+    let j = f.get(&url(&a.id, "")).await.json();
+    let relay = obj(&obj(&j)["relay"]).clone();
+    assert_eq!(relay["state"].as_str(), Some("detached"));
+    assert_eq!(relay["stop_at"].as_str(), Some(UtcMillis(a.created_at.0 + 500 + 160_000).to_string().as_str()));
+    // A key of the place `server` has no relay.
+    let mut b = record(2, &["web-02"]);
+    b.key = Some(RecordKey { place: Place::Server, ..a.key.clone().unwrap() });
+    insert(&f, &b).await;
+    start(&f, &b).await;
+    let j = f.get(&url(&b.id, "")).await.json();
+    assert!(!obj(&j).contains_key("relay"));
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_19_an_unknown_run_or_a_text_that_is_no_id_gives_404() {
+    let f = start_fixture(Opts::open().runner()).await;
+    for tail in ["", "/events", "/output"] {
+        let r = f.get(&url(&run_id_of(9), tail)).await;
+        assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{tail}");
+        let r = f.get(&format!("/api/runs/not-an-id{tail}")).await;
+        assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{tail}");
+    }
+    f.stop().await;
+}
+
+/// 2.19, 3.14: a record of another volume is no run of this volume. Each read of the run gives the `404` of an
+/// unknown run, and the list of the pair does not show it. The node of a run comes from the volume of the
+/// instance, so a run of another volume must never be read as a run of this one.
+#[tokio::test]
+async fn p3_14_a_run_of_another_volume_gives_404_on_each_read() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let mut foreign = record(7, &["web-01"]);
+    foreign.volume = pupitre_core::folder::model::VolumeId::parse("other").unwrap();
+    insert(&f, &foreign).await;
+    for tail in ["", "/events", "/output"] {
+        let r = f.get(&url(&foreign.id, tail)).await;
+        assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{tail}: {}", r.text());
+    }
+    f.stop().await;
+}
+
+fn run_id_of(n: u64) -> RunId {
+    pupitre_store::conformance::harness::run_id(n)
+}
+
+#[tokio::test]
+async fn p5_20_the_events_page_with_after_and_limit_and_tell_when_the_run_is_complete() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01"]);
+    insert(&f, &a).await;
+    let live = start(&f, &a).await;
+    events(
+        &f,
+        &a.id,
+        1,
+        &[
+            r#"{"v":1,"kind":"playbook_start","seq":1}"#,
+            r#"{"v":1,"kind":"play_start","seq":2}"#,
+            r#"{"v":1,"kind":"stats","seq":3}"#,
+        ],
+    )
+    .await;
+    let all = f.get(&url(&a.id, "/events")).await;
+    assert_eq!(all.status, 200, "{}", all.text());
+    assert_eq!(all.member("last_seq"), Json::Int(3));
+    assert_eq!(all.member("complete"), Json::Bool(false));
+    assert_eq!(all.member("truncated"), Json::Bool(false));
+    assert_eq!(all.member("items").as_array().unwrap().len(), 3);
+    let page = f.get(&url(&a.id, "/events?after=1&limit=1")).await;
+    assert_eq!(page.member("last_seq"), Json::Int(2));
+    assert_eq!(page.member("items").as_array().unwrap().len(), 1);
+    // No line above `after`: `last_seq` equals `after`.
+    let none = f.get(&url(&a.id, "/events?after=3")).await;
+    assert_eq!(none.member("last_seq"), Json::Int(3));
+    assert_eq!(none.member("items"), Json::Arr(Vec::new()));
+    // A final run, and a page with fewer lines than the limit, is complete.
+    finish(&f, &live, RunStatus::Passed, |r| r.events_truncated = Some(true)).await;
+    let all = f.get(&url(&a.id, "/events")).await;
+    assert_eq!(all.member("complete"), Json::Bool(true));
+    assert_eq!(all.member("truncated"), Json::Bool(true));
+    let full = f.get(&url(&a.id, "/events?limit=3")).await;
+    assert_eq!(full.member("complete"), Json::Bool(false));
+    for bad in ["after=x", "after=-1", "limit=0", "limit=101", "limit=x"] {
+        let r = f.get(&url(&a.id, &format!("/events?{bad}"))).await;
+        assert_eq!((r.status, r.error().as_str()), (400, "bad_request"), "{bad}");
+    }
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_20_the_output_gives_the_bytes_from_the_offset_with_its_headers() {
+    let f = start_fixture(Opts::open().runner()).await;
+    let a = record(1, &["web-01"]);
+    insert(&f, &a).await;
+    let live = start(&f, &a).await;
+    f.state.runs.append_output(&a.id, 0, b"0123456789", None).await.unwrap();
+    let r = f.get(&url(&a.id, "/output")).await;
     assert_eq!(r.status, 200);
+    assert_eq!(r.body, b"0123456789");
     assert_eq!(r.header("content-type"), Some("application/octet-stream"));
-    assert_eq!(r.header("x-pupitre-output-length"), Some("29"));
+    assert_eq!(r.header("x-pupitre-output-length"), Some("10"));
     assert_eq!(r.header("x-pupitre-run-complete"), Some("false"));
-    assert_eq!(r.header("cache-control"), Some("no-store"));
-    assert_eq!(r.body, b"PLAY [all] ****\nok: [host-a]\n");
-    let r = f.get(&format!("{path}/output?offset=16&limit=4")).await;
-    assert_eq!(r.body, b"ok: ");
-    assert_eq!(r.header("x-pupitre-output-length"), Some("29"));
-    assert_eq!(f.get(&format!("{path}/output?limit=0")).await.status, 400);
-    assert_eq!(f.get(&format!("{path}/output?limit=1048577")).await.status, 400);
-    assert_eq!(f.get(&format!("{path}/output?limit=1048576")).await.status, 200);
-    assert_eq!(f.get(&format!("{path}/output?offset=x")).await.status, 400);
-    // The run ends: the headers and `complete` follow.
-    let mut done = run.clone();
-    done.status = RunStatus::Passed;
-    done.finished_at = Some(UtcMillis::now());
-    f.store.seed_run(done);
-    assert_eq!(f.get(&format!("{path}/output")).await.header("x-pupitre-run-complete"), Some("true"));
-    let r = f.get(&format!("{path}/events")).await;
-    assert_eq!(r.member("complete"), Json::Bool(true));
-    // With `limit` equal to the lines left, the answer cannot tell that no line follows.
-    let r = f.get(&format!("{path}/events?limit=3")).await;
-    assert_eq!(r.member("complete"), Json::Bool(false));
-    // An unknown run, a bad id.
-    assert_eq!(f.get("/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/events").await.status, 404);
-    assert_eq!(f.get("/api/runs/nothing/output").await.status, 404);
+    assert_eq!(r.header("x-pupitre-output-truncated"), Some("false"));
+    let r = f.get(&url(&a.id, "/output?offset=4&limit=3")).await;
+    assert_eq!(r.body, b"456");
+    assert_eq!(r.header("x-pupitre-output-length"), Some("10"));
+    let r = f.get(&url(&a.id, "/output?offset=50")).await;
+    assert_eq!(r.status, 200);
+    assert!(r.body.is_empty());
+    assert_eq!(r.header("x-pupitre-output-length"), Some("10"));
+    finish(&f, &live, RunStatus::Passed, |r| r.output_truncated = Some(true)).await;
+    let r = f.get(&url(&a.id, "/output")).await;
+    assert_eq!(r.header("x-pupitre-run-complete"), Some("true"));
+    assert_eq!(r.header("x-pupitre-output-truncated"), Some("true"));
+    for bad in ["offset=x", "offset=-1", "limit=0", "limit=1048577", "limit=x"] {
+        let r = f.get(&url(&a.id, &format!("/output?{bad}"))).await;
+        assert_eq!((r.status, r.error().as_str()), (400, "bad_request"), "{bad}");
+    }
     f.stop().await;
 }
 
 #[tokio::test]
-async fn a_line_of_events_that_is_not_json_is_shown_as_invalid_4_20() {
-    let f = open_fixture().await;
-    let run = run_record(1, RunKind::Deploy, RunMode::Check, RunStatus::Running, UNIT, &["host-a"]);
-    f.store.seed_run(run.clone());
-    f.store.seed_event(&run.id, "not json at all");
-    let r = f.get(&format!("/api/runs/{}/events", run.id)).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(
-        r.member("items").as_array().unwrap()[0],
-        Json::object([("kind", Json::str("invalid")), ("seq", Json::Int(1))])
-    );
+async fn p3_14_the_run_reads_ask_file_read_on_the_inventory_and_an_unknown_run_follows_the_unknown_rule() {
+    // The PDP refuses `file.read` on the inventory `production` only.
+    let policy = |q: &server_common::access_support::Question| {
+        if q.resource.ends_with("inventory:production") { Answer::no() } else { Answer::yes() }
+    };
+    let f = start_fixture(Opts::authzen(policy).runner()).await;
+    let a = record(1, &["web-01"]);
+    insert(&f, &a).await;
+    for tail in ["", "/events", "/output"] {
+        let r = f.as_user("alice", Req::get(&url(&a.id, tail))).await;
+        assert_eq!((r.status, r.error().as_str()), (403, "forbidden"), "{tail}: {}", r.text());
+        assert_eq!(r.member("action").as_str(), Some("file.read"));
+    }
+    let r = f.as_user("alice", Req::get(LIST)).await;
+    assert_eq!((r.status, r.error().as_str()), (403, "forbidden"));
+    // An unknown run: the question of 3.14 asks `file.read` on the service. A true answer gives 404.
+    let r = f.as_user("alice", Req::get(&url(&run_id_of(9), ""))).await;
+    assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{}", r.text());
+    f.stop().await;
+    let f = start_fixture(Opts::authzen(|_| Answer::no()).runner()).await;
+    let r = f.as_user("alice", Req::get(&url(&run_id_of(9), ""))).await;
+    assert_eq!((r.status, r.error().as_str()), (403, "forbidden"), "{}", r.text());
     f.stop().await;
 }
 
 #[tokio::test]
-async fn a_cancel_follows_4_27() {
+async fn p3_3_the_run_routes_give_404_with_the_runner_off() {
     let f = open_fixture().await;
-    // A queued run gets the status canceled at once.
-    let queued = run_record(1, RunKind::Deploy, RunMode::Check, RunStatus::Queued, UNIT, &["host-a"]);
-    f.store.seed_run(queued.clone());
-    let r = f.send(Req::post(&format!("/api/runs/{}/cancel", queued.id))).await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    assert_eq!(r.member("status"), Json::str("canceled"));
-    assert_eq!(r.member("cancel").as_object().unwrap()["by"], Json::str("-"));
-    assert!(r.member("finished_at").as_str().is_some());
-    assert_eq!(f.store.run(&queued.id).unwrap().status, RunStatus::Canceled);
-    // A finished run gives 409 run_finished.
-    let r = f.send(Req::post(&format!("/api/runs/{}/cancel", queued.id))).await;
-    assert_eq!((r.status, r.error().as_str()), (409, "run_finished"));
-    // A running run gets the member `cancel` and keeps its status for the runner node.
-    let mut running = run_record(2, RunKind::Deploy, RunMode::Apply, RunStatus::Running, UNIT, &["host-a"]);
-    running.started_at = Some(UtcMillis::now());
-    f.store.seed_run(running.clone());
-    let r = f.send(Req::post(&format!("/api/runs/{}/cancel", running.id))).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(r.member("status"), Json::str("running"));
-    assert!(r.member("cancel").as_object().is_some());
-    tokio::time::timeout(Duration::from_millis(500), f.wake.wait()).await.expect("the runner loop is woken");
-    let stored = f.store.run(&running.id).unwrap();
-    assert!(stored.cancel.is_some());
-    assert_eq!(stored.status, RunStatus::Running);
-    // A second cancel changes nothing.
-    let before = f.store.run(&running.id).unwrap().cancel.clone();
-    let r = f.send(Req::post(&format!("/api/runs/{}/cancel", running.id))).await;
-    assert_eq!(r.status, 200);
-    assert_eq!(f.store.run(&running.id).unwrap().cancel, before);
-    // An unknown run, and a body.
-    let r = f.send(Req::post("/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/cancel")).await;
-    assert_eq!(r.status, 404);
-    let r = f.send(Req::post(&format!("/api/runs/{}/cancel", running.id)).json("{}")).await;
-    assert_eq!(r.status, 400);
-    assert!(f.log.events("run.cancel").len() >= 2);
+    for (method, path) in [
+        ("GET", LIST.to_string()),
+        ("GET", url(&run_id_of(1), "")),
+        ("GET", url(&run_id_of(1), "/events")),
+        ("GET", url(&run_id_of(1), "/output")),
+        ("POST", url(&run_id_of(1), "/cancel")),
+        ("POST", "/api/runs".to_string()),
+    ] {
+        let r = f.send(Req::method(&path, method)).await;
+        assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{method} {path}: {}", r.text());
+    }
     f.stop().await;
 }

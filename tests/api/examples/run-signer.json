@@ -1,0 +1,12 @@
+{
+  "state": "attached",
+  "requests": [
+    {
+      "n": 7,
+      "host": "web-01",
+      "user": "deploy",
+      "algorithm": "ssh-ed25519",
+      "data": "<base64>"
+    }
+  ]
+}

@@ -1,0 +1,115 @@
+/* Copied from the kit by tools/mkoptcss19s.py. Do not edit by hand. */
+h2.sec{margin:0;font-size:14px;line-height:22px;font-weight:var(--fw-semibold)}
+.optsec .help{position:relative;display:inline-grid;place-items:center;flex:none;width:16px;height:16px;margin-left:4px;padding:0;border:1px solid var(--border-strong);border-radius:50%;background:none;color:var(--muted);font:var(--fw-semibold) 10px/1 var(--font-sans);cursor:help;vertical-align:middle}
+.optsec .help:hover,.optsec .help:focus-visible,.optsec .help[data-open]{color:var(--text);border-color:var(--text)}
+.optsec .search{display:flex;align-items:center;gap:var(--space-6);height:28px;min-width:0;padding:0 var(--space-8);border:1px solid var(--field-edge);border-radius:var(--r-md);background:var(--field-fill);color:var(--muted);font-size:13px}
+.optsec .search:hover{border-color:var(--field-edge-hover)}
+.optsec .search input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;outline:none}
+.vchip{display:inline-block;padding:0 5px;border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--input-bg);font:12px/17px var(--font-mono);color:var(--text);text-decoration:none;white-space:nowrap}
+a.vchip:hover{border-color:var(--accent-fill)}
+.vchip--bad{border-color:var(--danger);color:var(--danger)}
+.menu--joined{max-height:min(70vh,520px);overflow:hidden auto;border-top:0;border-radius:0 0 var(--r-lg) var(--r-lg)}
+.menu--joined .menu__item{position:relative;min-width:0;min-height:35px;padding:var(--space-8) var(--space-40) var(--space-8) var(--space-12);border:1px solid transparent;border-radius:var(--r-md);font-size:var(--fs-sm);font-weight:var(--fw-semibold)}
+.menu--joined .menu__item.is-current{border-color:var(--selected-edge);background:var(--selected-bg)}
+.is-hidden{display:none!important}
+.og{display:inline-flex;align-items:center;flex:none;height:18px;padding:0 6px;border:1px solid transparent;border-radius:var(--r-sm);font-size:11.5px;line-height:16px;font-weight:var(--fw-medium);white-space:nowrap;cursor:default}
+.og--group{color:var(--muted);border-color:var(--border-strong)}
+.og--host{color:var(--info);background:var(--info-bg)}
+.og--hv{color:var(--accent-text);background:var(--selected-bg);border-color:var(--accent-fill)}
+.og--def{color:var(--muted);border:1px dashed var(--border-strong)}
+.og--mix{color:var(--muted);border:1px dotted var(--border-strong)}
+.area__head{display:flex;align-items:center;gap:8px;width:100%;height:28px;padding:0 8px;border:0;border-radius:var(--r-md) var(--r-md) 0 0;background:var(--hover-tint);color:var(--text);font-size:12.5px;font-weight:var(--fw-semibold);text-align:left}
+.area__head .badge{height:16px}
+.ccell .cv{flex:0 1 auto;max-width:100%}
+/* ===== step 2 and 4: one page, Ansible options as cards ===== */
+/* cards flow in CSS columns: short cards fill the gaps, reading order is top to bottom, left to right */
+.opts{column-width:380px;column-gap:16px;margin-top:4px}
+.ogrp{break-inside:avoid;margin:0 0 16px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--panel)}
+.ogrp.is-big{column-span:all}
+.ogrp.is-big > .area__body{column-width:380px;column-gap:0}
+.ogrp.is-big .orow{break-inside:avoid}
+.ogrp .area__head{border-radius:var(--r-md) var(--r-md) 0 0;height:32px;border-bottom:1px solid var(--border)}
+.orow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);column-gap:10px;align-items:center;min-height:28px;padding:1px 10px;border-top:1px solid var(--border);font-size:13px}
+.ogrp .area__body > .orow:first-child,.ogrp .area__body > .onote + .orow{border-top:0}
+.orow:hover{background:var(--row-hover)}
+.ocell-k{display:flex;align-items:center;flex-wrap:wrap;gap:0 4px;min-width:0}
+.ocell-k .okey{flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--fw-medium)}
+.ocell-k .help{margin-left:0}
+.oi--fix svg{width:10px;height:10px;display:block}
+.ocell-v{display:flex;align-items:center;flex-wrap:wrap;gap:2px 6px;min-width:0;font-family:var(--font-mono);font-size:12px;letter-spacing:0;overflow-wrap:anywhere}
+.ocell-v .oval{display:inline-flex;flex-wrap:wrap;gap:4px;min-width:0}
+.ocell-v .oval:not(.odef){font-weight:var(--fw-semibold);color:var(--json-str)}
+.ocell-v .odef{color:var(--muted)}
+.ocell-v .val--b{color:var(--json-const)} .ocell-v .val--n{color:var(--json-num)} .ocell-v .val--e{color:var(--muted);font-style:italic}
+.ocell-v .odef .val--b,.ocell-v .odef .val--n{color:var(--muted)}
+.ocell-v .vchip{color:inherit}
+.ocell-v .oed{display:none;width:100%;min-width:0;max-width:100%;height:24px}
+.optsec.is-edit .orow[data-edit] .oval{display:none}
+.optsec.is-edit .orow[data-edit] .oed{display:block}
+.optsec.is-edit .orow[data-edit]{background:var(--selected-bg)}
+.ocell-v .oed{padding:0 4px}
+@media (min-width:1600px){.ogrp.is-big > .area__body{column-width:420px}}
+/* popup of the i icon */
+.otip{position:fixed;z-index:var(--z-menu);left:0;top:0;max-width:320px;padding:6px 10px;border:1px solid var(--border-strong);border-radius:var(--r-lg);background:var(--panel);color:var(--text);box-shadow:var(--shadow-overlay);font-size:12.5px;line-height:18px;letter-spacing:0;pointer-events:none}
+.otip[hidden]{display:none}
+.oi{font-style:normal}
+.okk{display:flex;align-items:center;gap:4px;min-width:0;max-width:100%}
+.okk .help{flex:none;margin-left:0}
+/* ===== step 3: one toolbar line for the Ansible options ===== */
+.optbar{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px;min-height:28px;margin:0 0 4px}
+.optbar__title{display:flex;align-items:center;gap:8px;margin-right:4px}
+.optbar__title h2.sec{font:600 13px var(--font-mono);letter-spacing:0;white-space:nowrap}
+.optbar .search{flex:0 1 240px;min-width:160px;width:240px}
+.optbar .selector{flex:0 0 190px;width:190px;min-width:0}
+.optbar .switch{white-space:nowrap}
+.optbar .spacer{flex:1 1 0;min-width:0}
+@media (max-width:640px){
+  .optbar .search{flex:1 1 100%;width:auto}
+  .optbar .selector{flex:1 1 160px;width:auto}
+  .optbar .spacer{display:none}
+}
+.menu--multi{position:fixed;z-index:var(--z-menu);overflow:auto;padding:4px}
+.menu--multi .menu__item{padding-right:var(--space-12)!important}
+.menu--multi .menu__item[aria-checked="true"],.menu--multi .menu__item.is-current{background:var(--selected-bg)}
+.cbx{display:inline-grid;place-items:center;flex:none;width:16px;height:16px;border:1px solid var(--control-border);border-radius:var(--r-xs);background:transparent}
+.cbx .icon{width:12px;height:12px;opacity:0;stroke:var(--on-fill)!important;color:var(--on-fill)!important}
+.menu__item[aria-checked="true"] .cbx,.menu__item.is-current .cbx--all{background:var(--accent-fill);border-color:var(--accent-fill)}
+.menu__item[aria-checked="true"] .cbx .icon,.menu__item.is-current .cbx--all .icon{opacity:1}
+.onote{padding:6px 12px;color:var(--muted);font-size:12.5px;font-style:italic;border-top:1px solid var(--border)}
+.onote[hidden]{display:none}
+/* ===== step 5: the Ansible options block folds ===== */
+.optbar__ctl{display:contents}
+.optbar__title{cursor:pointer}
+.optbar__title h2.sec{margin:0}
+.otoggle{display:inline-flex;align-items:center;gap:8px;min-height:32px;padding:0 8px 0 4px;border:0;border-radius:var(--r-sm);background:none;color:var(--text);font:inherit;font-size:16px;line-height:24px;font-weight:var(--fw-semibold);cursor:pointer;white-space:nowrap}
+.otoggle:hover{background:var(--hover-tint)}
+.otoggle .icon{color:var(--muted);transition:transform var(--dur-quick) var(--ease)}
+.optsec[data-open="0"] .otoggle .icon{transform:rotate(-90deg)}
+.optsec[data-open="0"] .optbar__ctl,.optsec[data-open="0"] .opts,.optsec[data-open="0"] #empty-opts,.optsec[data-open="0"] .otip{display:none!important}
+.ogt{display:inline-flex;align-items:baseline;gap:8px;min-width:0}
+.ogt .og{height:18px;align-self:baseline}
+.optsec .opts,.optsec #empty-opts{margin-left:26px}
+/* ===== step 6: on/off switches use the Hune toggle (components.css, section Toggle) ===== */
+.check{display:inline-flex;align-items:center;gap:var(--space-8);cursor:pointer}
+.tgl{min-height:32px;font-size:13px;white-space:nowrap;color:var(--text);user-select:none}
+input.toggle{appearance:none;-webkit-appearance:none;position:relative;flex:0 0 auto;width:28px;height:16px;margin:0;padding:0;vertical-align:middle;border:1px solid var(--control-border);border-radius:var(--r-pill);background:var(--input-bg);cursor:pointer;transition:background-color var(--dur-quick) var(--ease),border-color var(--dur-quick) var(--ease)}
+input.toggle::before{content:"";position:absolute;top:2px;left:2px;width:10px;height:10px;border-radius:50%;background:var(--muted);transition:transform var(--dur-quick) var(--ease),background-color var(--dur-quick) var(--ease)}
+input.toggle:hover{border-color:var(--control-border-hover)}
+input.toggle:checked{border-color:var(--accent-fill);background:var(--accent-fill)}
+input.toggle:checked::before{background:var(--on-fill);transform:translateX(12px)}
+input.toggle:focus-visible{outline:2px solid var(--focus-ring-color);outline-offset:2px}
+input.toggle:disabled{opacity:.5;cursor:not-allowed}
+.optbar .tgl{margin:0}
+@media (max-width:640px){.optbar .tgl{flex:0 0 auto}}
+/* ===== section tables: property sheet (tab title at the left edge, tinted key column, blue bar on set options) ===== */
+.ogrp,.area{border:0;background:none;border-radius:0;overflow:visible}
+.ogrp .area__head,.area .area__head{width:max-content;max-width:100%;height:24px;margin-left:0;padding:0 10px;border:1px solid var(--border-strong);border-bottom:0;border-radius:var(--r-sm) var(--r-sm) 0 0;background:var(--raised);position:relative;top:1px;z-index:1}
+.ogrp.rail-top > .area__head{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.ogrp > .area__body,.area > .area__body{border:1px solid var(--border-strong);border-radius:0 var(--r-sm) var(--r-sm) var(--r-sm);background:var(--panel);overflow:hidden}
+.orow{padding:0;column-gap:0;align-items:stretch}
+.ocell-k{padding:3px 10px;background:var(--hover-tint);border-right:1px solid var(--border-strong)}
+.ocell-v{padding:3px 10px}
+.orow[data-set="1"] > .ocell-k{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.onote{border-top:0}
+.optsec .search{height:var(--control-h);border-radius:var(--r-control);font-size:var(--fs-md)}
+.optsec{padding:4px 8px 8px;border-top:1px solid var(--border-strong)}

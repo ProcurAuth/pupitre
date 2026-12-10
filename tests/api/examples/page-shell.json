@@ -1,0 +1,7 @@
+{
+  "content_type": "text/html; charset=utf-8",
+  "headers": {
+    "Cache-Control": "no-cache"
+  },
+  "body": "<!doctype html>\n<html lang=\"en\"><head><base href=\"/\"><title>Pupitre</title></head><body><div id=\"app\"></div><script type=\"module\" src=\"static/4e1c7a0b93d2/js/main.js\"></script></body></html>\n"
+}

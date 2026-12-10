@@ -5,6 +5,8 @@
 
 # Local working files. They never go to the repository.
 /private/
+# The corpus that the job env-readers writes.
+/tests/ci/env-readers/out/
 
 # Local configuration and credentials. The test values of the repository protect nothing (SECURITY.md lists them).
 .env

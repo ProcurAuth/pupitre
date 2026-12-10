@@ -1,98 +1,64 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! 6.10 on PostgreSQL: the TLS link with `verify-full`. Each test needs the server of
-//! `tests/ci/store-pg.sh`.
+//! The link to PostgreSQL (2.19, 6.19): `verify-full` with the CA of the configuration, and `disable`. The root
+//! store holds the CA file only.
 #![cfg(feature = "conformance")]
 
-mod common;
+use pupitre_store::postgres::testing::PgTestEnv;
+use pupitre_store::postgres::{PgRunStore, PgTls};
+use pupitre_store::types::StoreError;
 
-use common::{env, migrated, ready, unavailable};
-use pupitre_store::Store;
-use pupitre_store::postgres::{PgStore, PgTls, SslMode};
+const KEY: [u8; 32] = [0x42; 32];
 
-/// The link has TLS with `verify-full`, and the server sees it.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+/// 6.19: `verify-full` opens the store when the CA signed the certificate and the name matches.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn the_link_uses_tls_1_2_or_1_3() {
-    let (db, store) = ready().await;
-    store.history(&common::env_key("production"), None, 1).await.expect("a call opens a connection");
-    let admin = db.admin_session().await;
-    let rows = admin
-        .query(
-            "SELECT s.version FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) \
-             WHERE a.application_name = 'pupitre' AND a.datname = $1 AND s.ssl",
-            &[&db.name],
-        )
-        .await
-        .expect("stat");
-    assert!(!rows.is_empty(), "no TLS connection of the store");
-    for row in rows {
-        let version: String = row.get(0);
-        assert!(version == "TLSv1.2" || version == "TLSv1.3", "{version}");
-    }
+async fn p6_19_verify_full_opens_with_the_right_ca_and_name_and_sslmode_disable_opens_too() {
+    let db = PgTestEnv::require().new_database().await;
+    let settings = db.settings(&KEY);
+    assert!(matches!(settings.tls, PgTls::VerifyFull { .. }));
+    PgRunStore::open(&settings).await.expect("verify-full with the right CA");
+    let mut plain = db.settings(&KEY);
+    plain.tls = PgTls::Disable;
+    PgRunStore::open(&plain).await.expect("sslmode disable");
 }
 
-/// The certificate must come from the CA of the file. Another CA gives an error at the open.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+/// 6.19: a CA that signed nothing, and a name that the certificate does not hold, stop the open with
+/// `Unavailable`. The error never names the password.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn a_certificate_from_another_ca_is_refused() {
-    let (_db, mut options) = migrated().await;
-    options.tls = Some(PgTls { ca_pem: env().wrong_ca_pem.clone(), server_name: env().server_name.clone() });
-    let text = unavailable(PgStore::open(options).await);
-    assert!(text.to_lowercase().contains("certificate") || text.to_lowercase().contains("issuer"), "{text}");
+async fn p6_19_a_wrong_ca_or_a_wrong_server_name_stops_the_open() {
+    let env = PgTestEnv::require();
+    let db = env.new_database().await;
+    let mut wrong_ca = db.settings(&KEY);
+    wrong_ca.tls = PgTls::VerifyFull { ca_pem: env.wrong_ca_pem.clone(), server_name: env.server_name.clone() };
+    let error = PgRunStore::open(&wrong_ca).await.expect_err("a CA that signed nothing");
+    assert!(matches!(error, StoreError::Unavailable(_)), "{error:?}");
+    let mut wrong_name = db.settings(&KEY);
+    wrong_name.tls = PgTls::VerifyFull { ca_pem: env.ca_pem.clone(), server_name: "other.example.test".to_string() };
+    let error = PgRunStore::open(&wrong_name).await.expect_err("a wrong name");
+    assert!(matches!(error, StoreError::Unavailable(_)), "{error:?}");
+    let mut empty = db.settings(&KEY);
+    empty.tls = PgTls::VerifyFull { ca_pem: b"not a certificate".to_vec(), server_name: env.server_name.clone() };
+    let error = PgRunStore::open(&empty).await.expect_err("a CA file with no certificate");
+    assert!(error.to_string().contains("storage.postgres.tls.ca_file"), "{error}");
+    let mut bad_password = db.settings(&KEY);
+    bad_password.password = pupitre_store::postgres::PgPassword::new("not-the-password".to_string());
+    let error = PgRunStore::open(&bad_password).await.expect_err("a wrong password");
+    assert!(!error.to_string().contains("not-the-password"), "{error}");
 }
 
-/// The certificate must hold the name `server_name`.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+/// 2.19: a call that waits longer than `connect_timeout` for a connection gives `Unavailable`.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn a_wrong_server_name_is_refused() {
-    let (_db, mut options) = migrated().await;
-    options.tls = Some(PgTls { ca_pem: env().ca_pem.clone(), server_name: "other.example.invalid".to_string() });
-    let text = unavailable(PgStore::open(options).await);
-    assert!(text.to_lowercase().contains("certificate") || text.to_lowercase().contains("name"), "{text}");
-}
-
-/// The root store holds only the CA of the file: a file with no certificate is an error, and a
-/// `verify-full` link with no block `tls` is an error. `sslmode = "disable"` makes a plain link.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn the_ca_file_and_the_mode_are_checked() {
-    let (db, options) = migrated().await;
-    let mut empty = options.clone();
-    empty.tls = Some(PgTls { ca_pem: b"not a certificate\n".to_vec(), server_name: env().server_name.clone() });
-    let text = unavailable(PgStore::open(empty).await);
-    assert!(text.contains("storage.postgres.tls.ca_file"), "{text}");
-    let mut missing = options.clone();
-    missing.tls = None;
-    let text = unavailable(PgStore::open(missing).await);
-    assert!(text.contains("storage.postgres.tls"), "{text}");
-    let mut plain = options.clone();
-    plain.sslmode = SslMode::Disable;
-    plain.tls = None;
-    let store = PgStore::open(plain).await.expect("a plain link");
-    store.history(&common::env_key("production"), None, 1).await.expect("a call");
-    let admin = db.admin_session().await;
-    let ssl: Vec<bool> = admin
-        .query(
-            "SELECT s.ssl FROM pg_stat_ssl s JOIN pg_stat_activity a USING (pid) \
-             WHERE a.application_name = 'pupitre' AND a.datname = $1",
-            &[&db.name],
-        )
-        .await
-        .expect("stat")
-        .iter()
-        .map(|r| r.get(0))
-        .collect();
-    assert!(!ssl.is_empty() && ssl.iter().all(|s| !s), "the plain link has no TLS");
-}
-
-/// A wrong password is an error at the open. The error names the SQLSTATE and never the password.
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-#[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn a_wrong_password_stops_the_open_without_showing_it() {
-    let (_db, mut options) = migrated().await;
-    options.password = pupitre_store::postgres::PgPassword("wrong-password-value".to_string());
-    let text = unavailable(PgStore::open(options.clone()).await);
-    assert!(text.contains("28P01") || text.to_lowercase().contains("password"), "{text}");
-    assert!(!text.contains("wrong-password-value"));
-    assert!(!format!("{options:?}").contains("wrong-password-value"), "Debug hides the password");
+async fn p2_19_a_server_that_does_not_answer_gives_unavailable_within_the_connect_timeout() {
+    let db = PgTestEnv::require().new_database().await;
+    let mut settings = db.settings(&KEY);
+    // A port that nobody listens on, on the loopback.
+    settings.port = 1;
+    settings.host = "127.0.0.1".to_string();
+    settings.connect_timeout = std::time::Duration::from_secs(2);
+    let started = std::time::Instant::now();
+    let error = PgRunStore::open(&settings).await.expect_err("no server");
+    assert!(matches!(error, StoreError::Unavailable(_)), "{error:?}");
+    assert!(started.elapsed() < std::time::Duration::from_secs(10));
 }

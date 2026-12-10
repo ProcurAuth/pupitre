@@ -1,0 +1,3 @@
+---
+# Retries of an alternative upstream before the proxy fails.
+proxy_service_alts_retry_count: 2

@@ -1,316 +1,431 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The backend `postgres` (2.36 to 2.39): the tables of `migrations/0001.sql`, the writes in
-//! one transaction, the poll by change number and the cipher of the secrets.
+//! The PostgreSQL store (2.19, 2.20). This file holds the settings, the open and the `RunStore`. The `FileStore`
+//! is in `files.rs`. Both use one `PgShared`: the pool of connections and the keys of 2.27.
 //!
-//! The store keeps the bytes of the documents and the run records. It never parses a document:
-//! the catalog does it (2.17). A write is one transaction (2.37). The poll reads by change
-//! number (2.38). The secrets are encrypted before they leave the process (2.39).
+//! The base schema is in `crates/pupitre-store/schema/`. The runs and the host holds are in `runs.rs`, the
+//! lease and the fence in `lease.rs`, the output and the plans in `output.rs`, the stored keys in `keys.rs`,
+//! and the sealed inputs and the relay in `relay.rs`.
+//!
+//! Each call takes one connection of the pool. A call that needs one step takes one transaction. The clock of
+//! the database decides each time (2.21, 2.25).
 
-mod conn;
-mod docs;
-mod leases;
-mod migrate;
-mod rows;
-mod runs;
-mod secrets;
-#[cfg(any(test, feature = "conformance"))]
-pub mod testing;
-mod transfer;
-
-use std::fmt;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use deadpool_postgres::{Object, Pool};
-use pupitre_core::doc::{CanonicalDocument, DocKey};
-use pupitre_core::etag::Etag;
-use pupitre_core::ids::{EnvId, KeyPath, RunId};
-use pupitre_core::node::SecretScope;
+use pupitre_core::folder::model::StoredKeyName;
+use pupitre_core::ids::RunId;
 use pupitre_core::run::{RunRecord, RunStatus};
+use pupitre_core::time::UtcMillis;
 
-pub use self::migrate::{MIGRATIONS, MigrateReport, Migration, migrate, migrate_with};
-pub use self::transfer::{PgExporter, PgImporter};
-use crate::secret::{SecretKey, SecretValue, StoreKeys};
-use crate::store::Store;
-use crate::transfer::{Exporter, Importer};
+use crate::mac::{DerivedKeys, SecretKey};
+use crate::store::RunStore;
 use crate::types::{
-    Delta, EventLine, LeaseName, LeaseOutcome, LeaseRenewal, Listing, Marks, OutputChunk, Precondition, RunFilter,
-    STORE_SCHEMA_VERSION, Saved, SecretMeta, StoreError, StoreEvent, StoredDoc, Version, VersionMeta, WriteMeta,
+    EventLine, Fence, Holds, HostLocks, KeyPolicy, LeaseOutcome, NewStoredKey, OutputChunk, RunFilter, SealKey,
+    SealedInput, SignReply, SignRequestRow, StoreError, StoredKey, StoredKeyInfo,
 };
 
-/// The SQL of the store schema 1 (2.36). The command `migrate` runs it in one transaction.
-pub const MIGRATION_0001: &str = include_str!("../../migrations/0001.sql");
+mod conn;
+pub mod files;
+mod keys;
+mod lease;
+mod output;
+mod relay;
+mod runs;
+mod schema;
+#[cfg(feature = "conformance")]
+pub mod testing;
 
-/// The TLS mode of the link to PostgreSQL (6.10).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SslMode {
-    /// Check the certificate and the name.
-    VerifyFull,
-    /// No TLS.
-    Disable,
-}
+use output::Kind;
 
-/// The TLS settings of the link, with `verify-full`.
-#[derive(Clone)]
-pub struct PgTls {
-    /// The bytes of the CA file, read and checked at start.
-    pub ca_pem: Vec<u8>,
-    /// The name that the certificate must hold.
-    pub server_name: String,
-}
+pub use output::MAX_OUTLINES;
+pub use relay::{MAX_KEY_ID_BYTES, MAX_OPEN_SIGN_REQUESTS, MAX_SEALED_BYTES, MAX_SIGN_DATA_BYTES, MAX_SIGNATURE_BYTES};
+pub use schema::STORE_SCHEMA;
 
-impl fmt::Debug for PgTls {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "PgTls {{ ca_pem: {} bytes, server_name: {:?} }}", self.ca_pem.len(), self.server_name)
+/// The advisory lock of the check of the host holds, the check of the cap and the insert of the run (2.20).
+pub(crate) const HOLD_LOCK: i64 = 0x5075_7069_7472_6333;
+/// The advisory lock of the take of the lease. The spec does not give this key.
+pub(crate) const LEASE_LOCK: i64 = 0x5075_7069_7472_6335;
+/// The advisory lock of the insert and the trim of the outline cache. The spec does not give this key.
+pub(crate) const OUTLINE_LOCK: i64 = 0x5075_7069_7472_6336;
+/// The advisory lock of the check of the count and the insert of a stored key. The spec does not give this key.
+pub(crate) const KEYS_LOCK: i64 = 0x5075_7069_7472_6337;
+
+/// The most rows that the store notes for the log between two calls of `take_rejected_rows` or of
+/// `take_skipped_runs`. A call of `next_sign_request` deletes at most `MAX_OPEN_SIGN_REQUESTS` bad rows, so the
+/// notes of one call fit (6.30).
+const MAX_REJECTED: usize = 200;
+
+/// The password of the account. `Debug` never shows it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct PgPassword(String);
+
+impl PgPassword {
+    /// Make a password from its text.
+    pub fn new(text: String) -> PgPassword {
+        PgPassword(text)
+    }
+
+    pub(crate) fn expose(&self) -> &str {
+        &self.0
     }
 }
 
-/// The password of the account. `Debug` never shows it.
-#[derive(Clone)]
-pub struct PgPassword(pub String);
-
-impl fmt::Debug for PgPassword {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl std::fmt::Debug for PgPassword {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("PgPassword(<hidden>)")
     }
 }
 
-/// The options of the backend, from the block `storage.postgres` (6.10).
+/// The TLS setting of the link (6.19): `sslmode = "disable"` or `sslmode = "verify-full"` with its block.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PgTls {
+    /// `sslmode = "disable"`.
+    Disable,
+    /// `sslmode = "verify-full"`.
+    VerifyFull {
+        /// The PEM text of the CA certificates (`storage.postgres.tls.ca_file`).
+        ca_pem: Vec<u8>,
+        /// The name that the certificate MUST hold (`storage.postgres.tls.server_name`).
+        server_name: String,
+    },
+}
+
+/// The settings of the store of the profile `postgres`: the keys of the block `storage.postgres` (6.19),
+/// `storage.secret_key` (2.27) and `runner.input_ttl` (2.25). The configuration reader checks the ranges. The
+/// store checks the database.
 #[derive(Debug, Clone)]
-pub struct PgOptions {
-    /// `storage.postgres.host`
+pub struct PostgresSettings {
+    /// `storage.postgres.host`.
     pub host: String,
-    /// `storage.postgres.port`
+    /// `storage.postgres.port`.
     pub port: u16,
-    /// `storage.postgres.database`
+    /// `storage.postgres.database`.
     pub database: String,
-    /// `storage.postgres.user`
+    /// `storage.postgres.user`.
     pub user: String,
-    /// `storage.postgres.password`
+    /// `storage.postgres.password`.
     pub password: PgPassword,
-    /// `storage.postgres.sslmode`
-    pub sslmode: SslMode,
-    /// The block `storage.postgres.tls`, with `verify-full`.
-    pub tls: Option<PgTls>,
-    /// `storage.postgres.max_connections`
+    /// `storage.postgres.sslmode` and the block `storage.postgres.tls`.
+    pub tls: PgTls,
+    /// `storage.postgres.max_connections`: the size of the pool (2.19).
     pub max_connections: u32,
-    /// `storage.postgres.connect_timeout`
+    /// `storage.postgres.connect_timeout`: the longest wait for a connection (2.19).
     pub connect_timeout: Duration,
-    /// `storage.postgres.statement_timeout`
+    /// `storage.postgres.statement_timeout`: the longest statement (2.19).
     pub statement_timeout: Duration,
-    /// `storage.postgres.poll_interval`
+    /// `storage.postgres.poll_interval`: the period of the poll for changes of the files (2.19).
     pub poll_interval: Duration,
-    /// `storage.postgres.history_keep`
-    pub history_keep: u32,
-    /// `storage.secret_key`
+    /// `runner.input_ttl`: the longest time that sealed inputs wait for the runner node (2.25).
+    pub input_ttl: Duration,
+    /// `storage.secret_key` (2.27).
     pub secret_key: SecretKey,
-    /// `limits.max_document_bytes`
-    pub max_document_bytes: usize,
 }
 
-/// The backend `postgres`.
-pub struct PgStore {
-    pub(crate) options: PgOptions,
-    pub(crate) pool: Pool,
-    pub(crate) keys: Arc<StoreKeys>,
-    events: Mutex<Vec<StoreEvent>>,
-    #[cfg(any(test, feature = "conformance"))]
-    pub(crate) faults: testing::Faults,
+/// A row that the store did not give to a caller because its MAC is wrong (2.21, 2.25). The caller writes one
+/// log event for each (6.30).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RejectedRow {
+    /// The seal key of the lease row.
+    LeaseSealKey {
+        /// The generation that the row holds (2.21).
+        generation: u64,
+    },
+    /// A sign request row.
+    SignRequest {
+        /// The run.
+        run: RunId,
+        /// The number of the request.
+        n: u64,
+    },
 }
 
-impl fmt::Debug for PgStore {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("PgStore").field("options", &self.options).finish_non_exhaustive()
+#[derive(Debug)]
+struct SharedInner {
+    pool: Pool,
+    keys: DerivedKeys,
+    input_ttl: Duration,
+    poll_interval: Duration,
+    skipped: Mutex<Vec<RunId>>,
+    rejected: Mutex<Vec<RejectedRow>>,
+}
+
+/// The pool of connections and the keys of one open store. The `RunStore` and the `FileStore` of the profile
+/// share it. A clone is cheap.
+#[derive(Debug, Clone)]
+pub struct PgShared {
+    inner: Arc<SharedInner>,
+}
+
+impl PgShared {
+    /// Take one connection of the pool. A call that waits longer than `storage.postgres.connect_timeout` gives
+    /// `Unavailable` (2.19).
+    pub async fn conn(&self) -> Result<Object, StoreError> {
+        Ok(self.inner.pool.get().await?)
+    }
+
+    /// The three keys that come from `storage.secret_key` (2.27).
+    pub fn keys(&self) -> &DerivedKeys {
+        &self.inner.keys
+    }
+
+    /// `runner.input_ttl` (2.25).
+    pub fn input_ttl(&self) -> Duration {
+        self.inner.input_ttl
+    }
+
+    /// `storage.postgres.poll_interval` (2.19).
+    pub fn poll_interval(&self) -> Duration {
+        self.inner.poll_interval
+    }
+
+    fn note_skipped(&self, ids: impl IntoIterator<Item = RunId>) {
+        if let Ok(mut skipped) = self.inner.skipped.lock() {
+            for id in ids {
+                if skipped.len() < MAX_REJECTED && !skipped.contains(&id) {
+                    skipped.push(id);
+                }
+            }
+        }
+    }
+
+    pub(crate) fn note_rejected(&self, row: RejectedRow) {
+        if let Ok(mut rejected) = self.inner.rejected.lock()
+            && rejected.len() < MAX_REJECTED
+            && !rejected.contains(&row)
+        {
+            rejected.push(row);
+        }
     }
 }
 
-impl PgStore {
-    /// Connect, check the encoding, the store schema and the key check (2.30, 2.26). A store
-    /// with no schema or an older schema gives `MigrateNeeded`. A newer schema gives `StoreNewer`.
-    /// A key that differs from the key of the store gives `KeyMismatch`.
-    pub async fn open(options: PgOptions) -> Result<PgStore, StoreError> {
-        PgStore::open_for(options, STORE_SCHEMA_VERSION).await
-    }
+/// The run state of the profile `postgres`.
+#[derive(Debug, Clone)]
+pub struct PgRunStore {
+    shared: PgShared,
+}
 
-    /// Like `open`, with the store schema that the binary needs. The tests of 2.30 use it to
-    /// play a binary of another version.
-    #[doc(hidden)]
-    pub async fn open_for(options: PgOptions, binary_schema: u32) -> Result<PgStore, StoreError> {
-        let tls = conn::build_tls(&options)?;
-        let pool = conn::build_pool(&options, &tls)?;
-        let keys = StoreKeys::derive(&options.secret_key)
-            .map_err(|_| StoreError::Unavailable("storage.secret_key: the keys cannot be derived".to_string()))?;
-        let store = PgStore {
-            options,
-            pool,
-            keys: Arc::new(keys),
-            events: Mutex::new(Vec::new()),
-            #[cfg(any(test, feature = "conformance"))]
-            faults: testing::Faults::default(),
+impl PgRunStore {
+    /// Open the store. An empty store gets the base schema (2.28). A store of another schema, and a key that
+    /// does not match the key check, stop the open (2.27, 2.28). The call needs the database, so it fails with
+    /// `Unavailable` when the database does not answer within `storage.postgres.connect_timeout`.
+    pub async fn open(settings: &PostgresSettings) -> Result<PgRunStore, StoreError> {
+        let keys = DerivedKeys::derive(&settings.secret_key);
+        let tls = conn::build_tls(settings)?;
+        let pool = conn::build_pool(settings, &tls)?;
+        let shared = PgShared {
+            inner: Arc::new(SharedInner {
+                pool,
+                keys,
+                input_ttl: settings.input_ttl,
+                poll_interval: settings.poll_interval,
+                skipped: Mutex::new(Vec::new()),
+                rejected: Mutex::new(Vec::new()),
+            }),
         };
-        let client = store.conn().await?;
-        migrate::check_encoding(&client).await?;
-        migrate::check_store(&client, binary_schema, &store.keys).await?;
-        drop(client);
-        Ok(store)
+        {
+            let mut client = shared.conn().await?;
+            schema::open_schema(&mut client, shared.keys()).await?;
+        }
+        Ok(PgRunStore { shared })
     }
 
-    /// The options of the store.
-    pub fn options(&self) -> &PgOptions {
-        &self.options
+    /// The pool and the keys of this store. The `FileStore` of the same profile uses them.
+    pub fn shared(&self) -> &PgShared {
+        &self.shared
     }
 
-    /// Take the events for the log. The backend `postgres` has none in this version.
-    pub fn drain_events(&self) -> Vec<StoreEvent> {
-        self.events.lock().map(|mut e| std::mem::take(&mut *e)).unwrap_or_default()
+    /// The three keys that come from `storage.secret_key` (2.27). The server needs the cursor key, and the
+    /// runner node needs the run key to check a record.
+    pub fn keys(&self) -> &DerivedKeys {
+        self.shared.keys()
     }
 
-    /// Take a connection of the pool.
-    pub(crate) async fn conn(&self) -> Result<Object, StoreError> {
-        Ok(self.pool.get().await?)
+    /// Give the ids of the runs that `list_runs` left out since the last call, because their columns are not
+    /// their record (2.22). The caller writes one log event for each. The store holds at most 200 ids.
+    pub fn take_skipped_runs(&self) -> Vec<RunId> {
+        self.shared.inner.skipped.lock().map(|mut s| std::mem::take(&mut *s)).unwrap_or_default()
+    }
+
+    /// Give the rows that the store did not give to a caller because their MAC is wrong, since the last call
+    /// (2.21, 2.25). The caller writes one log event for each (6.30). The store holds at most 200 rows.
+    pub fn take_rejected_rows(&self) -> Vec<RejectedRow> {
+        self.shared.inner.rejected.lock().map(|mut r| std::mem::take(&mut *r)).unwrap_or_default()
     }
 }
 
-impl Store for PgStore {
-    async fn load(&self) -> Result<Listing, StoreError> {
-        self.load_docs().await
-    }
-    async fn poll(&self, marks: &Marks) -> Result<Delta, StoreError> {
-        self.poll_docs(marks).await
-    }
-    async fn get(&self, key: &DocKey) -> Result<StoredDoc, StoreError> {
-        self.get_doc(key).await
-    }
-    async fn put(
-        &self,
-        key: &DocKey,
-        doc: &CanonicalDocument,
-        precondition: &Precondition,
-        meta: &WriteMeta,
-    ) -> Result<Saved, StoreError> {
-        self.put_doc(key, doc, precondition, meta).await
-    }
-    async fn put_import(&self, key: &DocKey, doc: &CanonicalDocument, meta: &WriteMeta) -> Result<Saved, StoreError> {
-        self.put_import_doc(key, doc, meta).await
-    }
-    async fn delete(&self, key: &DocKey, if_match: &Etag, meta: &WriteMeta) -> Result<Saved, StoreError> {
-        self.delete_doc(key, if_match, meta).await
-    }
-    async fn history(&self, key: &DocKey, before: Option<u64>, limit: u32) -> Result<Vec<VersionMeta>, StoreError> {
-        self.history_of(key, before, limit).await
-    }
-    async fn version(&self, key: &DocKey, version: u64) -> Result<Version, StoreError> {
-        self.version_of(key, version).await
-    }
-    async fn read_environment(&self, env: &EnvId) -> Result<Vec<StoredDoc>, StoreError> {
-        self.read_env(env).await
-    }
-    async fn list_secrets(&self, scope: &SecretScope) -> Result<Vec<SecretMeta>, StoreError> {
-        self.list_secrets_of(scope).await
-    }
-    async fn put_secret(
-        &self,
-        scope: &SecretScope,
-        name: &KeyPath,
-        value: &SecretValue,
-        meta: &WriteMeta,
-    ) -> Result<SecretMeta, StoreError> {
-        self.put_secret_of(scope, name, value, meta).await
-    }
-    async fn delete_secret(&self, scope: &SecretScope, name: &KeyPath, meta: &WriteMeta) -> Result<(), StoreError> {
-        self.delete_secret_of(scope, name, meta).await
-    }
-    async fn read_secrets(
-        &self,
-        scopes: &[SecretScope],
-    ) -> Result<Vec<(SecretScope, KeyPath, SecretValue)>, StoreError> {
-        self.read_secrets_of(scopes).await
-    }
+impl RunStore for PgRunStore {
     async fn create_run(
         &self,
         record: &RunRecord,
-        max_queued: u32,
-        consumes: Option<&RunId>,
+        holds: &Holds,
+        inputs: Option<&SealedInput>,
     ) -> Result<(), StoreError> {
-        self.create_run_of(record, max_queued, consumes).await
+        runs::create_run(&self.shared, record, holds, inputs).await
     }
+
     async fn get_run(&self, id: &RunId) -> Result<RunRecord, StoreError> {
-        self.get_run_of(id).await
+        runs::get_run(&self.shared, id).await
     }
-    async fn list_runs(
+
+    async fn list_runs(&self, filter: &RunFilter) -> Result<Vec<RunRecord>, StoreError> {
+        let (records, skipped) = runs::list_runs(&self.shared, filter).await?;
+        self.shared.note_skipped(skipped);
+        Ok(records)
+    }
+
+    async fn update_run(
         &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        limit: u32,
-    ) -> Result<Vec<RunRecord>, StoreError> {
-        self.list_runs_of(filter, before, limit).await
+        expected: RunStatus,
+        record: &RunRecord,
+        fence: Option<&Fence>,
+    ) -> Result<RunRecord, StoreError> {
+        runs::update_run(&self.shared, expected, record, fence).await
     }
-    async fn list_runs_page(
+
+    async fn prune_runs(&self, keep: u32) -> Result<u64, StoreError> {
+        runs::prune_runs(&self.shared, keep).await
+    }
+
+    async fn request_stop(&self, id: &RunId) -> Result<bool, StoreError> {
+        runs::request_stop(&self.shared, id).await
+    }
+
+    async fn read_stop_requests(&self) -> Result<Vec<RunId>, StoreError> {
+        runs::read_stop_requests(&self.shared).await
+    }
+
+    async fn list_run_hosts(&self, id: &RunId) -> Result<Vec<HostLocks>, StoreError> {
+        runs::list_run_hosts(&self.shared, id).await
+    }
+
+    async fn put_manifest(&self, id: &RunId, manifest: &[u8], fence: Option<&Fence>) -> Result<(), StoreError> {
+        output::put_blob(&self.shared, Kind::Manifest, id, manifest, fence).await
+    }
+
+    async fn get_manifest(&self, id: &RunId) -> Result<Vec<u8>, StoreError> {
+        output::get_blob(&self.shared, Kind::Manifest, id).await
+    }
+
+    async fn append_output(
         &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        skip: u32,
-        limit: u32,
-    ) -> Result<Vec<RunRecord>, StoreError> {
-        self.list_runs_page_of(filter, before, skip, limit).await
+        id: &RunId,
+        offset: u64,
+        bytes: &[u8],
+        fence: Option<&Fence>,
+    ) -> Result<u64, StoreError> {
+        output::append_output(&self.shared, id, offset, bytes, fence).await
     }
-    async fn next_queued(&self, busy: &[EnvId], limit: u32) -> Result<Vec<RunRecord>, StoreError> {
-        self.next_queued_of(busy, limit).await
-    }
-    async fn update_run(&self, expected: RunStatus, record: &RunRecord) -> Result<(), StoreError> {
-        self.update_run_of(expected, record).await
-    }
-    async fn prune_runs(&self, keep: u32) -> Result<Vec<RunId>, StoreError> {
-        self.prune_runs_of(keep).await
-    }
-    async fn append_output(&self, id: &RunId, offset: u64, bytes: &[u8]) -> Result<u64, StoreError> {
-        self.append_output_of(id, offset, bytes).await
-    }
+
     async fn read_output(&self, id: &RunId, offset: u64, max: u32) -> Result<OutputChunk, StoreError> {
-        self.read_output_of(id, offset, max).await
+        output::read_output(&self.shared, id, offset, max).await
     }
-    async fn append_events(&self, id: &RunId, first_seq: u64, lines: &[Vec<u8>]) -> Result<(), StoreError> {
-        self.append_events_of(id, first_seq, lines).await
+
+    async fn append_events(
+        &self,
+        id: &RunId,
+        first_seq: u64,
+        lines: &[Vec<u8>],
+        fence: Option<&Fence>,
+    ) -> Result<(), StoreError> {
+        output::append_events(&self.shared, id, first_seq, lines, fence).await
     }
+
     async fn read_events(&self, id: &RunId, after: u64, limit: u32) -> Result<Vec<EventLine>, StoreError> {
-        self.read_events_of(id, after, limit).await
+        output::read_events(&self.shared, id, after, limit).await
     }
-    async fn acquire_lease(&self, name: &LeaseName, holder: &str, ttl: Duration) -> Result<LeaseOutcome, StoreError> {
-        self.acquire_lease_of(name, holder, ttl).await
-    }
-    async fn renew_lease(&self, name: &LeaseName, holder: &str, ttl: Duration) -> Result<LeaseRenewal, StoreError> {
-        self.renew_lease_of(name, holder, ttl).await
-    }
-    async fn release_lease(&self, name: &LeaseName, holder: &str) -> Result<(), StoreError> {
-        self.release_lease_of(name, holder).await
-    }
-    async fn export_begin(&self) -> Result<Exporter, StoreError> {
-        Ok(Exporter::Postgres(Box::new(self.begin_export().await?)))
-    }
-    async fn import_begin(&self) -> Result<Importer, StoreError> {
-        Ok(Importer::Postgres(Box::new(self.begin_import().await?)))
-    }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+    async fn put_plan(&self, id: &RunId, plan: &[u8], fence: Option<&Fence>) -> Result<(), StoreError> {
+        output::put_blob(&self.shared, Kind::Plan, id, plan, fence).await
+    }
 
-    #[test]
-    fn the_migration_makes_each_table_of_2_36() {
-        for table in [
-            "pupitre_meta",
-            "documents",
-            "document_versions",
-            "secrets",
-            "secret_events",
-            "runs",
-            "run_output",
-            "run_events",
-            "leases",
-        ] {
-            assert!(MIGRATION_0001.contains(&format!("CREATE TABLE {table} (")), "{table}");
-        }
-        assert!(MIGRATION_0001.contains("CREATE SEQUENCE pupitre_change_seq"));
+    async fn get_plan(&self, id: &RunId) -> Result<Vec<u8>, StoreError> {
+        output::get_blob(&self.shared, Kind::Plan, id).await
+    }
+
+    async fn put_outline(&self, hash: &[u8; 32], outline: &[u8]) -> Result<(), StoreError> {
+        output::put_outline(&self.shared, hash, outline).await
+    }
+
+    async fn get_outline(&self, hash: &[u8; 32]) -> Result<Option<Vec<u8>>, StoreError> {
+        output::get_outline(&self.shared, hash).await
+    }
+
+    async fn acquire_lease(&self, holder: &str, ttl: Duration, seal: &SealKey) -> Result<LeaseOutcome, StoreError> {
+        lease::acquire(&self.shared, holder, ttl, seal).await
+    }
+
+    async fn renew_lease(&self, holder: &str, generation: u64, ttl: Duration) -> Result<(), StoreError> {
+        lease::renew(&self.shared, holder, generation, ttl).await
+    }
+
+    async fn release_lease(&self, holder: &str, generation: u64) -> Result<(), StoreError> {
+        lease::release(&self.shared, holder, generation).await
+    }
+
+    async fn read_seal_key(&self) -> Result<Option<SealKey>, StoreError> {
+        lease::read_seal_key(&self.shared).await
+    }
+
+    async fn list_keys(&self, policy: &KeyPolicy) -> Result<Vec<StoredKeyInfo>, StoreError> {
+        keys::list_keys(&self.shared, policy).await
+    }
+
+    async fn get_key(&self, name: &StoredKeyName, policy: &KeyPolicy) -> Result<StoredKey, StoreError> {
+        keys::get_key(&self.shared, name, policy).await
+    }
+
+    async fn put_key(&self, key: &NewStoredKey, policy: &KeyPolicy) -> Result<(), StoreError> {
+        keys::put_key(&self.shared, key, policy).await
+    }
+
+    async fn delete_key(&self, name: &StoredKeyName) -> Result<(), StoreError> {
+        keys::delete_key(&self.shared, name).await
+    }
+
+    async fn take_inputs(&self, id: &RunId, fence: Option<&Fence>) -> Result<Option<SealedInput>, StoreError> {
+        relay::take_inputs(&self.shared, id, fence).await
+    }
+
+    async fn delete_inputs(&self, id: &RunId, fence: Option<&Fence>) -> Result<(), StoreError> {
+        relay::delete_inputs(&self.shared, id, fence).await
+    }
+
+    async fn now(&self) -> Result<UtcMillis, StoreError> {
+        relay::database_now(&self.shared).await
+    }
+
+    async fn purge_inputs(&self) -> Result<u64, StoreError> {
+        relay::purge_inputs(&self.shared).await
+    }
+
+    async fn put_sign_request(
+        &self,
+        id: &RunId,
+        request: &SignRequestRow,
+        ttl: Duration,
+        fence: Option<&Fence>,
+    ) -> Result<(), StoreError> {
+        relay::put_sign_request(&self.shared, id, request, ttl, fence).await
+    }
+
+    async fn next_sign_request(&self, id: &RunId, after: u64) -> Result<Option<SignRequestRow>, StoreError> {
+        relay::next_sign_request(&self.shared, id, after).await
+    }
+
+    async fn put_sign_reply(&self, id: &RunId, n: u64, reply: &SignReply) -> Result<(), StoreError> {
+        relay::put_sign_reply(&self.shared, id, n, reply).await
+    }
+
+    async fn take_sign_reply(&self, id: &RunId, n: u64) -> Result<Option<SignReply>, StoreError> {
+        relay::take_sign_reply(&self.shared, id, n).await
+    }
+
+    async fn mark_relay_poll(&self, id: &RunId) -> Result<(), StoreError> {
+        relay::mark_relay_poll(&self.shared, id).await
+    }
+
+    async fn read_relay_poll(&self, id: &RunId) -> Result<Option<Duration>, StoreError> {
+        relay::read_relay_poll(&self.shared, id).await
     }
 }

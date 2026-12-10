@@ -4,39 +4,43 @@
 //!
 //! | Module | Paragraphs |
 //! | --- | --- |
+//! | [`action`] | 3.7, 3.9, 3.11 |
+//! | [`analysis`] | part 9 |
+//! | [`cmdline`] | 4.14, 4.16 |
+//! | [`edit`] | 2.13, 2.14 |
+//! | [`etag`] | 2.8 |
+//! | [`folder`] | 2.1 to 2.7, 2.30 |
 //! | [`ids`] | 2.1 |
-//! | [`json`] | 2.4, 2.5 |
-//! | [`etag`] | 2.6 |
-//! | [`doc`] | 2.2, 2.3, 2.7 to 2.10 |
-//! | [`schema`] | 2.11, 2.12 |
-//! | [`validate`] | 2.10, 2.15, 2.25 |
-//! | [`layers`] | 2.13, 2.14, 4.12 |
-//! | [`node`] | 2.24, 3.7, 3.8 |
-//! | [`action`] | 3.9, 3.10 |
-//! | [`command`] | 4.32 to 4.34 |
-//! | [`capability`] | 4.2, 5.15 |
-//! | [`run`] | 4.3, 4.4, 4.38, 4.39 |
-//! | [`manifest`] | 4.16 |
+//! | [`json`] | 2.9, 2.10 |
+//! | [`log_event`] | 6.30 |
+//! | [`manifest`] | 4.17 |
+//! | [`options`] | 4.12, 10.17 |
+//! | [`plan`] | part 10 |
+//! | [`problem`] | 9.12 |
+//! | [`run`] | 2.9, 2.22, 4.3, 4.28, 4.35, 4.36 |
+//! | [`text`] | 2.1, 2.4 |
 //! | [`time`] | 5.3 |
-//! | [`text`] | 2.1, 2.12, 7.3 |
+//! | [`yaml`] | 2.4, 2.5 |
 #![forbid(unsafe_code)]
 
 pub mod action;
-pub mod capability;
-pub mod command;
-pub mod doc;
+pub mod analysis;
+pub mod cmdline;
+pub mod edit;
 pub mod error;
 pub mod etag;
+pub mod folder;
 pub mod ids;
 pub mod json;
-pub mod layers;
+pub mod log_event;
 pub mod manifest;
-pub mod node;
+pub mod options;
+pub mod plan;
+pub mod problem;
 pub mod run;
-pub mod schema;
 pub mod text;
 pub mod time;
-pub mod validate;
+pub mod yaml;
 
 pub use error::FieldError;
 pub use etag::Etag;

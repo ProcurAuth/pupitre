@@ -1,0 +1,4 @@
+---
+- name: restart relay
+  ansible.builtin.debug:
+    msg: role handler

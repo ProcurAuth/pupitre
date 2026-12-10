@@ -1,0 +1,10 @@
+---
+- name: Update web
+  hosts: web
+  tasks:
+    - name: Ping
+      ansible.builtin.ping:
+
+- name: Update db
+  hosts: db
+  tasks: []

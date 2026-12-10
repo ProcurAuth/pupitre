@@ -1,0 +1,474 @@
+{
+  "note": "Seal vectors (11.11, 2.9). `test_only` is an X25519 key pair made for this file: its private key opens each sealed row. The seal key id is the base64 text `key_id`. For each valid row, the server derives key = HKDF-SHA256(X25519(test_only private key, epk), salt = epk || test_only public key, info = \"pupitre-seal-v1\"), and opens the AES-256-GCM ciphertext (the tag is the last 16 bytes) with the nonce and the AAD = SHA-256 of `aad_canonical` (the AAD hash is in `aad_sha256_hex`). Each negative row has a sealed value that does not open with the run and the key id of the row. The `canonical` rows check the writer of 2.9 on both sides.",
+  "test_only": {
+    "name": "test-only",
+    "private_key_hex": "e0482c1f27a0fff380422ee75bc1e2a85f4adc41f772658e3acb71c011919d69",
+    "public_key_b64": "KOTCUMFEB81yBcgsA2ZgmUWESEaI4sorEyoVdrB6ml0=",
+    "key_id": "dGVzdC1vbmx5LXNlYWwta2V5"
+  },
+  "valid": [
+    {
+      "name": "ssh run, apply",
+      "password": "vault password",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "aad_canonical": "{\n  \"channel_hash\": \"abababababababababababababababababababababababababababababababab\",\n  \"hosts\": [\n    \"web-01\",\n    \"db-01\"\n  ],\n  \"inventory\": \"production\",\n  \"key\": {\n    \"place\": \"page\",\n    \"public_key\": \"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f\",\n    \"type\": \"ed25519\"\n  },\n  \"mode\": \"apply\",\n  \"playbook\": \"site.yml\",\n  \"seal_key_id\": \"dGVzdC1vbmx5LXNlYWwta2V5\",\n  \"vars\": [\n    {\n      \"name\": \"app_port\",\n      \"value\": 8080\n    },\n    {\n      \"name\": \"app_name\",\n      \"value\": \"demo\"\n    }\n  ]\n}\n",
+      "aad_sha256_hex": "888fef06e8e6a9757ec30a783cf81464df9a0d6634ad991ddd4eaef937a9b06d"
+    },
+    {
+      "name": "local run, check, no key and no channel",
+      "password": "pässwörd ✓ 12345",
+      "run": {
+        "hosts": [
+          "web-01"
+        ],
+        "inventory": "staging",
+        "mode": "check",
+        "playbook": "roles/site/play.yml",
+        "vars": []
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "PMFTIjVPb/BGzmEmYGw+K7iaPvH4Q7j3USxNPoO2LHM=",
+        "nonce": "7Uhtd8AYsmOxr9o+",
+        "ciphertext": "axBLphQuFbx/HRdQZx/ZHVXHoGT9rNve68yZ3S+GXB4ibp6S"
+      },
+      "aad_canonical": "{\n  \"hosts\": [\n    \"web-01\"\n  ],\n  \"inventory\": \"staging\",\n  \"mode\": \"check\",\n  \"playbook\": \"roles/site/play.yml\",\n  \"seal_key_id\": \"dGVzdC1vbmx5LXNlYWwta2V5\",\n  \"vars\": []\n}\n",
+      "aad_sha256_hex": "3f10e0a6d137c749f4b0ecbd38467a8f026066da2da584860c09a76e7a290f0b"
+    },
+    {
+      "name": "key of this browser, eight bytes",
+      "password": "12345678",
+      "run": {
+        "channel_hash": "0101010101010101010101010101010101010101010101010101010101010101",
+        "hosts": [
+          "web-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ecdsa-p256",
+          "public_key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY=",
+          "place": "this browser"
+        },
+        "mode": "check",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "flag",
+            "value": true
+          },
+          {
+            "name": "items",
+            "value": [
+              1,
+              2,
+              {
+                "b": "x",
+                "a": "y"
+              }
+            ]
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "a0OCku5z+OyBXThWSAwrvK57UDPJvurMuod8C54YPkI=",
+        "nonce": "sUaBDantLw+CUyW/",
+        "ciphertext": "IiuTn9cy4J0IxwYAeQqkP1ebx5bYLHg9"
+      },
+      "aad_canonical": "{\n  \"channel_hash\": \"0101010101010101010101010101010101010101010101010101010101010101\",\n  \"hosts\": [\n    \"web-01\"\n  ],\n  \"inventory\": \"production\",\n  \"key\": {\n    \"place\": \"this browser\",\n    \"public_key\": \"ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTY=\",\n    \"type\": \"ecdsa-p256\"\n  },\n  \"mode\": \"check\",\n  \"playbook\": \"site.yml\",\n  \"seal_key_id\": \"dGVzdC1vbmx5LXNlYWwta2V5\",\n  \"vars\": [\n    {\n      \"name\": \"flag\",\n      \"value\": true\n    },\n    {\n      \"name\": \"items\",\n      \"value\": [\n        1,\n        2,\n        {\n          \"a\": \"y\",\n          \"b\": \"x\"\n        }\n      ]\n    }\n  ]\n}\n",
+      "aad_sha256_hex": "fb8fae00fc2eea136ec8f4038f118426f97631ead0941a237e5df3266823db13"
+    }
+  ],
+  "negative": [
+    {
+      "name": "another inventory",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "staging",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another mode",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "check",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another host order",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "db-01",
+          "web-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another variable value",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8081
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another place of the key",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "server"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another channel hash",
+      "run": {
+        "channel_hash": "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "the key member is missing",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    },
+    {
+      "name": "another seal key id",
+      "run": {
+        "channel_hash": "abababababababababababababababababababababababababababababababab",
+        "hosts": [
+          "web-01",
+          "db-01"
+        ],
+        "inventory": "production",
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "mode": "apply",
+        "playbook": "site.yml",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "seal_key_id": "b3RoZXItc2VhbC1rZXk=",
+      "sealed": {
+        "key_id": "dGVzdC1vbmx5LXNlYWwta2V5",
+        "epk": "Ej8er/OazeHf+hXwxq9mqlXLc3/XTlz0m52whLDGwAA=",
+        "nonce": "Z1UL9vHfoFq6FURx",
+        "ciphertext": "juiuXkpwX8ewxKKye7XmtsI66LWi4yNRCtI0dFeo"
+      },
+      "expect": "authentication failure"
+    }
+  ],
+  "canonical": [
+    {
+      "name": "the example of 2.9",
+      "value": {
+        "mode": "check",
+        "vars": [
+          {
+            "name": "app_port",
+            "value": 8080
+          },
+          {
+            "name": "app_name",
+            "value": "demo"
+          }
+        ]
+      },
+      "text": "{\n  \"mode\": \"check\",\n  \"vars\": [\n    {\n      \"name\": \"app_port\",\n      \"value\": 8080\n    },\n    {\n      \"name\": \"app_name\",\n      \"value\": \"demo\"\n    }\n  ]\n}\n"
+    },
+    {
+      "name": "empty object and empty array",
+      "value": {
+        "a": {},
+        "b": []
+      },
+      "text": "{\n  \"a\": {},\n  \"b\": []\n}\n"
+    },
+    {
+      "name": "order of names by bytes",
+      "value": {
+        "b": 1,
+        "B": 2,
+        "a": 3,
+        "é": 4,
+        "z": 5
+      },
+      "text": "{\n  \"B\": 2,\n  \"a\": 3,\n  \"b\": 1,\n  \"z\": 5,\n  \"é\": 4\n}\n"
+    },
+    {
+      "name": "escapes of a string",
+      "value": "a\"b\\c\b\f\n\r\t\u0001\u001f/é ",
+      "text": "\"a\\\"b\\\\c\\b\\f\\n\\r\\t\\u0001\\u001f/é \"\n"
+    },
+    {
+      "name": "integers",
+      "value": [
+        0,
+        -1,
+        9007199254740991,
+        -9007199254740991
+      ],
+      "text": "[\n  0,\n  -1,\n  9007199254740991,\n  -9007199254740991\n]\n"
+    },
+    {
+      "name": "booleans and nesting",
+      "value": {
+        "x": [
+          true,
+          false,
+          [
+            1,
+            [
+              2
+            ]
+          ]
+        ],
+        "y": {
+          "z": {
+            "w": "v"
+          }
+        }
+      },
+      "text": "{\n  \"x\": [\n    true,\n    false,\n    [\n      1,\n      [\n        2\n      ]\n    ]\n  ],\n  \"y\": {\n    \"z\": {\n      \"w\": \"v\"\n    }\n  }\n}\n"
+    }
+  ]
+}

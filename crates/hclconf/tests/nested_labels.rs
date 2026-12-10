@@ -44,12 +44,23 @@ fn a_deeper_labelled_block_is_refused() {
     static DEEP: Schema = Schema { blocks: &DEEP_BLOCKS, keys: &[] };
     assert!(DEEP.validate().is_err());
 
-    static UNDER_PLAIN_BLOCKS: [BlockDesc; 2] = [
+    // A labelled block inside a block with no label is valid, but a labelled block below it is not.
+    static UNDER_PLAIN_DEEP_BLOCKS: [BlockDesc; 3] = [
         BlockDesc::new("app", "app", "The application."),
         BlockDesc::new("app.item", "item", "An item.").labelled(0, 2, "a"),
+        BlockDesc::new("app.item.part", "part", "A part.").labelled(0, 2, "b"),
     ];
-    static UNDER_PLAIN: Schema = Schema { blocks: &UNDER_PLAIN_BLOCKS, keys: &[] };
-    assert!(UNDER_PLAIN.validate().is_err());
+    static UNDER_PLAIN_DEEP: Schema = Schema { blocks: &UNDER_PLAIN_DEEP_BLOCKS, keys: &[] };
+    assert!(UNDER_PLAIN_DEEP.validate().is_err());
+
+    // A labelled block inside a plain block that is inside a labelled block is not valid.
+    static PLAIN_IN_LABELLED_BLOCKS: [BlockDesc; 3] = [
+        BlockDesc::new("command", "command", "A command.").labelled(0, 4, "a"),
+        BlockDesc::new("command.opts", "opts", "The options."),
+        BlockDesc::new("command.opts.item", "item", "An item.").labelled(0, 2, "b"),
+    ];
+    static PLAIN_IN_LABELLED: Schema = Schema { blocks: &PLAIN_IN_LABELLED_BLOCKS, keys: &[] };
+    assert!(PLAIN_IN_LABELLED.validate().is_err());
 }
 
 const FILE: &str = r#"

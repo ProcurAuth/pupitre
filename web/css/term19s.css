@@ -1,0 +1,170 @@
+/* ===== Terminal tab: a dark terminal in both themes ===== */
+.tm19{--scroll-thumb:rgba(255,255,255,.14);--scroll-thumb-hover:rgba(255,255,255,.22);height:100%;box-sizing:border-box;--t-bg:#0b0f14;--t-fg:#d6dde5;--t-dim:#8b98a8;--t-ok:#4ec36a;--t-ch:#e3b341;--t-bad:#ff6b63;--t-skip:#4cc9d8;--t-white:#ffffff;--t-blue:#6cb6ff;--t-cw:#b8f2ff;--t-mag:#d291ff;--t-unr:#ff79c6;--t-key:#4cc9d8;--t-str:#7ee787;--t-num:#ffa657;--t-bool:#d291ff;--t-val:#e3b341;--t-warn:#ffb454;--t-line:#1f2a36;display:flex;flex-direction:column;gap:8px;min-width:0;padding:12px 12px 14px}
+.tm19__bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:6px;overflow-x:auto;padding:2px 0 6px;min-width:0}
+.tm19__bar>*{flex:none}
+.tm19__chips{display:flex;align-items:center;gap:4px}
+.tm19__chip{display:inline-flex;align-items:center;gap:5px;cursor:pointer;height:26px;padding:0 9px}
+.tm19 .btn--sm,.tm19 .tm19__chip,.rp19__h .btn--sm{border-radius:var(--r-sm);font:500 11.5px var(--font-mono);letter-spacing:0}
+.tm19__chip.is-on,.tm19__t.is-on{border-color:var(--accent-fill);color:var(--accent-text);background:var(--selected-bg)}
+.tm19__find{display:inline-flex;align-items:center;gap:6px;width:140px;height:28px;padding:0 8px;border:1px solid var(--field-edge);border-radius:var(--r-md);background:var(--field-fill);color:var(--muted);font-size:12.5px}
+.tm19__find:hover{border-color:var(--field-edge-hover)}
+.tm19__find input{flex:1;min-width:0;border:0;background:none;color:var(--text);font:inherit;outline:none}
+.tm19__cnt{font-size:12px;min-width:48px;font-variant-numeric:tabular-nums}
+.tm19__nav{width:28px;padding:0;display:inline-grid;place-items:center}
+.tm19__nav.is-up .icon{transform:rotate(180deg)}
+.tm19__nav:disabled{opacity:.45;cursor:default}
+.tm19__box{position:relative;min-width:0;flex:1 1 auto;min-height:0}
+.tm19__m{position:absolute;left:0;top:0;visibility:hidden;white-space:pre;pointer-events:none;font:12.5px/1 var(--font-mono);letter-spacing:0}
+.tm19__scr{background:var(--t-bg);color:var(--t-fg);border:1px solid var(--border-strong);border-radius:var(--r-sm);height:100%;min-height:0;overflow:auto;font:12.5px/1.55 var(--font-mono);letter-spacing:0;}
+.tm19__scr:focus-visible{outline:2px solid var(--focus-ring-color);outline-offset:1px}
+.tm19__in{padding:10px 12px 12px;white-space:pre;width:max-content;min-width:100%;box-sizing:border-box}
+.tm19__scr.is-wrap .tm19__in{white-space:pre-wrap;overflow-wrap:anywhere;width:auto}
+.tml{min-height:1.55em}
+.tml--play,.tml--task,.tml--recapb{overflow:hidden;white-space:nowrap}
+.tml__b{white-space:pre}
+/* the prompt marker of the first line of the command: drawn by CSS, so it is not in the text, in a selection or in the copy */
+.tml--p1::before{content:'$> ';color:var(--t-dim);-webkit-user-select:none;user-select:none}
+/* the ANSI colours of the terminal: one set of classes for the live stream, a recorded run and the idle command */
+.t-b{font-weight:700}
+.t-white{color:var(--t-white)}.t-blue{color:var(--t-blue)}.t-cw{color:var(--t-cw)}.t-mag,.t-bool{color:var(--t-mag)}.t-unr{color:var(--t-unr)}
+.t-dim,.t-pun{color:var(--t-dim)}.t-ok{color:var(--t-ok)}.t-ch{color:var(--t-ch)}.t-skip,.t-flag,.t-key{color:var(--t-key)}.t-bad{color:var(--t-bad)}
+.t-str{color:var(--t-str)}.t-num{color:var(--t-num)}.t-val{color:var(--t-val)}
+.t-flash{animation:tmflash .6s ease-out}
+@keyframes tmflash{0%{background:rgba(227,179,65,.5)}100%{background:rgba(227,179,65,0)}}
+@media (prefers-reduced-motion:reduce){.t-flash{animation:none}}
+.tm19__scr mark{background:var(--t-ch);color:#0b0f14;border-radius:2px;padding:0}
+.tm19__scr mark.is-cur{background:#fff;outline:2px solid var(--t-ch)}
+.tm19__cur{display:inline-block;width:.62em;height:1.15em;background:var(--t-fg);vertical-align:text-bottom;animation:tm19b 1s steps(1) infinite}
+.tm19__cur.is-stop{animation:none;opacity:.5}
+.tm19__cur[hidden]{display:none}
+@keyframes tm19b{0%,49%{opacity:1}50%,100%{opacity:0}}
+@media (prefers-reduced-motion:reduce){.tm19__cur{animation:none}}
+.tm19__jump{position:absolute;right:16px;bottom:14px;box-shadow:var(--shadow-overlay)}
+
+/* ===== Run tab: left column (variables), right column (run panel), the rest below ===== */
+.v18-mpanel.is-run{overflow:visible;padding:0;border-color:var(--border-strong);border-radius:0 var(--r-sm) var(--r-sm) var(--r-sm)}
+.rn19{display:grid;grid-template-columns:minmax(420px,2fr) minmax(0,3fr)}
+@media (min-width:761px){.rn19__l .vr{grid-template-columns:minmax(120px,176px) minmax(0,1fr);gap:8px;min-height:36px;padding:4px 10px}}
+.rn19__l .vr:nth-child(even){background:color-mix(in srgb,var(--hover-tint) 70%,transparent)}
+.rn19__l{min-width:0;border-right:1px solid var(--border-strong)}
+.rn19__r{position:relative;min-width:0;min-height:300px;max-height:440px}
+.rn19__b{border-top:1px solid var(--border-strong)}
+.rp19{position:absolute;inset:0;display:flex;flex-direction:column;min-width:0;overflow:hidden}
+.rp19__h{flex:none}
+.rp19__v{flex:1 1 auto;min-height:0;overflow:hidden}
+.rp19__h .v18-rh{border:0;padding:4px 0}
+.rp19__h .v19-rid{border:0;padding:2px 0 4px}
+.rp19__h .v19-tlim{border:0;padding:0 0 4px}
+.rp19__h .sgband{margin:4px 0}
+@media (max-width:999px){
+  .rn19{grid-template-columns:minmax(0,1fr)}
+  .rn19__l{border-right:0;border-bottom:1px solid var(--border)}
+  .rn19__r{height:auto;min-height:0;max-height:none}
+  .rp19{position:static}
+  .tm19{height:auto}
+  .tm19__box{flex:none;height:max(240px,40vh)}
+}
+@media (max-width:760px){.tm19__find{width:140px}}
+@media (max-width:760px){.tm19__bar{flex-wrap:nowrap}}
+@media (min-width:761px){.tm19__bar{overflow:visible}}
+.rp19__h .v19-rh__s{display:inline;width:auto;border:0;background:none;padding:0;font:inherit;text-align:left;border-radius:0}
+.rp19__h button.v19-rh__s{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.tm19__fg{display:inline-flex;align-items:center;gap:6px;flex:none}
+.tm19__cnt{min-width:40px}
+@media (max-width:760px){.rp19__h{padding:6px 8px 0}.rp19.is-idle .tm19{padding:12px}.rp19__v .tm19{padding:6px 8px 10px}}
+@media (min-width:761px){.rp19__h{padding:4px 8px 0}.rp19.is-idle .tm19{padding:8px}.rp19__v .tm19{padding:6px 8px 8px}}
+@media (min-width:761px){
+.tm19__bar>[data-tm-follow]{order:1}.tm19__bar>[data-tm-pause]{order:2}.tm19__bar>.tm19__fg{order:3;margin-left:6px}.tm19__bar>[data-tm-wrap]{order:4;margin-left:auto}.tm19__bar>[data-tm-copy]{order:5}.tm19__bar>[data-tm-download]{order:6}
+.tm19__bar>.tm19__chips{order:7;flex:1 0 100%;flex-wrap:wrap}
+}
+
+.tm19__nw{white-space:nowrap}
+.t-warn{color:var(--t-warn)}
+
+/* the inventory path and the playbook path of the command are links to Details */
+.tm19{--t-link:#6cb6ff}
+a.tm19__lk:not([class*="t-"]){color:inherit}
+a.tm19__lk{text-decoration:underline dotted;text-decoration-thickness:1px;text-underline-offset:3px;cursor:pointer;-webkit-user-drag:none;user-select:text}
+a.tm19__lk:hover,a.tm19__lk:focus-visible{color:var(--t-link);text-decoration-style:solid}
+a.tm19__lk:focus-visible{outline:2px solid var(--t-link);outline-offset:2px;border-radius:2px}
+
+/* ===== Run tab, desktop: the page height is the terminal height =====
+   #app-main is a flex column. The tab row, the full-width Ansible section and the options block keep their own height.
+   The two columns share the rest of the height (one grid row, 1fr). The terminal frame fills its column and never goes under 240 px.
+   The inputs column does not set the row height; it scrolls inside itself. When the rest is too small (a small window, or Ansible options open),
+   the row keeps its minimum and #app-main scrolls as one: the single scroll container of the page.
+   An open options block does not change this (see the end of this block). */
+@media (min-width:761px){
+  #app-main:has(> .page > .v18-mpanel.is-run){display:flex;flex-direction:column;padding-bottom:var(--page-pad)}
+  #app-main:has(> .page > .v18-mpanel.is-run) > .page{display:flex;flex-direction:column;flex:1 0 auto;min-width:0}
+  .page > .v18-mpanel.is-run{display:flex;flex-direction:column;flex:1 0 auto}
+  .v18-mpanel.is-run > .rn19{flex:1 1 0;grid-template-rows:minmax(auto,1fr)}
+  .v18-mpanel.is-run > .rn19__b{flex:none}
+  .v18-mpanel.is-run .rn19__l{contain:size;overflow:auto;min-height:0}
+  .v18-mpanel.is-run .rn19__r{display:flex;flex-direction:column;min-height:0;max-height:none}
+  .v18-mpanel.is-run .rp19{position:static;flex:1 1 auto;min-height:0}
+  .v18-mpanel.is-run .rp19__v{display:flex;flex-direction:column}
+  .v18-mpanel.is-run .tm19{height:auto;flex:1 1 auto;min-height:0}
+  .v18-mpanel.is-run .tm19__box{flex:1 1 0;min-height:240px}
+}
+@media (min-width:761px) and (max-width:999px){
+  /* one column: the inputs keep their height, the terminal takes the rest of the height */
+  .v18-mpanel.is-run > .rn19{flex:1 0 auto;grid-template-rows:auto minmax(auto,1fr)}
+  .v18-mpanel.is-run .rn19__l{contain:none;overflow:visible}
+}
+@media (min-width:761px){
+  /* The height of the top part is decided by the CLOSED options block. The wrapper keeps the closed height (49 px: border, padding,
+     the 32 px bar). An open block leaves the flow and grows downward over the page padding: it adds nothing to the height of the columns above.
+     It is painted as the continuation of the panel (same fill, same side and bottom edge). #app-main scrolls as one when it does not fit. */
+  .v18-mpanel.is-run .rn19__o{position:relative;height:49px}
+  .v18-mpanel.is-run .optsec[data-open="1"]{position:absolute;z-index:2;left:-1px;right:-1px;top:0;box-sizing:border-box;background:var(--panel);border:1px solid var(--border-strong);border-radius:0 0 var(--r-sm) var(--r-sm)}
+  .v18-mpanel.is-run .optsec[data-open="1"]::after{content:'';position:absolute;left:0;top:100%;width:1px;height:var(--page-pad)}
+}
+
+/* ===== History: the view of a finished run, in the expansion of a row =====
+   No card in a card: the expansion is the panel of the row, with a blue strip at the left edge.
+   No header: two columns (values at run time, output), the options at run time below.
+   The Copy and Download icons are inside the terminal frame, top right (as the copy button of the Dash query editor). */
+.hrun[data-open="1"]{box-shadow:inset 3px 0 0 var(--accent-fill)}
+.fr19{background:var(--panel);padding:0}
+.fr19__g{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,3fr)}
+.fr19__l{min-width:0;border-right:1px solid var(--border);max-height:420px;overflow:auto;display:flex;flex-direction:column}
+.fr19__r{min-width:0;height:420px}
+.fr19__r .tm19{height:100%}
+.fr19__p{flex:1 1 auto}
+.fr19__p .vr{grid-template-columns:minmax(120px,176px) minmax(0,1fr);gap:8px;min-height:36px;padding:4px 10px;border-top:1px solid var(--border)}
+.fr19__p .vr:first-child{border-top:0}
+.fr19__p .vr:nth-child(even){background:color-mix(in srgb,var(--hover-tint) 70%,transparent)}
+.fr19 .vr__a{font:500 12px var(--font-mono);letter-spacing:0}
+.fr19 .fld{height:28px;padding-left:8px;border-color:var(--field-edge);border-radius:var(--r-sm);background:var(--field-fill);font:12.5px var(--font-mono);max-width:none}
+.fr19 .fld::placeholder{font-size:11px}
+.fr19 .fld:disabled{color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:1;cursor:default}
+.fr19 .sw{width:28px;height:16px;border-radius:var(--r-sm)}
+.fr19 .sw[aria-checked="true"]::after{transform:translateX(12px)}
+.fr19 .sw:disabled{opacity:.6;cursor:default}
+.fr19 .vr--ro.is-gone .vr__a{color:var(--muted)}
+.fr19__cp{flex:none;display:flex;justify-content:center;padding:10px;border-top:1px solid var(--border)}
+.fr19__o{padding:8px 12px 4px;border-top:1px solid var(--border)}
+.fr19__o .opts{margin-bottom:8px}
+.tm19--fr .tm19__box{flex:1 1 0;min-height:0}
+@media (max-width:999px){
+  .fr19__g{grid-template-columns:minmax(0,1fr)}
+  .fr19__l{border-right:0;border-bottom:1px solid var(--border);max-height:none;overflow:visible}
+  .fr19__r{height:340px}
+}
+@media (max-width:760px){
+  .fr19__p .vr{grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 10px}
+}
+
+.tm19__ov{position:absolute;top:6px;right:12px;z-index:3;display:flex;gap:8px}
+.tm19__ib{display:inline-grid;place-items:center;width:30px;height:30px;padding:0;border:0;border-radius:var(--r-sm);background-color:var(--t-bg);color:var(--t-dim);cursor:pointer;font:inherit}
+.tm19__ib .icon{width:16px;height:16px}
+.tm19__ib:hover{color:var(--t-fg);background-image:linear-gradient(rgba(255,255,255,.12),rgba(255,255,255,.12))}
+.tm19__ib:active{background-image:linear-gradient(rgba(255,255,255,.2),rgba(255,255,255,.2))}
+.tm19__ib:focus-visible{outline:2px solid var(--t-blue);outline-offset:-2px;color:var(--t-fg)}
+.tm19--fr .tm19__in{padding-top:40px}
+
+/* The SSH key note under the params of the Run tab. A plain muted note: no border, no background, no card. */
+.rn19__ssh{display:flex;flex-direction:column;align-items:center;gap:6px;box-sizing:border-box;max-width:360px;margin:0 auto;padding:16px 12px 20px;text-align:center;font-size:12px;line-height:1.5;color:var(--muted)}
+.rn19__ssh .h-icon{width:16px;height:16px;color:var(--muted)}
+.rn19__ssh p{margin:0}

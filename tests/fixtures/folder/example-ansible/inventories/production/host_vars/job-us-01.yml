@@ -1,0 +1,5 @@
+---
+job_site: us-1
+job_session: job-us
+job_rpc_url: "http://203.0.113.111:8899"
+job_signing_key: "{{ vault_job_signing_key }}"

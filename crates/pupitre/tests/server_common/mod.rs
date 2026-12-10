@@ -1,313 +1,382 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The harness of the tests of the server: a fixture with a real listener, an in-memory store and
-//! a fake or the open access layer, a small HTTP client, and the catalog of capabilities.
+//! The harness of the tests of the server: a fixture with a real listener on `127.0.0.1`, a real
+//! volume and run store in a temporary folder, the open access layer or the access layer of the
+//! mode `authzen` on a fake PDP, and a small HTTP client.
 
-#![allow(dead_code)]
+#![allow(dead_code, clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-pub mod fake_access;
-pub mod memstore;
+#[path = "../access_support/mod.rs"]
+pub mod access_support;
 
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
 use http::header::HeaderName;
-use pupitre::access::Access;
+use pupitre::access::{AnyAccess, AuthzenAccess, OpenAccess};
+use pupitre::config::StorageProfile;
+use pupitre::config::hosts::HostPattern;
 use pupitre::server::log::{Logger, MemoryLog};
-use pupitre::server::state::{ModeSettings, RunnerSettings};
+use pupitre::server::state::{
+    LimitFacts, ModeSettings, Parts, PlanHelper, RunnerFacts, Settings, State, TestHelper, VolumeFacts,
+};
 use pupitre::server::telemetry::Telemetry;
-use pupitre::server::{AppState, Assets, Parts, Running, Settings, startup};
-use pupitre::web_assets::Asset;
-use pupitre_core::capability::{Capabilities, PlaybookKind, PlaybookSpec, SchemaSpec};
-use pupitre_core::command::{CommandSpec, ParamSpec, ParamType, Target};
-use pupitre_core::doc::{Document, Environment, Host, Unit, UnitPlaybooks};
-use pupitre_core::ids::{CommandId, HostId, HostLabel, ParamName, PlaybookId, SchemaId};
+use pupitre::server::{Running, start};
+use pupitre_core::analysis::AnalysisConfig;
+use pupitre_core::folder::model::{FolderLimits, Layout, RelPath};
 use pupitre_core::json::{self, Json};
-use pupitre_core::schema::UnitSchema;
 use pupitre_runner::Wake;
-use pupitre_store::catalog::CatalogLimits;
+use pupitre_store::mac::{DerivedKeys, SecretKey};
+use pupitre_store::sqlite::SqliteSettings;
+use pupitre_store::volume::VolumeSettings;
+use pupitre_store::{AnyFileStore, AnyRunStore, SqliteRunStore, VolumeFileStore};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 
-#[allow(unused_imports)]
-pub use fake_access::{Asked, FakeAccess, TOKEN_ALICE, TOKEN_BOB};
-#[allow(unused_imports)]
-pub use memstore::MemStore;
+use access_support::{Answer, FULL, FakePdp, Question, config, ed_key, token};
 
-/// The header of the identity token of the fake access layer.
-pub const TOKEN_HEADER: &str = "x-identity";
+/// The limits of the folder in the tests.
+pub const LIMITS: FolderLimits = FolderLimits {
+    max_volume_files: 1000,
+    max_volume_bytes: 1 << 26,
+    max_file_bytes: 1 << 16,
+    max_file_depth: 8,
+    max_inventories: 50,
+    max_hosts_per_inventory: 100,
+    max_playbooks: 100,
+    max_yaml_depth: 32,
+};
 
-const RELAY: &str = r#"{"format": 1, "group": "relay_hosts", "variable": "relay_config", "keys": [
-    {"default": 100, "description": "C.", "kind": "integer", "max": 1000, "min": 1, "path": "limits.max_clients"},
-    {"default": "info", "description": "L.", "kind": "enum", "path": "log.level", "values": ["error", "warn", "info", "debug"]},
-    {"description": "P.", "kind": "text", "max": 64, "min": 8, "path": "storage.password", "rule": "any", "secret": true}
-]}"#;
-
-const FEED: &str = r#"{"format": 1, "group": "feed_hosts", "variable": "feed_config", "keys": [
-    {"description": "U.", "kind": "text", "max": 64, "min": 1, "path": "feed.url", "rule": "any"},
-    {"description": "L.", "kind": "enum", "path": "log.level", "values": ["warn", "info"]}
-]}"#;
-
-/// The catalog of capabilities of the tests: two schemas, six playbooks and two commands.
-pub fn capabilities() -> Capabilities {
-    let mut c = Capabilities::default();
-    for (id, text) in [("relay", RELAY), ("feed", FEED)] {
-        let id = SchemaId::parse(id).unwrap();
-        c.schemas.insert(
-            id.clone(),
-            SchemaSpec { id, path: "/schemas/x.json".into(), schema: UnitSchema::parse(text.as_bytes()).unwrap() },
-        );
-    }
-    for (name, kind) in [
-        ("deploy-relay", PlaybookKind::Deploy),
-        ("render-relay", PlaybookKind::Render),
-        ("status-relay", PlaybookKind::Status),
-        ("deploy-feed", PlaybookKind::Deploy),
-        ("restart-service", PlaybookKind::Command),
-        ("reload-service", PlaybookKind::Command),
-    ] {
-        let id = PlaybookId::parse(name).unwrap();
-        c.playbooks.insert(id.clone(), PlaybookSpec { id, kind, path: format!("/playbooks/{name}.yml").into() });
-    }
-    let restart = CommandSpec {
-        id: CommandId::parse("restart-service").unwrap(),
-        label: "Restart the service".into(),
-        playbook: PlaybookId::parse("restart-service").unwrap(),
-        target: Target::Unit,
-        check: false,
-        params: vec![ParamSpec {
-            name: ParamName::parse("grace").unwrap(),
-            label: "Grace period".into(),
-            required: true,
-            ty: ParamType::Duration { min_ms: 1000, max_ms: 300_000 },
-        }],
-    };
-    let reload = CommandSpec {
-        id: CommandId::parse("reload-service").unwrap(),
-        label: "Reload the service".into(),
-        playbook: PlaybookId::parse("reload-service").unwrap(),
-        target: Target::Host,
-        check: true,
-        params: vec![],
-    };
-    c.commands.insert(restart.id.clone(), restart);
-    c.commands.insert(reload.id.clone(), reload);
-    c
-}
-
-/// The documents of the tests: the environment `production`, the hosts `host-a` to `host-c`, and
-/// the unit `relay` on `host-a` and `host-b`.
-pub fn seed(store: &MemStore) {
-    store.seed_doc("environments/production", &Document::Environment(Environment { label: "Production".into() }));
-    for (id, addr, labels) in [
-        ("host-a", "203.0.113.10", vec!["canary"]),
-        ("host-b", "203.0.113.11", vec![]),
-        ("host-c", "203.0.113.12", vec![]),
-    ] {
-        store.seed_doc(
-            &format!("environments/production/hosts/{id}"),
-            &Document::Host(Host {
-                address: addr.into(),
-                port: Some(22),
-                labels: labels.into_iter().map(|l| HostLabel::parse(l).unwrap()).collect(),
-            }),
-        );
-    }
-    store.seed_doc(
-        "environments/production/units/relay",
-        &unit("Relay", "relay", "deploy-relay", &["host-a", "host-b"]),
-    );
-}
-
-/// A document `unit` with the playbooks `render-relay` and `status-relay` when its schema is `relay`.
-pub fn unit(label: &str, schema: &str, deploy: &str, hosts: &[&str]) -> Document {
-    let relay = schema == "relay";
-    Document::Unit(Unit {
-        label: label.into(),
-        schema: SchemaId::parse(schema).unwrap(),
-        playbooks: UnitPlaybooks {
-            deploy: PlaybookId::parse(deploy).unwrap(),
-            render: relay.then(|| PlaybookId::parse("render-relay").unwrap()),
-            status: relay.then(|| PlaybookId::parse("status-relay").unwrap()),
-        },
-        hosts: hosts.iter().map(|h| HostId::parse(h).unwrap()).collect(),
-    })
-}
-
-/// A run record of the tests. The id comes from `n`, so a higher `n` is a newer run.
-pub fn run_record(
-    n: u64,
-    kind: pupitre_core::run::RunKind,
-    mode: pupitre_core::run::RunMode,
-    status: pupitre_core::run::RunStatus,
-    node: &str,
-    hosts: &[&str],
-) -> pupitre_core::run::RunRecord {
-    use pupitre_core::run::RunKind;
-    let node = pupitre_core::node::Node::parse_path(node).unwrap();
-    let command = (kind == RunKind::Command).then(|| CommandId::parse("reload-service").unwrap());
-    pupitre_core::run::RunRecord {
-        id: pupitre_core::ids::RunId::from_parts(1_700_000_000_000 + n, [n as u8; 10]),
-        kind,
-        mode,
-        environment: node.environment().unwrap().clone(),
-        node,
-        hosts: hosts.iter().map(|h| HostId::parse(h).unwrap()).collect(),
-        playbook: PlaybookId::parse(if kind == RunKind::Command { "reload-service" } else { "deploy-relay" }).unwrap(),
-        command,
-        params: (kind == RunKind::Command).then(|| pupitre_core::command::CanonicalParams(Default::default())),
-        check_run: None,
-        applied_by: None,
-        message: None,
-        subject: pupitre_core::ids::Subject::parse("alice").unwrap(),
-        created_at: pupitre_core::time::UtcMillis::now(),
-        started_at: None,
-        finished_at: status.is_final().then(pupitre_core::time::UtcMillis::now),
-        status,
-        reason: None,
-        snapshot: None,
-        runner: None,
-        exit_code: None,
-        stats: None,
-        cancel: None,
-        output_truncated: false,
-        events_truncated: false,
-    }
-}
-
-/// The static files of the tests.
-pub static ASSETS: &[Asset] = &[
-    Asset { path: "css/base.css", content_type: "text/css; charset=utf-8", bytes: b"body { margin: 0; }\n" },
-    Asset { path: "js/app.js", content_type: "text/javascript; charset=utf-8", bytes: b"'use strict';\n" },
+/// The files of the volume that each fixture starts with.
+pub const SEED: [(&str, &str); 7] = [
+    ("ansible.cfg", "[defaults]\nforks = 5\n"),
+    (
+        "inventories/production/hosts.yml",
+        "---\nall:\n  children:\n    web:\n      hosts:\n        web-01:\n        web-02:\n",
+    ),
+    ("inventories/production/group_vars/all.yml", "---\nansible_user: deploy\n"),
+    ("inventories/production/group_vars/web.yml", "---\nrelease: v1\nansible_user: web\n"),
+    ("inventories/production/host_vars/web-01.yml", "---\nrelease: v2\n"),
+    ("inventories/staging/hosts.yml", "---\nall:\n  hosts:\n    stage-01:\n"),
+    ("playbooks/site.yml", "---\n- name: update web\n  hosts: web\n  tasks: []\n"),
 ];
 
-/// The shell of the tests, with the two markers of 5.23.
-pub const SHELL: &str =
-    "<!doctype html><base href=\"{{base_path}}\"><script src=\"static/{{build}}/js/app.js\"></script>";
+/// The identity of the fixtures of the mode `authzen`.
+pub const SUBJECT: &str = "alice";
 
-/// The runner keys of the tests: 100 hosts, a check that stays 10 minutes, 3 queued runs.
-pub fn runner() -> RunnerSettings {
-    RunnerSettings { max_hosts: 3, check_max_age: Duration::from_secs(600), max_queued_runs: 3, execute: true }
-}
-
-/// The settings of the tests. The mode `open` has the runner on and the apply on.
-pub fn settings(authzen: bool) -> Settings {
+/// The settings of a server of the tests. `authzen` gives the mode and the header of the token.
+pub fn settings(authzen: bool, runner: bool) -> Settings {
+    let mode = if authzen {
+        ModeSettings::Authzen {
+            header: HeaderName::from_static("x-identity-token"),
+            options_max_questions: 200,
+            options_page_items: 50,
+        }
+    } else {
+        ModeSettings::Open
+    };
+    let rel = |t: &str| RelPath::parse(t, 8).unwrap();
     Settings {
-        base_path: "/".to_string(),
-        allowed_hosts: pupitre::config::hosts::default_hosts("127.0.0.1:0".parse().unwrap()).unwrap(),
-        max_connections: 64,
-        idle_timeout: Duration::from_secs(5),
-        shutdown_grace: Duration::from_millis(200),
-        header_read_timeout: Duration::from_secs(2),
-        body_read_timeout: Duration::from_secs(2),
-        max_request_bytes: 65_536,
+        base_path: "/".to_owned(),
+        allowed_hosts: vec![HostPattern::parse("127.0.0.1").unwrap(), HostPattern::parse("localhost").unwrap()],
+        max_request_bytes: 1 << 16,
         max_inflight_bodies: 8,
-        max_page_items: 5,
-        mode: if authzen {
-            ModeSettings::Authzen {
-                header: HeaderName::from_static(TOKEN_HEADER),
-                options_max_questions: 50,
-                options_page_items: 4,
-            }
-        } else {
-            ModeSettings::Open { allow_apply: true }
+        max_page_items: 100,
+        mode,
+        runner: None,
+        folder_limits: LIMITS,
+        version: "0.1.1",
+        build: "0123456789ab".to_owned(),
+        max_connections: 64,
+        idle_timeout: Duration::from_secs(30),
+        header_read_timeout: Duration::from_secs(5),
+        body_read_timeout: Duration::from_secs(5),
+        shutdown_grace: Duration::from_secs(1),
+        profile: StorageProfile::Volume,
+        volume: VolumeFacts {
+            id: "main".to_owned(),
+            path: Some("/srv/ansible".to_owned()),
+            rescan_interval_s: Some(5),
+            history_keep: 10,
+            inventories_dir: "inventories".to_owned(),
+            playbooks_dir: "playbooks".to_owned(),
         },
-        runner: Some(runner()),
-        limits: CatalogLimits {
-            max_environments: 4,
-            max_units_per_environment: 4,
-            max_hosts_per_environment: 6,
-            max_document_bytes: 4096,
-            max_store_bytes: 1 << 20,
+        limits: LimitFacts {
+            max_file_bytes: LIMITS.max_file_bytes,
+            max_run_vars: 50,
+            max_run_value_bytes: 4096,
+            max_run_vars_bytes: 65536,
+            max_stored_keys: None,
+            max_signatures_per_host: 100,
         },
-        version: "0.1.0",
+        runner_facts: runner.then(|| RunnerFacts {
+            execute: false,
+            allow_apply_in_open_mode: true,
+            max_hosts: 100,
+            forks: 5,
+            run_timeout_s: 3600,
+            ssh_sign_timeout_s: 60,
+            signer_lost_grace_s: 120,
+            key_types: vec![pupitre_core::run::KeyType::Ed25519],
+            key_rsa_min_bits: None,
+            key_require_passphrase: true,
+            key_min_kdf_rounds: 16,
+            server_key_store: false,
+            browser_key_store: true,
+            stored_key_max_age_s: Some(86_400),
+        }),
+        analysis: AnalysisConfig { modules: Vec::new(), lookups: Vec::new(), max_role_depth: 8, max_forks: 50 },
+        layout: Layout {
+            inventories_dir: rel("inventories"),
+            playbooks_dir: rel("playbooks"),
+            excluded_dirs: vec![rel("secrets")],
+        },
     }
 }
 
-/// A server of the tests.
-pub struct Fixture<A: Access + 'static> {
-    /// The running server.
-    pub running: Option<Running<A, MemStore>>,
-    /// The state of the server.
-    pub state: Arc<AppState<A, MemStore>>,
-    /// The store.
-    pub store: Arc<MemStore>,
-    /// The address of the main listener.
+/// A change of the settings of a fixture.
+pub type Tweak = Box<dyn FnOnce(&mut Settings)>;
+/// The answer of the fake PDP to a question.
+pub type Policy = Box<dyn Fn(&Question) -> Answer + Send + Sync + 'static>;
+
+/// What a fixture needs.
+pub struct Opts {
+    pub authzen: bool,
+    pub runner: bool,
+    pub tweak: Option<Tweak>,
+    pub seed: bool,
+    pub policy: Option<Policy>,
+    pub poll: Duration,
+    pub telemetry: Option<(String, Duration, u32)>,
+    pub before_load: Option<fn(&Path)>,
+    /// The function in place of the helper of the plan (10.20), and the version of ansible-core (6.15).
+    pub helper: Option<TestHelper>,
+    pub ansible: Option<String>,
+}
+
+impl Opts {
+    pub fn open() -> Opts {
+        Opts {
+            authzen: false,
+            runner: false,
+            tweak: None,
+            seed: true,
+            policy: None,
+            poll: Duration::from_secs(3600),
+            telemetry: None,
+            before_load: None,
+            helper: None,
+            ansible: None,
+        }
+    }
+    pub fn authzen(policy: impl Fn(&Question) -> Answer + Send + Sync + 'static) -> Opts {
+        Opts {
+            authzen: true,
+            runner: false,
+            tweak: None,
+            seed: true,
+            policy: Some(Box::new(policy)),
+            poll: Duration::from_secs(3600),
+            telemetry: None,
+            before_load: None,
+            helper: None,
+            ansible: None,
+        }
+    }
+    #[must_use]
+    pub fn runner(mut self) -> Opts {
+        self.runner = true;
+        // The start checks of the real server give the helper and the version (6.15). The default helper of a
+        // test fails with `spawn_failed`: a test that needs an outline fills the cache of the outlines, or puts
+        // its own function with `helper`.
+        if self.helper.is_none() {
+            self.helper = Some(std::sync::Arc::new(|_files, _inventory, _playbook| {
+                Err(pupitre_runner::PlanFailure { reason: pupitre_runner::PlanFailReason::SpawnFailed, limit: None })
+            }));
+        }
+        if self.ansible.is_none() {
+            self.ansible = Some("2.19.4".to_string());
+        }
+        self
+    }
+    /// Put a function in place of the helper of the plan (10.20).
+    #[must_use]
+    pub fn helper(mut self, helper: TestHelper) -> Opts {
+        self.helper = Some(helper);
+        self
+    }
+    /// The version of ansible-core that the start checks found (6.15).
+    #[must_use]
+    pub fn ansible(mut self, version: &str) -> Opts {
+        self.ansible = Some(version.to_string());
+        self
+    }
+    #[must_use]
+    pub fn tweak(mut self, f: impl FnOnce(&mut Settings) + 'static) -> Opts {
+        self.tweak = Some(Box::new(f));
+        self
+    }
+    #[must_use]
+    pub fn poll(mut self, every: Duration) -> Opts {
+        self.poll = every;
+        self
+    }
+    /// Make files in the folder before the first load.
+    #[must_use]
+    pub fn before_load(mut self, f: fn(&Path)) -> Opts {
+        self.before_load = Some(f);
+        self
+    }
+    /// Export the spans to `endpoint` every `interval`, with a queue of `max_queued` spans.
+    #[must_use]
+    pub fn telemetry(mut self, endpoint: &str, interval: Duration, max_queued: u32) -> Opts {
+        self.telemetry = Some((endpoint.to_string(), interval, max_queued));
+        self
+    }
+    #[must_use]
+    pub fn empty(mut self) -> Opts {
+        self.seed = false;
+        self
+    }
+}
+
+/// A server on `127.0.0.1` with a real volume.
+pub struct Fixture {
     pub addr: SocketAddr,
-    /// The address of the ops listener.
     pub ops: SocketAddr,
-    /// The log lines.
+    pub state: Arc<State>,
     pub log: MemoryLog,
-    /// The signal of the runner loop.
-    pub wake: Wake,
+    pub pdp: Option<FakePdp>,
+    pub volume: PathBuf,
+    pub dir: tempfile::TempDir,
+    running: Option<Running>,
 }
 
-/// Start a server on `127.0.0.1` with free ports. The store holds its documents before the start.
-pub async fn start<A: Access + 'static>(access: A, settings: Settings, store: Arc<MemStore>) -> Fixture<A> {
-    start_with(access, settings, store, capabilities(), Duration::from_millis(25)).await
-}
-
-/// Start a server with a catalog of capabilities and a period of the poll.
-pub async fn start_with<A: Access + 'static>(
-    access: A,
-    settings: Settings,
-    store: Arc<MemStore>,
-    caps: Capabilities,
-    poll: Duration,
-) -> Fixture<A> {
-    start_full(access, settings, store, caps, poll, Telemetry::disabled()).await
-}
-
-/// Start a server with a queue of spans.
-pub async fn start_full<A: Access + 'static>(
-    access: A,
-    settings: Settings,
-    store: Arc<MemStore>,
-    caps: Capabilities,
-    poll: Duration,
-    telemetry: Telemetry,
-) -> Fixture<A> {
-    let catalog = startup::load_catalog(&*store, &settings).await.unwrap();
+pub async fn start_fixture(opts: Opts) -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let volume = dir.path().join("volume");
+    std::fs::create_dir(&volume).unwrap();
+    if opts.seed {
+        for (path, text) in SEED {
+            write_in(&volume, path, text);
+        }
+    }
+    if let Some(f) = opts.before_load {
+        f(&volume);
+    }
+    let mut settings = settings(opts.authzen, opts.runner);
+    if let Some(tweak) = opts.tweak {
+        tweak(&mut settings);
+    }
+    let sqlite_path = dir.path().join("pupitre.db");
+    let files = VolumeFileStore::open(&VolumeSettings {
+        path: volume.clone(),
+        sqlite_path: sqlite_path.clone(),
+        layout: settings.layout.clone(),
+        limits: settings.folder_limits,
+        history_keep: 10,
+    })
+    .unwrap();
+    let secret = SecretKey::from_bytes([0x5a; 32]);
+    let runs = SqliteRunStore::open(&SqliteSettings {
+        path: sqlite_path,
+        max_bytes: 1 << 26,
+        secret_key: SecretKey::from_bytes([0x5a; 32]),
+    })
+    .unwrap();
+    let (pdp, access) = match opts.policy {
+        Some(policy) => {
+            let pdp = FakePdp::start(policy);
+            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), FULL, 200).unwrap()));
+            (Some(pdp), access)
+        }
+        None if opts.authzen => {
+            let pdp = FakePdp::start(|_| Answer::yes());
+            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), FULL, 200).unwrap()));
+            (Some(pdp), access)
+        }
+        None => (None, AnyAccess::Open(OpenAccess)),
+    };
     let (logger, log) = Logger::memory(pupitre::config::LogLevel::Debug);
-    let wake = Wake::default();
-    let assets = Assets::new(ASSETS, SHELL, &settings.base_path);
-    let state = Arc::new(AppState::new(Parts {
+    let state = Arc::new(State::new(Parts {
         settings,
+        files: Arc::new(AnyFileStore::Volume(files)),
+        runs: Arc::new(AnyRunStore::Sqlite(runs)),
         access,
-        store: store.clone(),
-        catalog,
-        capabilities: Arc::new(caps),
-        wake: wake.clone(),
-        logger,
-        telemetry,
-        assets,
+        runner: None,
+        wake: Wake::new(),
+        log: logger,
+        telemetry: match &opts.telemetry {
+            Some((_, _, max)) => Telemetry::enabled("pupitre-test", *max),
+            None => Telemetry::disabled(),
+        },
+        cursor_key: DerivedKeys::derive(&secret).cursor,
+        plan_helper: opts.helper.map(PlanHelper::Func),
+        ansible_version: opts.ansible,
     }));
+    state.volume.load(&state.files, &state.log).await.unwrap();
+    let export = opts.telemetry.as_ref().map(|(endpoint, interval, max)| pupitre::config::TelemetryConfig::Enabled {
+        otlp_endpoint: endpoint.clone(),
+        ca_pem: None,
+        service_name: "pupitre-test".to_string(),
+        export_interval: *interval,
+        max_queued_spans: *max,
+    });
     let main = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let ops = TcpListener::bind("127.0.0.1:0").await.unwrap();
-    let running = pupitre::server::start(state.clone(), main, ops, poll, None).await.unwrap();
-    Fixture { addr: running.listen_addr, ops: running.ops_addr, running: Some(running), state, store, log, wake }
+    let running = start(state.clone(), main, ops, opts.poll, export).await.unwrap();
+    Fixture { addr: running.listen_addr, ops: running.ops_addr, state, log, pdp, volume, dir, running: Some(running) }
 }
 
-impl<A: Access + 'static> Fixture<A> {
-    /// Send a request to the main listener.
+pub async fn open_fixture() -> Fixture {
+    start_fixture(Opts::open()).await
+}
+
+/// The token of the identity `sub` for the mode `authzen`.
+pub fn token_for(sub: &str) -> String {
+    token(&ed_key(), Some("ed-1"), sub)
+}
+
+/// The header of the token.
+pub const TOKEN_HEADER: &str = "X-Identity-Token";
+
+pub fn write_in(root: &Path, rel: &str, text: &str) {
+    let path = root.join(rel);
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    std::fs::write(path, text).unwrap();
+}
+
+impl Fixture {
+    /// A request with the token of `SUBJECT`.
     pub async fn send(&self, req: Req) -> Resp {
         send(self.addr, req).await
     }
-
-    /// `GET` a path.
     pub async fn get(&self, path: &str) -> Resp {
-        self.send(Req::get(path)).await
+        send(self.addr, Req::get(path)).await
     }
-
-    /// Send a request to the ops listener.
+    /// A request with the token of `sub` (the mode `authzen`).
+    pub async fn as_user(&self, sub: &str, req: Req) -> Resp {
+        send(self.addr, req.header(TOKEN_HEADER, &token_for(sub))).await
+    }
     pub async fn ops_get(&self, path: &str) -> Resp {
         send(self.ops, Req::get(path)).await
     }
-
-    /// Stop the server.
+    /// The file as the folder holds it.
+    pub fn read_file(&self, rel: &str) -> Option<String> {
+        std::fs::read_to_string(self.volume.join(rel)).ok()
+    }
+    /// Write a file in the folder, as an external change.
+    pub fn write_file(&self, rel: &str, text: &str) {
+        write_in(&self.volume, rel, text);
+    }
+    /// The lines of the log with this event.
+    pub fn events(&self, name: &str) -> Vec<Json> {
+        self.log.events(name)
+    }
     pub async fn stop(mut self) {
-        if let Some(r) = self.running.take() {
-            r.stop("test").await;
+        if let Some(running) = self.running.take() {
+            running.stop("test").await;
         }
     }
 }
@@ -395,9 +464,11 @@ impl Resp {
     pub fn text(&self) -> String {
         String::from_utf8_lossy(&self.body).into_owned()
     }
-    /// The body as JSON.
+    /// The body as JSON. A body can hold `null` (5.3): the value is `Json::Null`.
     pub fn json(&self) -> Json {
-        json::parse(&self.body, json::ReadLimits::bytes(1 << 24)).unwrap_or_else(|e| panic!("{e}: {}", self.text()))
+        let value: serde_json::Value =
+            serde_json::from_slice(&self.body).unwrap_or_else(|e| panic!("{e}: {}", self.text()));
+        to_json(&value)
     }
     /// The member of a JSON object body.
     pub fn member(&self, name: &str) -> Json {
@@ -417,7 +488,7 @@ impl Resp {
     }
 }
 
-fn parse_response(raw: &[u8]) -> Resp {
+pub fn parse_response(raw: &[u8]) -> Resp {
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -493,27 +564,30 @@ pub async fn send_and_half_close(addr: SocketAddr, req: Req) {
     drop(stream);
 }
 
+/// Wait until the condition holds, at most two seconds.
+pub async fn eventually<F: Fn() -> bool>(what: &str, f: F) {
+    for _ in 0..200 {
+        if f() {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    panic!("{what}");
+}
+
 /// A compact JSON text from a value.
 pub fn compact(value: &Json) -> String {
     String::from_utf8(json::to_compact(value)).unwrap()
 }
 
-/// The body of a write: `{"document": <doc>, "message": <msg>}`.
-pub fn write_body(doc: &Document, message: &str) -> String {
-    compact(&Json::object([("document", doc.to_json()), ("message", Json::str(message))]))
-}
-
-/// A server of the mode `open` with the documents of `seed`.
-pub async fn open_fixture() -> Fixture<pupitre::access::AnyAccess> {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    start(pupitre::access::AnyAccess::Open(pupitre::access::OpenAccess), settings(false), store).await
-}
-
-/// A server of the mode `authzen` with the fake access layer.
-pub async fn fake_fixture() -> (Fixture<FakeAccess>, FakeAccess) {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let fake = FakeAccess::allow_all();
-    (start(fake.clone(), settings(true), store).await, fake)
+/// A `serde_json` value as a `Json`, with `null` kept.
+pub fn to_json(value: &serde_json::Value) -> Json {
+    match value {
+        serde_json::Value::Null => Json::Null,
+        serde_json::Value::Bool(b) => Json::Bool(*b),
+        serde_json::Value::Number(n) => Json::Int(n.as_i64().unwrap_or_else(|| panic!("not an integer: {n}"))),
+        serde_json::Value::String(s) => Json::Str(s.clone()),
+        serde_json::Value::Array(a) => Json::Arr(a.iter().map(to_json).collect()),
+        serde_json::Value::Object(o) => Json::Obj(o.iter().map(|(k, v)| (k.clone(), to_json(v))).collect()),
+    }
 }

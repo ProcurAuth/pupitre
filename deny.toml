@@ -1,5 +1,5 @@
 [graph]
-targets = ["x86_64-unknown-linux-musl", "aarch64-unknown-linux-musl"]
+targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]
 
 [advisories]
 version = 2
@@ -25,6 +25,9 @@ deny = [
   { name = "aws-lc-rs" }, { name = "aws-lc-sys" },
   { name = "reqwest" }, { name = "sqlx" }, { name = "axum" },
   { name = "rustls-native-certs" }, { name = "rustls-platform-verifier" }, { name = "webpki-roots" },
+  # The SQLite binding (vendor/libsqlite3-sys, 2.18) builds the bundled source with `cc` and nothing else: no system
+  # library lookup, no generated bindings, no SQLCipher. Its default feature is off, so these crates stay out of the graph.
+  { name = "bindgen" }, { name = "pkg-config" }, { name = "vcpkg" }, { name = "sqlcipher-src" },
 ]
 
 [sources]

@@ -29,4 +29,5 @@ exec docker run --rm --interactive "${tty_flag[@]}" \
     --env CARGO_TARGET_DIR=/cargo-target \
     --env HOME=/cargo-home \
     --env CARGO_TERM_COLOR=never \
+    --env CARGO_INCREMENTAL="$cargo_incremental" \
     "$image" cargo "$@"

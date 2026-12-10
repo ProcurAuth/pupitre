@@ -1,0 +1,22 @@
+---
+- name: Find the log files
+  ansible.builtin.find:
+    paths: "{{ log_dir }}"
+    age: "{{ log_keep_days }}d"
+  register: _ops_old
+  check_mode: false
+
+- name: Remove the old files
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: absent
+  loop: "{{ _ops_old.files }}"
+
+- name: Install the log rotation
+  ansible.builtin.copy:
+    src: logrotate.conf
+    dest: /etc/logrotate.d/example
+
+- name: Check the free space
+  ansible.builtin.command: df -h {{ log_dir }}
+  changed_when: false

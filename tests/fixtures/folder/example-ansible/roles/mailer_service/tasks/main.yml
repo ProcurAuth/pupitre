@@ -1,0 +1,44 @@
+---
+- name: Validate the version and the endpoints
+  ansible.builtin.assert:
+    that:
+      - mailer_version | length > 0
+      - mailer_service_public_endpoint | length > 0
+    quiet: true
+
+- name: Check the old layout
+  ansible.builtin.import_tasks: legacy.yml
+
+- name: Install the archive
+  when: not (mailer_installed | default(false))
+  block:
+    - name: Download the archive
+      ansible.builtin.get_url:
+        url: "{{ mailer_service_source_url }}/{{ mailer_version }}.tar.gz"
+        dest: /opt/mailer/cache/
+
+    - name: Unpack the archive
+      ansible.builtin.unarchive:
+        src: "/opt/mailer/cache/{{ mailer_version }}.tar.gz"
+        dest: /opt/mailer
+        remote_src: true
+
+- name: Write the config file
+  ansible.builtin.template:
+    src: mailer.toml.j2
+    dest: /etc/mailer/mailer.toml
+  notify: Restart the mailer
+
+- name: Start the service
+  ansible.builtin.service:
+    name: mailer
+    state: started
+
+- name: Wait for the first block
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:8899/health"
+  register: _mailer_health
+  until: _mailer_health.status == 200
+  retries: 60
+  delay: 2
+  check_mode: false

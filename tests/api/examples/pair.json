@@ -1,0 +1,58 @@
+{
+  "state": "idle",
+  "targeted": [
+    {
+      "host": "web-01",
+      "groups": [
+        "web"
+      ],
+      "connection": "ssh",
+      "user": "deploy",
+      "user_source": {
+        "file": "inventories/production/group_vars/all.yml",
+        "line": 2
+      },
+      "state": "ok",
+      "held_by": null,
+      "last_failed": false
+    }
+  ],
+  "hosts_vars": [
+    "target_group"
+  ],
+  "hosts_unreadable": false,
+  "vault_needed": false,
+  "holds_hosts": false,
+  "variables": [],
+  "plays": [
+    {
+      "name": "update web",
+      "file": "playbooks/site.yml",
+      "line": 2,
+      "keys": {
+        "serial": "1"
+      },
+      "hosts_expr": "web",
+      "batches": [
+        [
+          "web-01"
+        ]
+      ],
+      "forks": 5,
+      "forks_source": {
+        "source": "file",
+        "file": "ansible.cfg",
+        "line": 4
+      }
+    }
+  ],
+  "used_files": [
+    {
+      "path": "playbooks/site.yml",
+      "dynamic": false,
+      "refused": false
+    }
+  ],
+  "refused_files": [],
+  "problems_count": 0
+}

@@ -1,0 +1,26 @@
+/* The styles of the header, the selector, the host menu, the tabs, New, the kebab menu, the Volume view and the Rules page.
+   The copied CSS gives most of the rules. This file gives the rest. */
+
+/* The logo of the brand: the two shapes take their colour from the tokens (the page has no inline style). */
+.logo__bg { fill: var(--accent-fill); }
+.logo__mark {
+  fill: none;
+  stroke: var(--on-fill);
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* The dialogs of the New menu: one row for each field, the error under the field (12.15, 12.20). */
+.nd { display: grid; gap: 10px; padding-top: 4px; }
+.nd__f { display: grid; gap: 4px; min-width: 0; }
+.nd__l { color: var(--muted); font-size: 12px; }
+.nd .bad { margin: 0; }
+.nd__names { font-size: 12px; overflow-wrap: anywhere; }
+.nd__file { max-width: 100%; font-size: 12.5px; }
+
+/* The second list of the section `Allowed modules`: the lookups. */
+.v19-sec__sub { display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: var(--fw-semibold); }
+
+/* The links of a table cell and of the Volume view keep the size of their row. */
+.v19-ul .lnk { font-size: 12.5px; overflow-wrap: anywhere; }

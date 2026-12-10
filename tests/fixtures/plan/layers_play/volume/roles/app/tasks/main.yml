@@ -1,0 +1,13 @@
+---
+- name: probe p_param (role)
+  ansible.builtin.debug:
+    msg: "{{ p_param | default('__UNDEF__') | to_json }}"
+- name: probe p_role_default_only (role)
+  ansible.builtin.debug:
+    msg: "{{ p_role_default_only | default('__UNDEF__') | to_json }}"
+- name: probe p_entry_vars (role)
+  ansible.builtin.debug:
+    msg: "{{ p_entry_vars | default('__UNDEF__') | to_json }}"
+- name: probe p_rv_vs_vf (role)
+  ansible.builtin.debug:
+    msg: "{{ p_rv_vs_vf | default('__UNDEF__') | to_json }}"

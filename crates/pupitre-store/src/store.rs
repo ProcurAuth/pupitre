@@ -1,173 +1,151 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The `Store` trait (2.17) and the enum `AnyStore` that dispatches its calls. Part 2 of the
-//! specification gives the rule of each method; the doc comment of each method gives its
-//! paragraph.
+//! The two store contracts (2.11): `FileStore` and `RunStore`, and the enums that
+//! dispatch to the implementation of the profile. The enums replace `dyn` trait objects (1.5).
+//! Each method is async and its future is `Send`. The rules of each method are in the section
+//! that its doc comment names.
 
 use std::future::Future;
 use std::time::Duration;
 
-use pupitre_core::doc::{CanonicalDocument, DocKey};
-use pupitre_core::etag::Etag;
-use pupitre_core::ids::{EnvId, KeyPath, RunId};
-use pupitre_core::node::SecretScope;
+use pupitre_core::edit::EditRequest;
+use pupitre_core::folder::model::{RelPath, StoredKeyName};
+use pupitre_core::ids::RunId;
 use pupitre_core::run::{RunRecord, RunStatus};
+use pupitre_core::time::UtcMillis;
 
-use crate::files::FilesStore;
-use crate::postgres::PgStore;
-use crate::secret::SecretValue;
-use crate::transfer::{Exporter, Importer};
+use crate::postgres::PgRunStore;
+use crate::postgres::files::PgFileStore;
+use crate::sqlite::SqliteRunStore;
 use crate::types::{
-    Delta, EventLine, LeaseName, LeaseOutcome, LeaseRenewal, Listing, Marks, OutputChunk, Precondition, RunFilter,
-    Saved, SecretMeta, StoreError, StoredDoc, Version, VersionMeta, WriteMeta,
+    Changes, EditResult, EventLine, Fence, Holds, HostLocks, ImportReport, KeyPolicy, LeaseOutcome, Loaded, Marks,
+    NewFileBytes, NewStoredKey, OutputChunk, Precondition, RunFilter, SealKey, SealedInput, SignReply, SignRequestRow,
+    StoreError, StoredFile, StoredKey, StoredKeyInfo, StoredVersion, VersionInfo, Written,
 };
+use crate::volume::VolumeFileStore;
 
-/// The contract of a backend (2.17). Each method is async, and its future is `Send`.
-pub trait Store: Send + Sync {
-    // Documents (2.18 to 2.23).
+/// The files of the volume (2.11): files, versions and transfer.
+pub trait FileStore: Send + Sync {
+    /// Give each current file with its path, bytes and etag, and the marks of this state (2.11).
+    fn load(&self) -> impl Future<Output = Result<Loaded, StoreError>> + Send;
 
-    /// Give each current document and the marks of this state (2.22).
-    fn load(&self) -> impl Future<Output = Result<Listing, StoreError>> + Send;
-    /// Give the changes since the marks (2.22).
-    fn poll(&self, marks: &Marks) -> impl Future<Output = Result<Delta, StoreError>> + Send;
-    /// Give the current document of a key, or `NotFound`.
-    fn get(&self, key: &DocKey) -> impl Future<Output = Result<StoredDoc, StoreError>> + Send;
-    /// Write a document with its precondition (2.19, 2.20).
+    /// Give the files that changed since the marks. A poll never misses a write that ended before the poll started (2.11).
+    fn poll(&self, marks: &Marks) -> impl Future<Output = Result<Changes, StoreError>> + Send;
+
+    /// Read one current file (2.11). A path with no file gives `NotFound`.
+    fn get(&self, path: &RelPath) -> impl Future<Output = Result<StoredFile, StoreError>> + Send;
+
+    /// Replace the bytes of one file with one precondition (2.12).
     fn put(
         &self,
-        key: &DocKey,
-        doc: &CanonicalDocument,
+        path: &RelPath,
+        bytes: &[u8],
         precondition: &Precondition,
-        meta: &WriteMeta,
-    ) -> impl Future<Output = Result<Saved, StoreError>> + Send;
-    /// Create a document with the version kind `import` (6.24a). The rules are the rules of `put`
-    /// with the precondition `Create`. A backend that has no kind `import` keeps this default.
-    fn put_import(
-        &self,
-        key: &DocKey,
-        doc: &CanonicalDocument,
-        meta: &WriteMeta,
-    ) -> impl Future<Output = Result<Saved, StoreError>> + Send {
-        async move { self.put(key, doc, &Precondition::Create, meta).await }
-    }
-    /// Delete a document: a version `delete`, then no current document (2.21).
-    fn delete(
-        &self,
-        key: &DocKey,
-        if_match: &Etag,
-        meta: &WriteMeta,
-    ) -> impl Future<Output = Result<Saved, StoreError>> + Send;
-    /// Give the versions of a key, newest first, below `before`, at most `limit` (5.13).
-    fn history(
-        &self,
-        key: &DocKey,
-        before: Option<u64>,
-        limit: u32,
-    ) -> impl Future<Output = Result<Vec<VersionMeta>, StoreError>> + Send;
-    /// Give one version with its bytes.
-    fn version(&self, key: &DocKey, version: u64) -> impl Future<Output = Result<Version, StoreError>> + Send;
-    /// Give each current document of an environment in one consistent state (2.23).
-    fn read_environment(&self, env: &EnvId) -> impl Future<Output = Result<Vec<StoredDoc>, StoreError>> + Send;
+    ) -> impl Future<Output = Result<Written, StoreError>> + Send;
 
-    // Secrets (2.24 to 2.26).
-
-    /// Give the metadata of the secrets of a scope, in the byte order of the name.
-    fn list_secrets(&self, scope: &SecretScope) -> impl Future<Output = Result<Vec<SecretMeta>, StoreError>> + Send;
-    /// Write a secret and its event. The answer has the new fingerprint.
-    fn put_secret(
+    /// Change one value of a file with the compare and set of 2.13.
+    fn edit(
         &self,
-        scope: &SecretScope,
-        name: &KeyPath,
-        value: &SecretValue,
-        meta: &WriteMeta,
-    ) -> impl Future<Output = Result<SecretMeta, StoreError>> + Send;
-    /// Delete a secret and write its event, or `NotFound`.
-    fn delete_secret(
-        &self,
-        scope: &SecretScope,
-        name: &KeyPath,
-        meta: &WriteMeta,
-    ) -> impl Future<Output = Result<(), StoreError>> + Send;
-    /// Give the values of the secrets of the scopes. Only the runner calls it (4.13).
-    fn read_secrets(
-        &self,
-        scopes: &[SecretScope],
-    ) -> impl Future<Output = Result<Vec<(SecretScope, KeyPath, SecretValue)>, StoreError>> + Send;
+        path: &RelPath,
+        request: &EditRequest,
+    ) -> impl Future<Output = Result<EditResult, StoreError>> + Send;
 
-    // Runs (2.27).
+    /// Create 1 or more files, all or none (2.14).
+    fn create_files(&self, files: &[NewFileBytes]) -> impl Future<Output = Result<Vec<Written>, StoreError>> + Send;
 
-    /// Write a new run with the status `queued`. Refuse it when `max_queued` runs are queued.
-    /// With `consumes`, set `applied_by` of that check run in the same step.
+    /// List the versions of a path, oldest first (2.15).
+    fn history(&self, path: &RelPath) -> impl Future<Output = Result<Vec<VersionInfo>, StoreError>> + Send;
+
+    /// Read one version of a path (2.15).
+    fn version(&self, path: &RelPath, version: u64) -> impl Future<Output = Result<StoredVersion, StoreError>> + Send;
+
+    /// Write a folder as versions of kind `import` and `delete`, in one transaction (2.29). The profile `volume` gives `Unsupported`.
+    fn import_volume(&self, files: &[NewFileBytes]) -> impl Future<Output = Result<ImportReport, StoreError>> + Send;
+
+    /// Read the current files in one transaction (2.29). The profile `volume` gives `Unsupported`.
+    fn export_volume(&self) -> impl Future<Output = Result<Vec<StoredFile>, StoreError>> + Send;
+}
+
+/// The run state (2.11): runs, hosts and manifests, output and events, plans and outlines, the
+/// lease, stored keys, and the sealed inputs and relay. In the profile `volume`, the methods of the
+/// group Inputs and relay act on memory only (2.25). A fenced write names the lease in `fence`
+/// (2.21). The profile `volume` has no lease and passes `None`.
+pub trait RunStore: Send + Sync {
+    /// Check the host holds and the cap, then insert the run, its hosts and its inputs in one step (2.22, 4.5, 4.6). The record has the status `starting`. The store writes `mac`.
     fn create_run(
         &self,
         record: &RunRecord,
-        max_queued: u32,
-        consumes: Option<&RunId>,
+        holds: &Holds,
+        inputs: Option<&SealedInput>,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
-    /// Give a run record, or `NotFound`.
+
+    /// The time of the store, to the millisecond: the clock of the database in the profile `postgres`, and the clock of the
+    /// process in the profile `volume`. The runner node reads it for the bound of the claim of a run (4.8 step 1).
+    fn now(&self) -> impl Future<Output = Result<UtcMillis, StoreError>> + Send;
+
+    /// Read one run record. A row whose columns are not the members of its record gives `Corrupt` (2.22).
     fn get_run(&self, id: &RunId) -> impl Future<Output = Result<RunRecord, StoreError>> + Send;
-    /// Give the runs of the filter, newest first, with an id below `before`, at most `limit`.
-    fn list_runs(
-        &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        limit: u32,
-    ) -> impl Future<Output = Result<Vec<RunRecord>, StoreError>> + Send;
-    /// Like `list_runs`, but leave out the first `skip` runs of the answer. A backend that
-    /// overrides this method copies only the runs of the page. The default copies the `skip` runs
-    /// too.
-    fn list_runs_page(
-        &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        skip: u32,
-        limit: u32,
-    ) -> impl Future<Output = Result<Vec<RunRecord>, StoreError>> + Send {
-        async move {
-            let mut runs = self.list_runs(filter, before, skip.saturating_add(limit)).await?;
-            runs.drain(..runs.len().min(usize::try_from(skip).unwrap_or(usize::MAX)));
-            Ok(runs)
-        }
-    }
-    /// Give the oldest queued runs whose environment is not in `busy`, at most `limit`.
-    fn next_queued(
-        &self,
-        busy: &[EnvId],
-        limit: u32,
-    ) -> impl Future<Output = Result<Vec<RunRecord>, StoreError>> + Send;
-    /// Replace a run record when its stored status is `expected`. The status of `record` is
-    /// `expected` or a status of 4.39 after it.
+
+    /// List runs in the order of the id, newest first. A row with columns that are not its record is left out (2.22).
+    fn list_runs(&self, filter: &RunFilter) -> impl Future<Output = Result<Vec<RunRecord>, StoreError>> + Send;
+
+    /// Replace the record when the stored status is `expected` (2.22). The new status is `expected` or a status that 4.36 permits after it. A final `expected` and a change of the immutable part (4.35) give `BadTransition`. The call gives the stored record with its `mac`.
     fn update_run(
         &self,
         expected: RunStatus,
         record: &RunRecord,
+        fence: Option<&Fence>,
+    ) -> impl Future<Output = Result<RunRecord, StoreError>> + Send;
+
+    /// Remove the oldest final runs above `keep`, with their rows. A live run is never removed. The answer is the count removed (2.22).
+    fn prune_runs(&self, keep: u32) -> impl Future<Output = Result<u64, StoreError>> + Send;
+
+    /// Mark a Stop request on a run with the status `starting` or `running` (2.22, 4.29). `true` for a new mark, `false` when the run has a mark already. A final run gives `Conflict { current: None }`; an unknown run gives `NotFound`. Each instance can call it. It is not a fenced write (2.21).
+    fn request_stop(&self, id: &RunId) -> impl Future<Output = Result<bool, StoreError>> + Send;
+
+    /// The ids of the runs with the status `starting` or `running` and a Stop request, in the order of the ids (2.22). The runner node reads them at step 1 of 4.7.
+    fn read_stop_requests(&self) -> impl Future<Output = Result<Vec<RunId>, StoreError>> + Send;
+
+    /// List the hosts of a run with their lock keys (2.18, 4.5).
+    fn list_run_hosts(&self, id: &RunId) -> impl Future<Output = Result<Vec<HostLocks>, StoreError>> + Send;
+
+    /// Store the canonical bytes of the manifest of a run (2.20, 4.17). A fenced write (2.21).
+    fn put_manifest(
+        &self,
+        id: &RunId,
+        manifest: &[u8],
+        fence: Option<&Fence>,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
-    /// Remove the oldest final runs above `keep`, with their output and events. Give their ids.
-    fn prune_runs(&self, keep: u32) -> impl Future<Output = Result<Vec<RunId>, StoreError>> + Send;
 
-    // Output and events (2.28).
+    /// Read the manifest of a run (2.20).
+    fn get_manifest(&self, id: &RunId) -> impl Future<Output = Result<Vec<u8>, StoreError>> + Send;
 
-    /// Add output bytes at `offset`, the current length. Give the new length.
+    /// Add bytes at `offset`. `offset` MUST be the current length, else `Conflict` (2.23). The answer is the new length. A fenced write (2.21).
     fn append_output(
         &self,
         id: &RunId,
         offset: u64,
         bytes: &[u8],
+        fence: Option<&Fence>,
     ) -> impl Future<Output = Result<u64, StoreError>> + Send;
-    /// Give output bytes from `offset`, at most `max` bytes, and the current length.
+
+    /// Read the bytes from `offset`, at most `max` bytes, and the current length (2.23).
     fn read_output(
         &self,
         id: &RunId,
         offset: u64,
         max: u32,
     ) -> impl Future<Output = Result<OutputChunk, StoreError>> + Send;
-    /// Add event lines with the numbers from `first_seq`, the next number.
+
+    /// Add event lines with the numbers from `first_seq`. `first_seq` MUST be the next number, else `Conflict` (2.23). A fenced write (2.21).
     fn append_events(
         &self,
         id: &RunId,
         first_seq: u64,
         lines: &[Vec<u8>],
+        fence: Option<&Fence>,
     ) -> impl Future<Output = Result<(), StoreError>> + Send;
-    /// Give the event lines with a number above `after`, at most `limit`.
+
+    /// Read the lines with a number above `after`, at most `limit` lines (2.23).
     fn read_events(
         &self,
         id: &RunId,
@@ -175,186 +153,478 @@ pub trait Store: Send + Sync {
         limit: u32,
     ) -> impl Future<Output = Result<Vec<EventLine>, StoreError>> + Send;
 
-    // Leases (2.29).
+    /// Store the plan of a run. A second call gives `Conflict` (2.26). A fenced write (2.21).
+    fn put_plan(
+        &self,
+        id: &RunId,
+        plan: &[u8],
+        fence: Option<&Fence>,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
-    /// Take a lease when it has no holder, when it ended, or when the holder is the same.
+    /// Read the plan of a run (2.26).
+    fn get_plan(&self, id: &RunId) -> impl Future<Output = Result<Vec<u8>, StoreError>> + Send;
+
+    /// Store an outline in the cache by the SHA-256 of the input of the helper. The cache holds 1024 outlines at most (2.26).
+    fn put_outline(&self, hash: &[u8; 32], outline: &[u8]) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Read a cached outline, or `None` (2.26).
+    fn get_outline(&self, hash: &[u8; 32]) -> impl Future<Output = Result<Option<Vec<u8>>, StoreError>> + Send;
+
+    /// Take the runner lease when it has no row, when its end time is past, or when the holder is the same (2.21). Each acquire makes `generation` grow by 1.
     fn acquire_lease(
         &self,
-        name: &LeaseName,
         holder: &str,
         ttl: Duration,
+        seal: &SealKey,
     ) -> impl Future<Output = Result<LeaseOutcome, StoreError>> + Send;
-    /// Move the end time of a lease that the holder has.
+
+    /// Move the end time of the lease. A holder or a generation that does not match, or an end time that is past, gives `Lost` (2.21).
     fn renew_lease(
         &self,
-        name: &LeaseName,
         holder: &str,
+        generation: u64,
         ttl: Duration,
-    ) -> impl Future<Output = Result<LeaseRenewal, StoreError>> + Send;
-    /// Remove a lease that the holder has.
-    fn release_lease(&self, name: &LeaseName, holder: &str) -> impl Future<Output = Result<(), StoreError>> + Send;
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
 
-    // Transfer (2.40).
+    /// Remove the lease row when the holder and the generation are the same (2.21).
+    fn release_lease(&self, holder: &str, generation: u64) -> impl Future<Output = Result<(), StoreError>> + Send;
 
-    /// Start a consistent read of the whole store.
-    fn export_begin(&self) -> impl Future<Output = Result<Exporter, StoreError>> + Send;
-    /// Start a write into an empty store, or `NotEmpty`.
-    fn import_begin(&self) -> impl Future<Output = Result<Importer, StoreError>> + Send;
+    /// Read the seal key of the lease. A lease that has ended, or a row with a wrong `seal_key_mac`, gives `None` (2.21).
+    fn read_seal_key(&self) -> impl Future<Output = Result<Option<SealKey>, StoreError>> + Send;
+
+    /// List the stored keys. A key older than the maximum age is deleted first (2.24).
+    fn list_keys(&self, policy: &KeyPolicy) -> impl Future<Output = Result<Vec<StoredKeyInfo>, StoreError>> + Send;
+
+    /// Read one stored key with its blob (2.24).
+    fn get_key(
+        &self,
+        name: &StoredKeyName,
+        policy: &KeyPolicy,
+    ) -> impl Future<Output = Result<StoredKey, StoreError>> + Send;
+
+    /// Create a stored key. A name that exists gives `AlreadyExists`. A key over the cap gives `LimitExceeded` (2.24).
+    fn put_key(&self, key: &NewStoredKey, policy: &KeyPolicy) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Delete a stored key (2.24).
+    fn delete_key(&self, name: &StoredKeyName) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Read the sealed inputs of a run and delete them. A row past `expires_at` is never read (2.25). A fenced write (2.21).
+    fn take_inputs(
+        &self,
+        id: &RunId,
+        fence: Option<&Fence>,
+    ) -> impl Future<Output = Result<Option<SealedInput>, StoreError>> + Send;
+
+    /// Delete the sealed inputs of a run (2.25). A fenced write (2.21).
+    fn delete_inputs(&self, id: &RunId, fence: Option<&Fence>) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Delete the sealed inputs that are past `expires_at` (2.25). The answer is the count of deleted rows. The runner node
+    /// calls it at each poll period of its loop (4.7). The profile `volume` has no end time for a blob: it deletes nothing.
+    fn purge_inputs(&self) -> impl Future<Output = Result<u64, StoreError>> + Send;
+
+    /// Insert a sign request with the deadline `ttl` (2.25, 4.24). A run has at most 2 x `runner.forks` open requests. A fenced write (2.21).
+    fn put_sign_request(
+        &self,
+        id: &RunId,
+        request: &SignRequestRow,
+        ttl: Duration,
+        fence: Option<&Fence>,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Read the open sign request with the lowest `n` above `after`. A row past `expires_at` or with a wrong MAC is never given (2.25).
+    fn next_sign_request(
+        &self,
+        id: &RunId,
+        after: u64,
+    ) -> impl Future<Output = Result<Option<SignRequestRow>, StoreError>> + Send;
+
+    /// Write the reply or the refusal of the page to a sign request (2.25).
+    fn put_sign_reply(
+        &self,
+        id: &RunId,
+        n: u64,
+        reply: &SignReply,
+    ) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Give the reply of a request to the runner node one time (2.25, 4.24).
+    fn take_sign_reply(&self, id: &RunId, n: u64)
+    -> impl Future<Output = Result<Option<SignReply>, StoreError>> + Send;
+
+    /// Write the time of a poll of the signer route, by the clock of the store (2.25).
+    fn mark_relay_poll(&self, id: &RunId) -> impl Future<Output = Result<(), StoreError>> + Send;
+
+    /// Read the age of the last poll of the signer route, by the clock of the store. `None` when no poll came (2.25, 4.24).
+    fn read_relay_poll(&self, id: &RunId) -> impl Future<Output = Result<Option<Duration>, StoreError>> + Send;
 }
 
-/// The store of the process: an enum, with no `dyn` (1.5).
+/// The `FileStore` of the profile that the configuration selects.
 #[derive(Debug)]
-pub enum AnyStore {
-    /// The backend `files`.
-    Files(FilesStore),
-    /// The backend `postgres`.
-    Postgres(PgStore),
+pub enum AnyFileStore {
+    /// The profile `volume`: the folder on disk (2.16).
+    Volume(VolumeFileStore),
+    /// The profile `postgres`: the rows of PostgreSQL (2.19).
+    Postgres(PgFileStore),
 }
 
-impl AnyStore {
-    /// The name of the backend for the log: `files` or `postgres`.
-    pub fn backend_name(&self) -> &'static str {
+impl FileStore for AnyFileStore {
+    async fn load(&self) -> Result<Loaded, StoreError> {
         match self {
-            AnyStore::Files(_) => "files",
-            AnyStore::Postgres(_) => "postgres",
+            AnyFileStore::Volume(store) => store.load().await,
+            AnyFileStore::Postgres(store) => store.load().await,
         }
     }
 
-    /// Take the events that the store holds for the log (6.27).
-    pub fn drain_events(&self) -> Vec<crate::types::StoreEvent> {
+    async fn poll(&self, marks: &Marks) -> Result<Changes, StoreError> {
         match self {
-            AnyStore::Files(s) => s.drain_events(),
-            AnyStore::Postgres(s) => s.drain_events(),
+            AnyFileStore::Volume(store) => store.poll(marks).await,
+            AnyFileStore::Postgres(store) => store.poll(marks).await,
+        }
+    }
+
+    async fn get(&self, path: &RelPath) -> Result<StoredFile, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.get(path).await,
+            AnyFileStore::Postgres(store) => store.get(path).await,
+        }
+    }
+
+    async fn put(&self, path: &RelPath, bytes: &[u8], precondition: &Precondition) -> Result<Written, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.put(path, bytes, precondition).await,
+            AnyFileStore::Postgres(store) => store.put(path, bytes, precondition).await,
+        }
+    }
+
+    async fn edit(&self, path: &RelPath, request: &EditRequest) -> Result<EditResult, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.edit(path, request).await,
+            AnyFileStore::Postgres(store) => store.edit(path, request).await,
+        }
+    }
+
+    async fn create_files(&self, files: &[NewFileBytes]) -> Result<Vec<Written>, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.create_files(files).await,
+            AnyFileStore::Postgres(store) => store.create_files(files).await,
+        }
+    }
+
+    async fn history(&self, path: &RelPath) -> Result<Vec<VersionInfo>, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.history(path).await,
+            AnyFileStore::Postgres(store) => store.history(path).await,
+        }
+    }
+
+    async fn version(&self, path: &RelPath, version: u64) -> Result<StoredVersion, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.version(path, version).await,
+            AnyFileStore::Postgres(store) => store.version(path, version).await,
+        }
+    }
+
+    async fn import_volume(&self, files: &[NewFileBytes]) -> Result<ImportReport, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.import_volume(files).await,
+            AnyFileStore::Postgres(store) => store.import_volume(files).await,
+        }
+    }
+
+    async fn export_volume(&self) -> Result<Vec<StoredFile>, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.export_volume().await,
+            AnyFileStore::Postgres(store) => store.export_volume().await,
         }
     }
 }
 
-macro_rules! dispatch {
-    ($self:ident, $s:ident => $call:expr) => {
-        match $self {
-            AnyStore::Files($s) => $call,
-            AnyStore::Postgres($s) => $call,
-        }
-    };
+/// The `RunStore` of the profile that the configuration selects.
+#[derive(Debug)]
+pub enum AnyRunStore {
+    /// The profile `volume`: the SQLite file (2.18).
+    Sqlite(SqliteRunStore),
+    /// The profile `postgres`: the rows of PostgreSQL (2.20).
+    Postgres(PgRunStore),
 }
 
-impl Store for AnyStore {
-    async fn load(&self) -> Result<Listing, StoreError> {
-        dispatch!(self, s => s.load().await)
-    }
-    async fn poll(&self, marks: &Marks) -> Result<Delta, StoreError> {
-        dispatch!(self, s => s.poll(marks).await)
-    }
-    async fn get(&self, key: &DocKey) -> Result<StoredDoc, StoreError> {
-        dispatch!(self, s => s.get(key).await)
-    }
-    async fn put(
-        &self,
-        key: &DocKey,
-        doc: &CanonicalDocument,
-        precondition: &Precondition,
-        meta: &WriteMeta,
-    ) -> Result<Saved, StoreError> {
-        dispatch!(self, s => s.put(key, doc, precondition, meta).await)
-    }
-    async fn put_import(&self, key: &DocKey, doc: &CanonicalDocument, meta: &WriteMeta) -> Result<Saved, StoreError> {
-        dispatch!(self, s => s.put_import(key, doc, meta).await)
-    }
-    async fn delete(&self, key: &DocKey, if_match: &Etag, meta: &WriteMeta) -> Result<Saved, StoreError> {
-        dispatch!(self, s => s.delete(key, if_match, meta).await)
-    }
-    async fn history(&self, key: &DocKey, before: Option<u64>, limit: u32) -> Result<Vec<VersionMeta>, StoreError> {
-        dispatch!(self, s => s.history(key, before, limit).await)
-    }
-    async fn version(&self, key: &DocKey, version: u64) -> Result<Version, StoreError> {
-        dispatch!(self, s => s.version(key, version).await)
-    }
-    async fn read_environment(&self, env: &EnvId) -> Result<Vec<StoredDoc>, StoreError> {
-        dispatch!(self, s => s.read_environment(env).await)
-    }
-    async fn list_secrets(&self, scope: &SecretScope) -> Result<Vec<SecretMeta>, StoreError> {
-        dispatch!(self, s => s.list_secrets(scope).await)
-    }
-    async fn put_secret(
-        &self,
-        scope: &SecretScope,
-        name: &KeyPath,
-        value: &SecretValue,
-        meta: &WriteMeta,
-    ) -> Result<SecretMeta, StoreError> {
-        dispatch!(self, s => s.put_secret(scope, name, value, meta).await)
-    }
-    async fn delete_secret(&self, scope: &SecretScope, name: &KeyPath, meta: &WriteMeta) -> Result<(), StoreError> {
-        dispatch!(self, s => s.delete_secret(scope, name, meta).await)
-    }
-    async fn read_secrets(
-        &self,
-        scopes: &[SecretScope],
-    ) -> Result<Vec<(SecretScope, KeyPath, SecretValue)>, StoreError> {
-        dispatch!(self, s => s.read_secrets(scopes).await)
-    }
+impl RunStore for AnyRunStore {
     async fn create_run(
         &self,
         record: &RunRecord,
-        max_queued: u32,
-        consumes: Option<&RunId>,
+        holds: &Holds,
+        inputs: Option<&SealedInput>,
     ) -> Result<(), StoreError> {
-        dispatch!(self, s => s.create_run(record, max_queued, consumes).await)
+        match self {
+            AnyRunStore::Sqlite(store) => store.create_run(record, holds, inputs).await,
+            AnyRunStore::Postgres(store) => store.create_run(record, holds, inputs).await,
+        }
     }
+
     async fn get_run(&self, id: &RunId) -> Result<RunRecord, StoreError> {
-        dispatch!(self, s => s.get_run(id).await)
+        match self {
+            AnyRunStore::Sqlite(store) => store.get_run(id).await,
+            AnyRunStore::Postgres(store) => store.get_run(id).await,
+        }
     }
-    async fn list_runs(
+
+    async fn list_runs(&self, filter: &RunFilter) -> Result<Vec<RunRecord>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.list_runs(filter).await,
+            AnyRunStore::Postgres(store) => store.list_runs(filter).await,
+        }
+    }
+
+    async fn update_run(
         &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        limit: u32,
-    ) -> Result<Vec<RunRecord>, StoreError> {
-        dispatch!(self, s => s.list_runs(filter, before, limit).await)
+        expected: RunStatus,
+        record: &RunRecord,
+        fence: Option<&Fence>,
+    ) -> Result<RunRecord, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.update_run(expected, record, fence).await,
+            AnyRunStore::Postgres(store) => store.update_run(expected, record, fence).await,
+        }
     }
-    async fn list_runs_page(
+
+    async fn prune_runs(&self, keep: u32) -> Result<u64, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.prune_runs(keep).await,
+            AnyRunStore::Postgres(store) => store.prune_runs(keep).await,
+        }
+    }
+
+    async fn request_stop(&self, id: &RunId) -> Result<bool, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.request_stop(id).await,
+            AnyRunStore::Postgres(store) => store.request_stop(id).await,
+        }
+    }
+
+    async fn read_stop_requests(&self) -> Result<Vec<RunId>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.read_stop_requests().await,
+            AnyRunStore::Postgres(store) => store.read_stop_requests().await,
+        }
+    }
+
+    async fn list_run_hosts(&self, id: &RunId) -> Result<Vec<HostLocks>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.list_run_hosts(id).await,
+            AnyRunStore::Postgres(store) => store.list_run_hosts(id).await,
+        }
+    }
+
+    async fn put_manifest(&self, id: &RunId, manifest: &[u8], fence: Option<&Fence>) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_manifest(id, manifest, fence).await,
+            AnyRunStore::Postgres(store) => store.put_manifest(id, manifest, fence).await,
+        }
+    }
+
+    async fn get_manifest(&self, id: &RunId) -> Result<Vec<u8>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.get_manifest(id).await,
+            AnyRunStore::Postgres(store) => store.get_manifest(id).await,
+        }
+    }
+
+    async fn append_output(
         &self,
-        filter: &RunFilter,
-        before: Option<&RunId>,
-        skip: u32,
-        limit: u32,
-    ) -> Result<Vec<RunRecord>, StoreError> {
-        dispatch!(self, s => s.list_runs_page(filter, before, skip, limit).await)
+        id: &RunId,
+        offset: u64,
+        bytes: &[u8],
+        fence: Option<&Fence>,
+    ) -> Result<u64, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.append_output(id, offset, bytes, fence).await,
+            AnyRunStore::Postgres(store) => store.append_output(id, offset, bytes, fence).await,
+        }
     }
-    async fn next_queued(&self, busy: &[EnvId], limit: u32) -> Result<Vec<RunRecord>, StoreError> {
-        dispatch!(self, s => s.next_queued(busy, limit).await)
-    }
-    async fn update_run(&self, expected: RunStatus, record: &RunRecord) -> Result<(), StoreError> {
-        dispatch!(self, s => s.update_run(expected, record).await)
-    }
-    async fn prune_runs(&self, keep: u32) -> Result<Vec<RunId>, StoreError> {
-        dispatch!(self, s => s.prune_runs(keep).await)
-    }
-    async fn append_output(&self, id: &RunId, offset: u64, bytes: &[u8]) -> Result<u64, StoreError> {
-        dispatch!(self, s => s.append_output(id, offset, bytes).await)
-    }
+
     async fn read_output(&self, id: &RunId, offset: u64, max: u32) -> Result<OutputChunk, StoreError> {
-        dispatch!(self, s => s.read_output(id, offset, max).await)
+        match self {
+            AnyRunStore::Sqlite(store) => store.read_output(id, offset, max).await,
+            AnyRunStore::Postgres(store) => store.read_output(id, offset, max).await,
+        }
     }
-    async fn append_events(&self, id: &RunId, first_seq: u64, lines: &[Vec<u8>]) -> Result<(), StoreError> {
-        dispatch!(self, s => s.append_events(id, first_seq, lines).await)
+
+    async fn append_events(
+        &self,
+        id: &RunId,
+        first_seq: u64,
+        lines: &[Vec<u8>],
+        fence: Option<&Fence>,
+    ) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.append_events(id, first_seq, lines, fence).await,
+            AnyRunStore::Postgres(store) => store.append_events(id, first_seq, lines, fence).await,
+        }
     }
+
     async fn read_events(&self, id: &RunId, after: u64, limit: u32) -> Result<Vec<EventLine>, StoreError> {
-        dispatch!(self, s => s.read_events(id, after, limit).await)
+        match self {
+            AnyRunStore::Sqlite(store) => store.read_events(id, after, limit).await,
+            AnyRunStore::Postgres(store) => store.read_events(id, after, limit).await,
+        }
     }
-    async fn acquire_lease(&self, name: &LeaseName, holder: &str, ttl: Duration) -> Result<LeaseOutcome, StoreError> {
-        dispatch!(self, s => s.acquire_lease(name, holder, ttl).await)
+
+    async fn put_plan(&self, id: &RunId, plan: &[u8], fence: Option<&Fence>) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_plan(id, plan, fence).await,
+            AnyRunStore::Postgres(store) => store.put_plan(id, plan, fence).await,
+        }
     }
-    async fn renew_lease(&self, name: &LeaseName, holder: &str, ttl: Duration) -> Result<LeaseRenewal, StoreError> {
-        dispatch!(self, s => s.renew_lease(name, holder, ttl).await)
+
+    async fn get_plan(&self, id: &RunId) -> Result<Vec<u8>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.get_plan(id).await,
+            AnyRunStore::Postgres(store) => store.get_plan(id).await,
+        }
     }
-    async fn release_lease(&self, name: &LeaseName, holder: &str) -> Result<(), StoreError> {
-        dispatch!(self, s => s.release_lease(name, holder).await)
+
+    async fn put_outline(&self, hash: &[u8; 32], outline: &[u8]) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_outline(hash, outline).await,
+            AnyRunStore::Postgres(store) => store.put_outline(hash, outline).await,
+        }
     }
-    async fn export_begin(&self) -> Result<Exporter, StoreError> {
-        dispatch!(self, s => s.export_begin().await)
+
+    async fn get_outline(&self, hash: &[u8; 32]) -> Result<Option<Vec<u8>>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.get_outline(hash).await,
+            AnyRunStore::Postgres(store) => store.get_outline(hash).await,
+        }
     }
-    async fn import_begin(&self) -> Result<Importer, StoreError> {
-        dispatch!(self, s => s.import_begin().await)
+
+    async fn acquire_lease(&self, holder: &str, ttl: Duration, seal: &SealKey) -> Result<LeaseOutcome, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.acquire_lease(holder, ttl, seal).await,
+            AnyRunStore::Postgres(store) => store.acquire_lease(holder, ttl, seal).await,
+        }
+    }
+
+    async fn renew_lease(&self, holder: &str, generation: u64, ttl: Duration) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.renew_lease(holder, generation, ttl).await,
+            AnyRunStore::Postgres(store) => store.renew_lease(holder, generation, ttl).await,
+        }
+    }
+
+    async fn release_lease(&self, holder: &str, generation: u64) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.release_lease(holder, generation).await,
+            AnyRunStore::Postgres(store) => store.release_lease(holder, generation).await,
+        }
+    }
+
+    async fn read_seal_key(&self) -> Result<Option<SealKey>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.read_seal_key().await,
+            AnyRunStore::Postgres(store) => store.read_seal_key().await,
+        }
+    }
+
+    async fn list_keys(&self, policy: &KeyPolicy) -> Result<Vec<StoredKeyInfo>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.list_keys(policy).await,
+            AnyRunStore::Postgres(store) => store.list_keys(policy).await,
+        }
+    }
+
+    async fn get_key(&self, name: &StoredKeyName, policy: &KeyPolicy) -> Result<StoredKey, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.get_key(name, policy).await,
+            AnyRunStore::Postgres(store) => store.get_key(name, policy).await,
+        }
+    }
+
+    async fn put_key(&self, key: &NewStoredKey, policy: &KeyPolicy) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_key(key, policy).await,
+            AnyRunStore::Postgres(store) => store.put_key(key, policy).await,
+        }
+    }
+
+    async fn delete_key(&self, name: &StoredKeyName) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.delete_key(name).await,
+            AnyRunStore::Postgres(store) => store.delete_key(name).await,
+        }
+    }
+
+    async fn take_inputs(&self, id: &RunId, fence: Option<&Fence>) -> Result<Option<SealedInput>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.take_inputs(id, fence).await,
+            AnyRunStore::Postgres(store) => store.take_inputs(id, fence).await,
+        }
+    }
+
+    async fn delete_inputs(&self, id: &RunId, fence: Option<&Fence>) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.delete_inputs(id, fence).await,
+            AnyRunStore::Postgres(store) => store.delete_inputs(id, fence).await,
+        }
+    }
+
+    async fn now(&self) -> Result<UtcMillis, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.now().await,
+            AnyRunStore::Postgres(store) => store.now().await,
+        }
+    }
+
+    async fn purge_inputs(&self) -> Result<u64, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.purge_inputs().await,
+            AnyRunStore::Postgres(store) => store.purge_inputs().await,
+        }
+    }
+
+    async fn put_sign_request(
+        &self,
+        id: &RunId,
+        request: &SignRequestRow,
+        ttl: Duration,
+        fence: Option<&Fence>,
+    ) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_sign_request(id, request, ttl, fence).await,
+            AnyRunStore::Postgres(store) => store.put_sign_request(id, request, ttl, fence).await,
+        }
+    }
+
+    async fn next_sign_request(&self, id: &RunId, after: u64) -> Result<Option<SignRequestRow>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.next_sign_request(id, after).await,
+            AnyRunStore::Postgres(store) => store.next_sign_request(id, after).await,
+        }
+    }
+
+    async fn put_sign_reply(&self, id: &RunId, n: u64, reply: &SignReply) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.put_sign_reply(id, n, reply).await,
+            AnyRunStore::Postgres(store) => store.put_sign_reply(id, n, reply).await,
+        }
+    }
+
+    async fn take_sign_reply(&self, id: &RunId, n: u64) -> Result<Option<SignReply>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.take_sign_reply(id, n).await,
+            AnyRunStore::Postgres(store) => store.take_sign_reply(id, n).await,
+        }
+    }
+
+    async fn mark_relay_poll(&self, id: &RunId) -> Result<(), StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.mark_relay_poll(id).await,
+            AnyRunStore::Postgres(store) => store.mark_relay_poll(id).await,
+        }
+    }
+
+    async fn read_relay_poll(&self, id: &RunId) -> Result<Option<Duration>, StoreError> {
+        match self {
+            AnyRunStore::Sqlite(store) => store.read_relay_poll(id).await,
+            AnyRunStore::Postgres(store) => store.read_relay_poll(id).await,
+        }
     }
 }

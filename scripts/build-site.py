@@ -41,16 +41,16 @@ VERSION = version()
 # name of the page, title, short title (navigation), source files (relative to the root), eyebrow, lede, in the navigation
 PAGES = [
     ("index.html", "Pupitre", "Overview", None,
-     "Configuration and Ansible runs for services on many hosts", "", True),
+     "A web console for one Ansible folder", "", True),
     ("getting-started.html", "Getting started", "Getting started", "docs/GETTING-STARTED.md",
      "A test in ten minutes",
-     "Run Pupitre on one machine with the example. Make the keys, load an inventory, change a value, and start a check run and an apply run.", True),
+     "Run Pupitre on one machine with the example. Make the keys, change a value in the page, and start the first Check.", True),
     ("configuration.html", "Configuration", "Configuration", "docs/CONFIGURATION.md",
      "One HCL file, a closed schema",
-     "The rules, the blocks, the schemas, the playbooks and the commands of the configuration. A mistake stops the start, and the message names the key.", True),
+     "The rules of the file, the two profiles and the commands that check it. A mistake stops the start, and the message names the key.", True),
     ("architecture.html", "Architecture", "Architecture", "docs/ARCHITECTURE.md",
      "How the single binary works",
-     "The documents, the layers, the two stores, the runner, the snapshot and the guard of an apply.", True),
+     "The folder, the two profiles, the path of a run, the runner node and the signature of the page.", True),
     ("access.html", "Access and ProcurAuth", "Access", "docs/ACCESS.md",
      "The modes open and authzen",
      "How Pupitre checks the identity token, asks the PDP and applies the decision: the resource tree, the actions, the ceiling and the errors.", False),
@@ -59,10 +59,10 @@ PAGES = [
      "The assets, the deployment rules, the controls and the limits that are part of the design. To report a vulnerability, read the security policy.", True),
     ("operations.html", "Operations", "Operations", "docs/OPERATIONS.md",
      "Run it in production",
-     "The service, the network, the probes, the logs, the backup, the upgrade and the steps to find a problem.", True),
+     "The service, the probes, the logs, the stores, the runner node, the upgrade and the steps to find a problem.", True),
     ("specification.html", "Specification", "Specification", "docs/SPECIFICATION.md",
      "The public specification",
-     "The eight parts of the specification of Pupitre: the model, the access rules, the runner, the API, the configuration, the security and the delivery.", False),
+     "The twelve parts of the specification of Pupitre: the overview, the folder and the storage, the access rules, the runs, the API, the configuration, the security, the delivery, the safe subset, the plan, the SSH key in the page, and the page.", False),
     ("reference.html", "Configuration reference", "Reference", "docs/configuration-reference.md",
      "Generated from the code",
      "Each key with its type, its range and its forms. The program makes this page from its table of keys.", True),
@@ -72,21 +72,29 @@ PAGES = [
      "Build, test and release",
      "The scripts, the checks, the dependencies and the steps of a release.", False),
     ("spec-01.html", "Specification, part 1: Overview", "Part 1", "docs/01-overview.md",
-     "Part 1 of the specification", "Purpose, scope, architecture, crates, terms and fixed decisions.", False),
-    ("spec-02.html", "Specification, part 2: Model and storage", "Part 2", "docs/02-model-and-storage.md",
-     "Part 2 of the specification", "Ids, documents, schemas, layers, the Store contract, the two backends and the secrets.", False),
+     "Part 1 of the specification", "Purpose, scope, the two storage profiles, architecture, crates, terms and fixed decisions.", False),
+    ("spec-02.html", "Specification, part 2: The Ansible folder and the storage", "Part 2", "docs/02-folder-and-storage.md",
+     "Part 2 of the specification", "The layout of an Ansible folder, the file classes, the edit of one value and the two storage profiles.", False),
     ("spec-03.html", "Specification, part 3: Access", "Part 3", "docs/03-access.md",
      "Part 3 of the specification", "The two access modes, the resource tree, the actions and the questions of each route.", False),
-    ("spec-04.html", "Specification, part 4: Runner and commands", "Part 4", "docs/04-runner-and-commands.md",
-     "Part 4 of the specification", "Runs, the snapshot, the child process, the guard of an apply and the commands.", False),
-    ("spec-05.html", "Specification, part 5: API and page", "Part 5", "docs/05-api.md",
-     "Part 5 of the specification", "The listeners, the routes, the bodies, the errors and the pages.", False),
+    ("spec-04.html", "Specification, part 4: Runs", "Part 4", "docs/04-runs.md",
+     "Part 4 of the specification", "Check and Apply, the host locks, the command, the sandbox, the SSH broker and the signer.", False),
+    ("spec-05.html", "Specification, part 5: API", "Part 5", "docs/05-api.md",
+     "Part 5 of the specification", "The listeners, the routes, the bodies and the errors.", False),
     ("spec-06.html", "Specification, part 6: Configuration", "Part 6", "docs/06-configuration.md",
      "Part 6 of the specification", "The file, the blocks, the checks, the contradictions, the command line, the logs and the metrics.", False),
     ("spec-07.html", "Specification, part 7: Security and limits", "Part 7", "docs/07-security-and-limits.md",
      "Part 7 of the specification", "Threats, controls, headers, the limits and what Pupitre does not protect.", False),
     ("spec-08.html", "Specification, part 8: Delivery", "Part 8", "docs/08-delivery.md",
      "Part 8 of the specification", "The build, the tests, the CI, the dependencies and the release.", False),
+    ("spec-09.html", "Specification, part 9: The safe subset of Ansible", "Part 9", "docs/09-safe-subset.md",
+     "Part 9 of the specification", "The rules that decide which files and tasks a run may use, and the Rules page.", False),
+    ("spec-10.html", "Specification, part 10: The plan and the sources of a variable", "Part 10", "docs/10-plan-and-sources.md",
+     "Part 10 of the specification", "The variables of a play, their sources, the matrix of the hosts and the problems of a run.", False),
+    ("spec-11.html", "Specification, part 11: The SSH key in the page", "Part 11", "docs/11-page-key.md",
+     "Part 11 of the specification", "The stored key, the signature in the page, the relay and the checks of the signer.", False),
+    ("spec-12.html", "Specification, part 12: The page", "Part 12", "docs/12-page.md",
+     "Part 12 of the specification", "The screens, the fields, the popups and the states of the page.", False),
 ]
 PAGE_OF_SOURCE = {p[3]: p[0] for p in PAGES if p[3]}
 
@@ -98,7 +106,7 @@ SECTION = {
     "specification.html": "reference.html",
     "development.html": "operations.html",
 }
-SECTION.update({f"spec-0{n}.html": "reference.html" for n in range(1, 9)})
+SECTION.update({f"spec-{n:02d}.html": "reference.html" for n in range(1, 13)})
 FAMILY_HOME = "https://procurauth.github.io/"
 FAMILY_LINKS = [
     ("Home", FAMILY_HOME),
@@ -380,8 +388,8 @@ THEME_ICON = (
     '<path d="M12 3.5a8.5 8.5 0 0 1 0 17z" fill="currentColor"/></svg>'
 )
 DEFAULT_DESCRIPTION = (
-    "Pupitre is a web console for the configuration of services on many hosts. It starts Ansible runs, a check first and "
-    "an apply second. It is one static binary with one HCL file."
+    "Pupitre is a web console for one Ansible folder. A person edits values and starts a Check or an Apply from the page. "
+    "The page signs each SSH login. It is one static binary with one HCL file."
 )
 
 
@@ -551,36 +559,62 @@ QUICKSTART = """curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/downl
 curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/download/v%(v)s/SHA256SUMS
 sha256sum --check --ignore-missing SHA256SUMS
 tar -xzf pupitre_%(v)s_linux_amd64.tar.gz
-pupitre_%(v)s_linux_amd64/pupitre print-reference --format hcl --profile local"""
+pupitre_%(v)s_linux_amd64/pupitre print-reference --format hcl --profile volume"""
 
-# The screenshots of the product: file, alt text, caption. A screenshot that has no file is left out of the page.
-SCREENSHOTS = [
-    ("hero.webp", "The page of a unit: each key with its value and the layer that gives it", "<strong>The unit page.</strong> Each key shows its value and the layer that gives it."),
-    ("environments.webp", "The list of environments", "<strong>Environments.</strong> The page lists the environments that the subject can see."),
-    ("unit-dark.webp", "The page of a unit in the dark theme", "<strong>Two themes.</strong> The page has a light theme and a dark theme."),
-    ("history.webp", "The history of versions of a unit", "<strong>History.</strong> Each save is a version. You can compare two versions."),
-    ("run-check.webp", "The record of a check run: one row for each host, the events and the output", "<strong>Check run.</strong> The page shows one row for each host, the events and the output."),
-    ("run-apply.webp", "The page that starts a check: the choice of hosts and a message", "<strong>Start a check.</strong> The person picks the hosts. The apply comes after a passed check."),
-    ("command.webp", "The form of a command with typed parameters and a confirmation", "<strong>Commands.</strong> A form from the typed parameters, with a confirmation."),
-    ("secrets.webp", "The secrets of a unit: names and fingerprints, never values", "<strong>Secrets.</strong> The page shows a fingerprint, never a value."),
-    ("access-refused.webp", "The refusal that the page shows when the PDP says no", "<strong>Refusal.</strong> The PDP refuses an action. The page shows the action."),
-    ("mobile.webp", "A unit at the width of a phone", "<strong>Narrow screens.</strong> The page has no horizontal scroll at 390 pixels."),
+# The screenshots of the product, in groups: file, alt text, caption. `tests/page/shots.py` writes the files. A screenshot that has no
+# file is left out of the page.
+SCREENSHOT_GROUPS = [
+    ("Values and runs", [
+        ("hero.webp", "The page of a unit: the flow of its operations with its next steps, then its values as a text of HCL", "<strong>The unit page.</strong> The operations as a flow from left to right, the next steps, and the values as a text of HCL."),
+        ("environments.webp", "The start page: one card for each environment, with its newest runs", "<strong>Environments.</strong> Each environment that the subject can see, with its newest runs."),
+        ("environment.webp", "The page of an environment: each unit with its status, its last operations and its actions, and the latest runs", "<strong>Environment.</strong> The state of each unit, what ran last, and what needs you."),
+        ("environment-folds.webp", "The page of an environment with the fold sections Hosts, Common values and Secrets", "<strong>Fold sections.</strong> The hosts, the common values and the secrets open on the page of the environment."),
+        ("common.webp", "The common values of an environment as a text of HCL, with the newest version and the open panel Keys", "<strong>Common values.</strong> A text of HCL, its newest version, its history and the panel Keys."),
+        ("host.webp", "The drawer of a host: its address, its values, its free variables and the panel Effective", "<strong>Host.</strong> A drawer over the page: the values, the free variables and the panel Effective."),
+        ("history.webp", "The history of versions of the values of a unit, with the difference of two texts of HCL", "<strong>History.</strong> Each save is a version. You can compare the texts of two versions."),
+        ("check-panel.webp", "The panel Check and apply on the page of a unit: the choice of hosts and a message", "<strong>Start a check.</strong> The person picks the hosts. The apply comes after a passed check."),
+        ("run-check.webp", "The record of a check run: the status, one row for each host, the steps of the plan and the output", "<strong>Check run.</strong> The status, one row for each host, the steps of the plan and the output."),
+        ("run-plan.webp", "The tab Variables of the plan of a run: each variable with its value, its source and the count of steps", "<strong>Plan.</strong> Each variable of the code, with its value and its source."),
+        ("command.webp", "The panel of a command with typed parameters and a confirmation", "<strong>Commands.</strong> A form from the typed parameters, with a confirmation."),
+        ("unit-dark.webp", "The page of a unit in the dark theme, with a failed check in its flow", "<strong>Two themes.</strong> The page has a light theme and a dark theme."),
+        ("mobile.webp", "The side panel as a drawer at the width of a phone", "<strong>Narrow screens.</strong> The side panel is a drawer. The page has no horizontal scroll at 390 pixels."),
+    ]),
+    ("Playbooks and roles", [
+        ("playbooks.webp", "The playbooks and the roles of an environment, each with its state dot, its kind and its versions", "<strong>Playbooks.</strong> One list for the playbooks and the roles, each with its state."),
+        ("playbook-builder.webp", "The page Playbook in the mode builder: the steps, the form of one step and the YAML that Pupitre writes", "<strong>Builder.</strong> A form of steps. Pupitre writes the YAML next to it."),
+        ("playbook-downloads.webp", "The downloads of a playbook, with the form of a release asset of GitHub", "<strong>Downloads.</strong> A release asset of GitHub with its SHA-256. A step copies it to the hosts."),
+        ("file-editor.webp", "The editor of a file with variables in colour, with the list Variables of the references", "<strong>Files with variables.</strong> The references in colour, and the list of variables with their sources."),
+        ("playbook-raw.webp", "The page Playbook in the mode raw: the tree of the files and the YAML text", "<strong>Raw editor.</strong> The files of a playbook as a tree, with the YAML in colour."),
+        ("role.webp", "The page Role: the arguments of a role and the playbooks that use it", "<strong>Role.</strong> The arguments of a role, and the playbooks that use it."),
+        ("publish.webp", "The drawer Publish, tab Details: the draft, the published version and the message", "<strong>Publish.</strong> The draft, the published version and the message of the publication."),
+        ("publish-changes.webp", "The drawer Publish, tab Changes: the difference of each member of the draft", "<strong>Changes.</strong> The difference of each member, before the person publishes."),
+        ("import.webp", "The drawer Import: the entries of a folder, each with a dot, a reason and the button Skip", "<strong>Import.</strong> Each entry of a folder has a dot and a reason. A person skips a refused entry."),
+    ]),
+    ("Variables, secrets and rights", [
+        ("freevars-environment.webp", "The common values and the free variables of an environment, each as a text in colour", "<strong>Free variables.</strong> A text in the form of a .env file, under the values of the layer."),
+        ("freevars-unit.webp", "The free variables of a unit with the open panel Effective", "<strong>Effective.</strong> The panel shows each variable of the view and the layer that gives it."),
+        ("secrets.webp", "The secrets of an environment: the SSH key, the GitHub token, names and fingerprints, never values", "<strong>Secrets.</strong> The page shows a fingerprint, never a value."),
+        ("github-token.webp", "The form of the GitHub token with its fixed warning", "<strong>GitHub token.</strong> The form has a fixed warning. A classic token gets a second warning."),
+        ("restricted.webp", "The page of an environment for a subject with rights on one unit only", "<strong>Few rights.</strong> The server sends only the items that the subject can see."),
+        ("access-refused.webp", "The refusal that the page shows when the PDP says no", "<strong>Refusal.</strong> The PDP refuses an action. The page shows the action."),
+    ]),
 ]
+SCREENSHOTS = [item for _, items in SCREENSHOT_GROUPS for item in items]
 
 
 def overview() -> str:
     name = "index.html"
     description = DEFAULT_DESCRIPTION
     cards = [
-        ("M4 6h16M4 12h16M4 18h16", "Values in layers",
-         "A key gets its value from the schema default, the environment, the unit or the host. The last layer that gives a value wins, and the page shows which one.",
-         "architecture.html#the-documents-and-the-layers"),
-        ("M5 12l5 5L20 6", "A check, then an apply",
-         "A check run builds a snapshot and runs Ansible with check and diff. An apply needs a check of the same snapshot hash, used one time.",
-         "architecture.html#the-runner"),
-        ("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "No program in the store",
-         "Only the configuration file lists the playbooks and the commands. No document names a program. A person who edits values cannot add a key.",
-         "security.html#the-controls"),
+        ("M4 6h16M4 12h16M4 18h16", "One Ansible folder",
+         "Pupitre reads the folder as it is and adds no format of its own. A value goes to its file when you leave the field.",
+         "architecture.html#the-ansible-folder"),
+        ("M5 12l5 5L20 6", "Check and Apply",
+         "A Check runs Ansible with check and diff. An Apply needs no Check before it. Each run is in a sandbox, on a copy of the files.",
+         "architecture.html#the-path-of-a-run"),
+        ("M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z", "The page signs",
+         "The server holds no private SSH key. The page signs each SSH login. The page must stay open during a run.",
+         "architecture.html#the-page-signs"),
     ]
     card_html = "".join(
         f'<a class="card" href="{href}"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" '
@@ -588,43 +622,43 @@ def overview() -> str:
         for path, title, text, href in cards
     )
     features = [
-        ("Values", "Four layers: the schema default, the environment, the unit and the host. Each value has a type and a range from the schema."),
-        ("Schemas", "A schema is a file that the configuration names. It lists the keys of a unit. A person who edits values cannot add a key."),
-        ("Runs", "A check run builds a snapshot, hashes it and runs ansible-playbook with check and diff. An apply run needs a passed check of the same hash."),
-        ("Commands", "Named actions of the configuration file, with typed parameters. A person launches them by hand, on chosen hosts."),
-        ("Secrets", "Write-only values with a fingerprint. The runner gives them to a playbook as files on a tmpfs, and it scrubs the output."),
-        ("Stores", "A folder (files) with a lock and a history, or PostgreSQL. The commands export and copy-store move documents. The command import makes documents from an Ansible inventory."),
+        ("Folder", "One Ansible folder as it is: inventories, group_vars, host_vars, playbooks, roles and ansible.cfg. The page edits one value at a time and keeps a version of each file."),
+        ("Runs", "A Check or an Apply of one playbook on the selected hosts of one inventory. The two have no order. Host locks stop two Applies on one host."),
+        ("Safe subset", "Pupitre refuses files that use forms outside a closed subset of Ansible. A refused file blocks only the pairs that use it."),
+        ("SSH", "The page signs each SSH login. The server holds no private key. The broker checks pinned host keys and offers the post-quantum key exchange first."),
+        ("Stores", "The profile volume serves a folder with a SQLite file. The profile postgres keeps files and runs in PostgreSQL and serves two instances or more."),
         ("Access", "The mode authzen checks an identity token and asks a PDP. The mode open needs a proxy that signs users in."),
         ("Configuration", "One HCL file with a closed schema. A mistake stops the start. The command print-config shows each value and its source."),
         ("Operation", "JSON logs, Prometheus metrics, an OTLP exporter of traces and a second port for the probes."),
         ("Page", "Plain JavaScript, HTML and CSS with no framework and no build step. No request goes to another origin."),
     ]
     rows = "".join(f'<tr><th scope="row">{a}</th><td data-label="What Pupitre does">{b}</td></tr>' for a, b in features)
-    present = [item for item in SCREENSHOTS if has_image(item[0])]
-    if present:
+    groups = []
+    groups = [(title, items) for title, items in groups if items]
+    if groups:
+        blocks = "".join(
+            f'    <h3 class="shots-group">{title}</h3>\n    <div class="shots">' + "".join(figure(*item) for item in items) + "</div>\n"
+            for title, items in groups
+        )
         shots_section = (
             '<section class="section" aria-labelledby="see-h">\n  <div class="wrap">\n'
             '    <div class="section-head"><h2 id="see-h">See it</h2>\n'
-            '    <p>Each picture comes from a live copy of the product, with synthetic data. Nothing is mocked.</p></div>\n'
-            '    <div class="shots">' + "".join(figure(*item) for item in present) + "</div>\n  </div>\n</section>\n"
+            '    <p>Each picture shows the page of the product with synthetic data. A test server gives the data.</p></div>\n'
+            + blocks + "  </div>\n</section>\n"
         )
     else:
         shots_section = ""
-    hero_alt = SCREENSHOTS[0][1]
-    if has_image("hero.webp"):
-        hero_media = figure("hero.webp", hero_alt, "A unit of a demo environment, with synthetic data.")
-    else:
-        hero_media = panel("layers.svg", "The four layers of a value: the schema default, the environment, the unit and the host", "<strong>Four layers.</strong> The last layer that gives a value wins.")
+    hero_media = ""
     return (
         head(name, "Pupitre", description)
         + header(name)
         + f"""<section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div>
-      <p class="eyebrow"><span class="badge">Version {VERSION}</span> Configuration and Ansible runs for services on many hosts</p>
+      <p class="eyebrow"><span class="badge">Version {VERSION}</span> A web console for one Ansible folder</p>
       <h1 id="hero-title">Pupitre</h1>
-      <p class="promise">Values in layers, one static binary and one HCL file.</p>
-      <p class="sub">The console runs only the playbooks and the commands that the configuration file lists. No document of the store names a program. It is for teams that deploy services with Ansible.</p>
+      <p class="promise">One Ansible folder, one static binary and one HCL file.</p>
+      <p class="sub">Edit the values of your Ansible folder in a page. Start a Check or an Apply of one playbook on chosen hosts. The page signs each SSH login, so the server holds no private key.</p>
       <div class="btn-row">
         <a class="btn primary" href="getting-started.html">Get started</a>
         <a class="btn" href="{REPO_URL}/releases/latest">Download v{VERSION}</a>
@@ -637,18 +671,14 @@ def overview() -> str:
 <section class="section" aria-labelledby="why-h">
   <div class="wrap">
     <div class="section-head"><h2 id="why-h">Changes that stay under control</h2>
-    <p>Pupitre keeps the values of services and starts the runs. It keeps the rules in one place, and it keeps them strict.</p></div>
+    <p>Pupitre edits the files of one Ansible folder and starts the runs. It keeps the rules in one place, and it keeps them strict.</p></div>
     <div class="grid c3">{card_html}</div>
   </div>
 </section>
 <section class="section alt" aria-labelledby="how-h">
   <div class="wrap">
     <div class="section-head"><h2 id="how-h">How it works</h2>
-    <p>Pupitre is one static binary. The page is inside. Only the runner node builds snapshots and starts Ansible.</p></div>
-    {panel("architecture.svg", "Architecture of Pupitre: the browser, the edge, the single binary with the HTTP server, the access guard, the catalog, the store and the runner, and the managed hosts", "<strong>The single binary.</strong> The HTTP server, the access guard, the catalog, the store and the runner are in one program.")}
-    {panel("layers.svg", "The four layers of a value: the schema default, the environment, the unit and the host", "<strong>Four layers.</strong> The last layer that gives a value wins. The page shows the value and the layer. <a href='architecture.html#the-documents-and-the-layers'>Read the rules</a>.")}
-    {panel("run-flow.svg", "The run flow: a request, the queue, the lease, the snapshot and the check run, then the guard and the apply run", "<strong>A check, then an apply.</strong> The apply needs a check of the same snapshot hash. <a href='architecture.html#the-runner'>Read the steps</a>.")}
-    {panel("access-model.svg", "The resource tree of the access model: service, environment, unit and host, with the actions and the question to the PDP", "<strong>The access model.</strong> A grant on an environment covers its units and hosts. <a href='access.html'>Read the rules</a>.")}
+    <p>Pupitre is one static binary. The page is inside. Only the runner node starts Ansible.</p></div>
   </div>
 </section>
 {shots_section}<section class="section alt" aria-labelledby="features-h">
@@ -660,7 +690,7 @@ def overview() -> str:
 <section class="section" aria-labelledby="run-h">
   <div class="wrap narrow">
     <div class="section-head"><h2 id="run-h">Try it in ten minutes</h2>
-    <p>Download the archive and check it. The <a href="getting-started.html">guide</a> has each step, with an example of synthetic schemas and playbooks.</p></div>
+    <p>Download the archive and check it. The <a href="getting-started.html">guide</a> has each step, with an example folder.</p></div>
     <div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: quick start"><code>{html.escape(QUICKSTART % {"v": VERSION}, quote=False)}</code></pre></div>
     <div class="btn-row"><a class="btn primary" href="getting-started.html">Open the guide</a><a class="btn" href="configuration.html">Read the configuration</a></div>
   </div>

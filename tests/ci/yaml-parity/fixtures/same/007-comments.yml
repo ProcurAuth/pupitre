@@ -1,0 +1,11 @@
+# top
+a: 1 # trailing
+# between
+b:   # after key
+  - x   # item
+  # inside
+  - y
+c: "has # inside"
+d: 'also # inside'
+e: not#comment
+# end

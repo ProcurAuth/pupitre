@@ -1,0 +1,192 @@
+{# Rendered per version (versions/<version>/config.hcl) and validated by that
+   version's binary before install, so a rollback also restores its config.
+   Every key is explicit. A secret is only a <name>_file path. The block
+   "specific" is last (spec section 18, docs/configuration-common.md). #}
+{% set secrets = proxy_service_root ~ '/secrets' %}
+{% macro b(value) %}{{ 'true' if value else 'false' }}{% endmacro %}
+# Managed by Ansible (deploy/ansible, role proxy_service). Do not edit on the host.
+
+runtime {
+  mode   = "{{ proxy_service_mode }}"
+  zone = "{{ proxy_service_zone }}"
+  server = "{{ proxy_service_server_name }}"
+}
+
+server {
+  trusted_proxies = {{ proxy_service_trusted_proxies | to_json }}
+  shutdown_grace  = "{{ proxy_service_shutdown_grace }}"
+}
+
+http {
+  listen                = "{{ proxy_service_http_listen }}"
+  documentation_enabled = {{ b(proxy_service_http_documentation_enabled) }}
+}
+
+grpc {
+  listen             = "{{ proxy_service_grpc.listen }}"
+  keepalive_interval = "{{ proxy_service_grpc.keepalive_interval }}"
+  keepalive_timeout  = "{{ proxy_service_grpc.keepalive_timeout }}"
+  max_message_bytes  = {{ proxy_service_grpc.max_message_bytes }}
+  public_endpoint    = "{{ proxy_service_grpc.public_endpoint }}"
+}
+
+auth {
+  allowed_plans    = {{ proxy_service_allowed_plans | to_json }}
+  refresh_interval = "{{ proxy_service_auth_refresh_interval }}"
+  max_staleness    = "{{ proxy_service_auth_max_staleness }}"
+}
+
+mongo {
+  auth                       = "PASSWORD"
+  host                       = "{{ proxy_service_mongo.host }}"
+  port                       = {{ proxy_service_mongo.port }}
+  database                   = "{{ proxy_service_mongo.database }}"
+  api_keys_collection        = "{{ proxy_service_mongo.api_keys_collection }}"
+  plans_collection           = "{{ proxy_service_mongo.plans_collection }}"
+  username_file              = "{{ secrets }}/mongo_username"
+  password_file              = "{{ secrets }}/mongo_password"
+  client_pem_file            = "{{ secrets }}/mongo/mongodb.pem"
+  ca_file                    = "{{ secrets }}/mongo/ca.crt"
+  allow_invalid_certificates = {{ b(proxy_service_mongo.allow_invalid_certificates) }}
+  allow_invalid_hostnames    = {{ b(proxy_service_mongo.allow_invalid_hostnames) }}
+  timeout                    = "{{ proxy_service_mongo_timeout }}"
+}
+
+clickhouse {
+  auth              = "CERTIFICATE"
+  host              = "{{ proxy_service_clickhouse.host }}"
+  port              = {{ proxy_service_clickhouse.port }}
+  database          = "{{ proxy_service_clickhouse.database }}"
+  credits_table     = "{{ proxy_service_clickhouse.credits_table }}"
+  stream_logs_table = "{{ proxy_service_clickhouse.stream_logs_table }}"
+  username_file     = "{{ secrets }}/clickhouse_username"
+  client_cert_file  = "{{ secrets }}/clickhouse/client.crt"
+  client_key_file   = "{{ secrets }}/clickhouse/client.key"
+  ca_file           = "{{ secrets }}/clickhouse/authority_ca.crt"
+  verify_tls        = {{ b(proxy_service_clickhouse.verify_tls) }}
+  timeout           = "{{ proxy_service_clickhouse_timeout }}"
+}
+
+credits {
+  resync_interval = "{{ proxy_service_credits_resync_interval }}"
+  max_staleness   = "{{ proxy_service_credits_max_staleness }}"
+  batch_size      = {{ proxy_service_credits_batch_size }}
+  unit            = "transaction"
+  charge_credits  = {{ proxy_service_credits_charge_credits }}
+  charge_units    = 1
+}
+
+billing {
+  unavailable_timeout = "{{ proxy_service_billing_unavailable_timeout }}"
+  workers             = {{ proxy_service_billing_workers }}
+  mode                = "per_delivery"
+}
+
+kafka {
+  brokers               = {{ proxy_service_kafka.brokers | to_json }}
+  topic                 = "{{ proxy_service_kafka.topic }}"
+  ca_file               = "{{ secrets }}/kafka/authority_ca.crt"
+  client_cert_file      = "{{ secrets }}/kafka/client.crt"
+  client_key_file       = "{{ secrets }}/kafka/client.key"
+  verify_hostname       = {{ b(proxy_service_kafka.verify_hostname) }}
+  local_line_capacity  = {{ proxy_service_kafka_local_line_capacity }}
+  events_line_capacity = {{ proxy_service_kafka_events_line_capacity }}
+  max_inflight          = {{ proxy_service_kafka_max_inflight }}
+  timeout               = "{{ proxy_service_kafka_timeout }}"
+}
+
+sessions {
+  max_per_user           = {{ proxy_service_sessions.max_per_user }}
+  max_per_ip             = {{ proxy_service_sessions.max_per_ip }}
+  write_timeout          = "{{ proxy_service_sessions.write_timeout }}"
+  subscribe_timeout      = "{{ proxy_service_sessions.subscribe_timeout }}"
+  workers                = {{ proxy_service_sessions.workers }}
+  line_max_bytes        = {{ proxy_service_sessions.line_max_bytes }}
+  total_line_max_bytes  = {{ proxy_service_sessions.total_line_max_bytes }}
+  control_line_capacity = {{ proxy_service_sessions.control_line_capacity }}
+}
+
+filters {
+  max_items_per_filter = {{ proxy_service_filters_max_items_per_filter }}
+}
+
+otel {
+  enabled          = {{ b(proxy_service_otel.enabled) }}
+  session_window   = "{{ proxy_service_otel_session_window }}"
+  delivery_spans   = {{ b(proxy_service_otel_delivery_spans) }}
+  otlp_endpoint    = "{{ proxy_service_otel.endpoint }}"
+  ca_file          = "{{ secrets }}/otel/authority_ca.crt"
+  client_cert_file = "{{ secrets }}/otel/client.crt"
+  client_key_file  = "{{ secrets }}/otel/client.key"
+  server_name      = "{{ proxy_service_otel.server_name }}"
+}
+
+metrics {
+  ws_push_interval = "{{ proxy_service_metrics_ws_push_interval }}"
+}
+
+logging {
+  level                    = "{{ proxy_service_logging_level }}"
+  connected_users_interval = "{{ proxy_service_connected_users_log_interval }}"
+}
+
+upstream {
+  connect_timeout      = "{{ proxy_service_upstream_connect_timeout }}"
+  reconnect_initial    = "{{ proxy_service_upstream_reconnect_initial }}"
+  reconnect_max        = "{{ proxy_service_upstream_reconnect_max }}"
+  reconnect_multiplier = {{ proxy_service_upstream_reconnect_multiplier }}
+  min_healthy          = {{ _proxy_service_upstreams | length }}
+  unhealthy_grace      = "{{ proxy_service_upstream_unhealthy_grace }}"
+  ping_interval        = "{{ proxy_service_upstream_ping_interval }}"
+  ping_timeout         = "{{ proxy_service_upstream_ping_timeout }}"
+{% for upstream in _proxy_service_upstreams %}
+
+  endpoint "{{ upstream.name }}" {
+    url                     = "{{ upstream.endpoint }}"
+    zone                  = "{{ upstream.zone }}"
+    token_file              = "{{ secrets }}/arb_grpc_api_key"
+    auth_header             = "{{ proxy_service_upstream_auth_header }}"
+    max_channels            = {{ proxy_service_upstream_max_channels }}
+    max_streams_per_channel = {{ proxy_service_upstream_max_streams_per_channel }}
+    decode_limit_bytes      = {{ proxy_service_upstream_decode_limit_bytes }}
+    stream_window_bytes     = {{ proxy_service_upstream_stream_window_bytes }}
+    connection_window_bytes = {{ proxy_service_upstream_connection_window_bytes }}
+  }
+{% endfor %}
+}
+
+specific {
+  dispatch_line_capacity         = {{ proxy_service_dispatch_line_capacity }}
+  grpc_max_streams_per_connection = {{ proxy_service_grpc_max_streams_per_connection }}
+
+  alts {
+    url         = "{{ proxy_service_alts_url }}"
+    jwt_file    = "{{ secrets }}/alt_jwt_secret"
+    timeout     = "{{ proxy_service_alts_timeout }}"
+    retry_count = {{ proxy_service_alts_retry_count }}
+    retry_delay = "{{ proxy_service_alts_retry_delay }}"
+  }
+
+  filters {
+    max_signers {
+      enable   = {{ b(proxy_service_specific_filters.max_signers.enable) }}
+      include  = {{ proxy_service_specific_filters.max_signers.include }}
+      required = {{ proxy_service_specific_filters.max_signers.required }}
+      exclude  = {{ proxy_service_specific_filters.max_signers.exclude }}
+      total    = {{ proxy_service_specific_filters.max_signers.total }}
+    }
+
+    zones {
+      enable = {{ b(proxy_service_specific_filters.zones_enable) }}
+    }
+
+    lookup_tables {
+      enable = {{ b(proxy_service_specific_filters.lookup_tables_enable) }}
+    }
+  }
+
+  # The endpoint of this host is the default zone of the proxy.
+  endpoint "{{ inventory_hostname }}" {
+    default = true
+  }
+}

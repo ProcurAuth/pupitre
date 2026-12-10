@@ -1,0 +1,167 @@
+---
+# Safety of the rollout: when a host does not become ready, the rescue restores
+# what ran before, and the play stops (serial: 1, max_fail_percentage: 0). The
+# play does not restart the next hosts, but the preparation pass already wrote
+# their new files (note N58).
+# - New version: current points to the previous version again, and the rescue
+#   restores the copy of its config when prepare.yml made one.
+# - Same version: the rescue restores the copy of the config that prepare.yml made.
+# - First install: there is nothing to restore.
+- name: Activate the proxy
+  when: not _proxy_service_skip_runtime
+  block:
+    - name: Enable the service at boot
+      ansible.builtin.systemd_service:
+        name: "{{ proxy_service_service_name }}"
+        enabled: true
+
+    - name: Read the service state
+      ansible.builtin.command:
+        argv: [systemctl, is-active, "{{ proxy_service_service_name }}"]
+      register: _proxy_service_active
+      changed_when: false
+      failed_when: false
+      check_mode: false
+
+    # A unit that is not active can be in a restart loop after the exit code 1.
+    # The restart below then adds one more start, and systemd refuses a start
+    # after StartLimitBurst (default 5) starts in StartLimitIntervalSec (default
+    # 10 s). This command sets the start counter to zero and clears the state
+    # "failed". Check mode skips it.
+    - name: Clear the failed state and the start counter of a service that is not active
+      ansible.builtin.command:
+        argv: [systemctl, reset-failed, "{{ proxy_service_service_name }}"]
+      changed_when: false
+      when: _proxy_service_active.stdout != 'active'
+
+    # A unit that stopped with the exit code 2 (configuration error) is in the
+    # state "failed" (RestartPreventExitStatus=2): it is not active, so it restarts.
+    - name: Restart the service (graceful SIGTERM drain, then start)
+      ansible.builtin.systemd_service:
+        name: "{{ proxy_service_service_name }}"
+        state: restarted
+      register: _proxy_service_restart
+      when: _proxy_service_restart_needed or _proxy_service_active.stdout != 'active'
+
+    - name: Wait for readiness
+      ansible.builtin.uri:
+        url: "http://127.0.0.1:{{ _proxy_service_listen_port }}/_internal/ready"
+        status_code: 200
+      register: _proxy_service_ready
+      until: _proxy_service_ready.status == 200
+      retries: "{{ proxy_service_ready_timeout_seconds | int }}"
+      delay: 1
+      when: not ansible_check_mode
+
+    # Only a restart proves that the config on disk starts.
+    - name: Delete the copy of the previous configuration (the start succeeded)
+      ansible.builtin.file:
+        path: "{{ _proxy_service_version_dir }}/config.hcl.rollback"
+        state: absent
+      when: _proxy_service_restart is changed
+
+  rescue:
+    - name: Read the previous version
+      ansible.builtin.slurp:
+        src: "{{ proxy_service_root }}/previous"
+      register: _proxy_service_previous
+      failed_when: false
+
+    # New version: the previous version, when there is one. Same version: the
+    # current version. First install: none ('').
+    - name: Choose the version to go back to
+      ansible.builtin.set_fact:
+        _proxy_service_back_version: >-
+          {{ ((_proxy_service_previous.content | b64decode | trim) if _proxy_service_previous.content is defined else '')
+             if _proxy_service_switch.changed else _proxy_service_version_dir }}
+
+    - name: Read the copy of the configuration that this version used before
+      ansible.builtin.stat:
+        path: "{{ _proxy_service_back_version }}/config.hcl.rollback"
+        get_checksum: false
+      register: _proxy_service_config_copy
+      when: _proxy_service_back_version | length > 0
+
+    - name: Note what goes back
+      ansible.builtin.set_fact:
+        _proxy_service_back_to_version: "{{ _proxy_service_switch.changed and _proxy_service_back_version | length > 0 }}"
+        _proxy_service_back_config: "{{ _proxy_service_config_copy.stat.exists | default(false) }}"
+
+    - name: Go back to the previous version or configuration
+      when: _proxy_service_back_to_version or _proxy_service_back_config
+      block:
+        - name: Point current back at the previous version
+          ansible.builtin.file:
+            src: "{{ _proxy_service_back_version }}"
+            dest: "{{ proxy_service_root }}/current"
+            state: link
+            force: true
+          when: _proxy_service_back_to_version
+
+        - name: Restore the previous-version marker
+          ansible.builtin.copy:
+            content: "{{ _proxy_service_previous_before.content | b64decode }}"
+            dest: "{{ proxy_service_root }}/previous"
+            owner: root
+            group: root
+            mode: "0644"
+          when:
+            - _proxy_service_back_to_version
+            - _proxy_service_previous_before.content is defined
+
+        - name: Drop the previous-version marker (there was none before)
+          ansible.builtin.file:
+            path: "{{ proxy_service_root }}/previous"
+            state: absent
+          when:
+            - _proxy_service_back_to_version
+            - _proxy_service_previous_before.content is not defined
+
+        - name: Put the copy of the previous configuration back
+          ansible.builtin.copy:
+            src: "{{ _proxy_service_back_version }}/config.hcl.rollback"
+            dest: "{{ _proxy_service_back_version }}/config.hcl"
+            remote_src: true
+            owner: root
+            group: "{{ proxy_service_user }}"
+            mode: "0440"
+          when: _proxy_service_back_config
+
+        # systemd counts each start: more than StartLimitBurst (default 5) starts
+        # in StartLimitIntervalSec (default 10 s) stop the unit. The restarts of
+        # Restart=on-failure and the restart below can pass this limit. This
+        # command sets the counter to zero and clears the state "failed".
+        - name: Clear the failed state and the start counter of the service
+          ansible.builtin.command:
+            argv: [systemctl, reset-failed, "{{ proxy_service_service_name }}"]
+          changed_when: false
+
+        - name: Restart on the previous version or configuration
+          ansible.builtin.systemd_service:
+            name: "{{ proxy_service_service_name }}"
+            state: restarted
+
+        - name: Wait for readiness of the previous version or configuration
+          ansible.builtin.uri:
+            url: "http://127.0.0.1:{{ _proxy_service_listen_port }}/_internal/ready"
+            status_code: 200
+          register: _proxy_service_rollback_ready
+          until: _proxy_service_rollback_ready.status == 200
+          retries: "{{ proxy_service_ready_timeout_seconds | int }}"
+          delay: 1
+          when: not ansible_check_mode
+
+        - name: Delete the copy of the previous configuration (it started again)
+          ansible.builtin.file:
+            path: "{{ _proxy_service_back_version }}/config.hcl.rollback"
+            state: absent
+          when: _proxy_service_back_config
+
+    - name: Stop the rollout
+      ansible.builtin.fail:
+        msg: >-
+          {{ version }} did not become ready on {{ inventory_hostname }} ({{ _proxy_service_back_outcome }}).
+          Check: journalctl -u {{ proxy_service_service_name }} -n 200
+      vars:
+        _proxy_service_back_outcome: >-
+          {% if _proxy_service_back_to_version %}rolled back to {{ _proxy_service_back_version }}{{ ' with its previous configuration' if _proxy_service_back_config else '' }}{% elif _proxy_service_back_config %}restored the previous configuration of {{ _proxy_service_back_version }}{% else %}no previous version or configuration to go back to{% endif %}

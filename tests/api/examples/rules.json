@@ -1,0 +1,26 @@
+{
+  "rules": [
+    {
+      "id": "A1",
+      "name": "...",
+      "why": "...",
+      "change": "...",
+      "files": [
+        "roles/web/tasks/legacy.yml"
+      ]
+    }
+  ],
+  "modules": [],
+  "lookups": [],
+  "forbidden_keywords": [],
+  "refused_variables": [],
+  "pupitre_variables": [],
+  "layout": {
+    "entries": [
+      {
+        "path": "ansible.cfg",
+        "meaning": "The settings of the folder."
+      }
+    ]
+  }
+}

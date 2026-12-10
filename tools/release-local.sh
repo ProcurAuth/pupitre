@@ -3,9 +3,9 @@
 # Release of Pupitre from a local machine (8.10). The workflow release.yaml makes the same release on GitHub.
 # A maintainer runs this script when the hosted CI is blocked. It needs no hosted CI.
 #
-# Use: tools/release-local.sh VERSION [--amd64-only] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]
+# Use: tools/release-local.sh VERSION [--arm64] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]
 #   VERSION            is x.y.z.
-#   --amd64-only       expects and releases the amd64 archive only (a person with no arm64 machine).
+#   --arm64            expects and releases the arm64 archive too. The default is the amd64 archive only.
 #   --partial-gate TEXT  skips scripts/check.sh. TEXT MUST NOT be empty. It says which checks ran on the commit and
 #                      which did not. The script writes it in the release notes under "Checks".
 #   --also-ran TEXT    adds TEXT to the section "Checks" of the notes. Use it to name the checks that a person ran
@@ -38,14 +38,14 @@ cd "$root"
 usage() { sed -n '2,/^set -euo/p' "$0" | grep '^#' | sed 's/^# \{0,1\}//'; }
 
 version=""
-arm64=true
+arm64=false
 partial=""
 has_partial=false
 also=""
 dry_run=false
 while [ "$#" -gt 0 ]; do
     case "$1" in
-        --amd64-only) arm64=false ;;
+        --arm64) arm64=true ;;
         --dry-run) dry_run=true ;;
         --partial-gate)
             [ "$#" -ge 2 ] || die "--partial-gate needs a text"
@@ -61,13 +61,13 @@ while [ "$#" -gt 0 ]; do
         -h | --help) usage; exit 0 ;;
         -*) die "unknown option: $1" ;;
         *)
-            [ -z "$version" ] || die "use: tools/release-local.sh VERSION [--amd64-only] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]"
+            [ -z "$version" ] || die "use: tools/release-local.sh VERSION [--arm64] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]"
             version="$1"
             ;;
     esac
     shift
 done
-[ -n "$version" ] || die "use: tools/release-local.sh VERSION [--amd64-only] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]"
+[ -n "$version" ] || die "use: tools/release-local.sh VERSION [--arm64] [--partial-gate TEXT] [--also-ran TEXT] [--dry-run]"
 if [ "$has_partial" = true ]; then
     [ -n "$(printf '%s' "$partial" | tr -d '[:space:]')" ] || die "--partial-gate needs a text that is not empty"
 fi
@@ -116,7 +116,7 @@ case "$(uname -m)" in
     *) die "unsupported architecture $(uname -m)" ;;
 esac
 if [ "$arm64" = true ]; then archs="amd64 arm64"; assets=3; else archs="amd64"; assets=2; fi
-case " $archs " in *" $host_arch "*) ;; *) die "this machine is $host_arch, and --amd64-only needs an amd64 machine" ;; esac
+case " $archs " in *" $host_arch "*) ;; *) die "this machine is $host_arch, and a release with no --arm64 needs an amd64 machine" ;; esac
 
 mkdir -p dist
 if [ ! -f "dist/pupitre_${version}_linux_${host_arch}.tar.gz" ]; then
@@ -149,7 +149,7 @@ tools/changelog-section.sh "$version" CHANGELOG.md >target/release-notes.md
         printf '\n%s\n' "$also"
     fi
     if [ "$arm64" = false ]; then
-        printf '\nThe arm64 archive is not built (no arm64 machine).\n'
+        printf '\nThe arm64 archive is not built.\n'
     fi
 } >>target/release-notes.md
 

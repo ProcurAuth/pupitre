@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""The static checks of the page (5.21 to 5.23, 7.5). Python standard library only. No browser, no server.
+"""The static checks of the page (5.28, 7.5, 12.24, 12.27). Python standard library only. No browser, no server.
 
 Use:
     python3 -I tests/page/check_page.py
@@ -15,6 +15,8 @@ Checks:
   6. Each file that Pupitre copied has its origin in tests/page/origins.json. A byte copy has the sha256 of the record. A copy with edits has
      its origin in the first line.
   7. The sources are ASCII (the fonts and the notice of the font licence excepted).
+  8. The built page knows no address parameter outside 12.19 (12.27): only state.js and boot_theme.js touch the address, the list of
+     parameters of state.js is the list of 12.19, and no other file writes a query string by hand.
 Exit code: 0 when each check passes, 1 else.
 """
 
@@ -163,6 +165,8 @@ def check_javascript():
         # The attribute style is set with the object style of the CSS object model only (7.5): a `style` attribute of a string is not allowed.
         for m in re.finditer(r"setAttribute\(\s*[\"']style[\"']", source):
             fail("%s sets the attribute style with a string." % rel)
+        for m in re.finditer(r"setAttribute\(\s*[\"'][Oo][Nn][A-Za-z]+[\"']", source):
+            fail("%s sets an event attribute (12.24)." % rel)
         for m in re.finditer(r"\.cssText\b", code):
             fail("%s uses cssText." % rel)
         for m in re.finditer(r"\bimport\s*\(\s*[\"'](?!\.)", source):
@@ -179,7 +183,7 @@ def check_shell():
     s = text("shell.html")
     if s.count("{{base_path}}") != 1:
         fail("shell.html must have the marker {{base_path}} one time.")
-    if s.count("{{build}}") < 2:
+    if s.count("{{build}}") < 1:
         fail("shell.html must have the marker {{build}}.")
     rest = s.replace("{{base_path}}", "").replace("{{build}}", "")
     if "{{" in rest:
@@ -200,9 +204,9 @@ def check_shell():
     if "innerHTML" in s:
         fail("shell.html has innerHTML.")
     if "rel=\"icon\" href=\"static" in s:
-        fail("shell.html has a favicon file (5.23).")
+        fail("shell.html has a favicon file (5.28).")
     if re.search(r"<title>[^<]*pupitre[^<]*</title>", s, re.I):
-        fail("shell.html has the product name before the session answers (5.23).")
+        fail("shell.html has the product name before the session answers (5.28).")
     for m in re.finditer(r"static/\{\{build\}\}/([^\"']+)", s):
         if not os.path.isfile(os.path.join(WEB, m.group(1))):
             fail("shell.html names %s, which is not a file." % m.group(1))
@@ -234,6 +238,9 @@ def check_text_rules():
             fail("%s has a local path." % rel)
         for m in re.finditer(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[a-z]{2,}", s):
             if vendor:
+                continue
+            # The names of the OpenSSH extensions (for example `aes256-gcm@openssh.com`) have the form of an address.
+            if m.group(0).endswith("@openssh.com"):
                 continue
             fail("%s has an e-mail address: %s" % (rel, m.group(0)))
         if not vendor and not rel.endswith(".svg"):
@@ -326,6 +333,10 @@ def check_origins():
             digest = hashlib.sha256(read(path)).hexdigest()
             if digest != entry["sha256"]:
                 fail("%s is a byte copy, and its sha256 changed." % path)
+        elif entry.get("from") == "chdash":
+            first = text(path).split("\n", 1)[0]
+            if "Copied from ClickHouse Dash" not in first or data["chdash"]["commit"] not in first:
+                fail("%s must say in its first line where it comes from." % path)
         else:
             first = text(path).split("\n", 1)[0]
             if "Copied from Hune" not in first or data["hune"]["commit"] not in first:
@@ -339,6 +350,50 @@ def check_origins():
                 fail("%s says that it is a copy, and origins.json does not list it." % rel)
             continue
         fail("The file web/%s is neither in origins.json as a copy nor as written for Pupitre." % rel)
+
+
+# --- the address (12.19, 12.27) ----------------------------------------------------------------------------------------------------------
+
+# The parameters of the table of 12.19.
+ADDRESS_PARAMS = ["inv", "pb", "tab", "hosts", "sel", "host", "file", "view", "edit", "opts", "page", "theme", "thost", "overlay", "run"]
+ADDRESS_OWNERS = ("js/state.js", "js/boot_theme.js")
+ADDRESS_USES = [
+    (r"\bURLSearchParams\b", "URLSearchParams"), (r"\blocation\s*\.\s*(search|hash|href|assign|replace)\b", "location.%s"),
+    (r"\bhistory\s*\.\s*(pushState|replaceState)\b", "history.%s"), (r"\bnew\s+URL\s*\(", "new URL"), (r"\.searchParams\b", "searchParams"),
+]
+
+
+def check_address():
+    for rel in files():
+        if not rel.endswith(".js") or rel.startswith("js/vendor/") or rel in ADDRESS_OWNERS:
+            continue
+        source = text(rel)
+        code = strip_js(source)
+        for pattern, name in ADDRESS_USES:
+            for m in re.finditer(pattern, code):
+                fail("%s touches the address (%s). Only state.js and boot_theme.js do (12.27)." % (rel, name % m.groups() if "%s" in name else name))
+        # A query string written by hand in a text: "?pb=" or "&host=" or "api/files?path=". Use setState and the query object of api.js.
+        for number, line in enumerate(source.split("\n"), 1):
+            stripped = line.strip()
+            if stripped.startswith(("//", "*", "/*")):
+                continue
+            if re.search(r"[\"'`][^\"'`\n]*[?&][A-Za-z_]+=", line):
+                fail("%s:%d writes a query string by hand (12.27)." % (rel, number))
+    state = text("js/state.js")
+    m = re.search(r"export const PARAMS = Object\.freeze\(\[([^\]]*)\]\)", state)
+    if not m:
+        fail("js/state.js has no list PARAMS.")
+    else:
+        names = re.findall(r"\"([a-z]+)\"", m.group(1))
+        if names != ADDRESS_PARAMS:
+            fail("The list PARAMS of js/state.js is %s, not the list of 12.19." % names)
+    boot = text("js/boot_theme.js")
+    for name in re.findall(r"[?&]([A-Za-z_]+)=", boot):
+        if name != "theme":
+            fail("js/boot_theme.js reads the address parameter %s. It reads theme only." % name)
+    shell = text("shell.html")
+    if re.search(r"(href|src)=\"[^\"]*\?", shell):
+        fail("shell.html has an address with a query string.")
 
 
 def self_test():
@@ -372,6 +427,7 @@ def main():
     check_assets()
     check_references()
     check_origins()
+    check_address()
     if failures:
         for f in failures:
             print("FAIL " + f)

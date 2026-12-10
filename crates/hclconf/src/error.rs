@@ -14,12 +14,21 @@ pub struct ConfigError {
     pub message: String,
     /// The line of the file, when the error has one.
     pub line: Option<u32>,
+    /// The line and the column (from 1) of a syntax error or of a duplicate attribute. `Display`
+    /// does not show it: the message of a syntax error already holds it.
+    pub position: Option<(u32, u32)>,
 }
 
 impl ConfigError {
     /// Make an error with an optional line.
     pub fn new(key: impl Into<String>, message: impl Into<String>, line: Option<u32>) -> Self {
-        Self { key: key.into(), message: message.into(), line }
+        Self { key: key.into(), message: message.into(), line, position: None }
+    }
+
+    /// The same error with the line and the column of its place in the text.
+    pub fn with_position(mut self, line: u32, column: u32) -> Self {
+        self.position = Some((line, column));
+        self
     }
 
     /// Make an error for a line of the file.
@@ -62,23 +71,38 @@ pub fn limit_errors(errors: Vec<ConfigError>) -> Vec<ConfigError> {
         *per_key.entry(error.key.as_str()).or_insert(0) += 1;
     }
     let mut seen: std::collections::HashMap<&str, usize> = std::collections::HashMap::new();
-    let mut kept: Vec<ConfigError> = Vec::new();
+    // Each entry is a real error, or the summary line of one key (`true`). A summary line is no error.
+    let mut kept: Vec<(ConfigError, bool)> = Vec::new();
     for error in &errors {
         let count = seen.entry(error.key.as_str()).or_insert(0);
         *count += 1;
         if *count <= MAX_ERRORS_PER_KEY {
-            kept.push(error.clone());
+            kept.push((error.clone(), false));
         }
         if *count == MAX_ERRORS_PER_KEY + 1 {
             let more = per_key.get(error.key.as_str()).copied().unwrap_or(0) - MAX_ERRORS_PER_KEY;
-            kept.push(ConfigError::file(format!("and {more} more errors")));
+            kept.push((ConfigError::file(format!("and {more} more errors")), true));
         }
     }
-    let real = kept.iter().filter(|e| !e.key.is_empty() || !e.message.starts_with("and ")).count();
+    let real = kept.iter().filter(|(_, summary)| !summary).count();
     if real <= MAX_ERRORS_PER_LIST {
-        return kept;
+        return kept.into_iter().map(|(e, _)| e).collect();
     }
-    let mut out: Vec<ConfigError> = kept.into_iter().take(MAX_ERRORS_PER_LIST).collect();
+    // The list keeps the first 100 real errors. The summary line of a key stays when its errors stay.
+    let mut out: Vec<ConfigError> = Vec::new();
+    let mut taken = 0;
+    for (error, summary) in kept {
+        if summary {
+            if taken <= MAX_ERRORS_PER_LIST {
+                out.push(error);
+            }
+            continue;
+        }
+        if taken < MAX_ERRORS_PER_LIST {
+            out.push(error);
+        }
+        taken += 1;
+    }
     out.push(ConfigError::file(format!("and {} more errors", real - MAX_ERRORS_PER_LIST)));
     out
 }
@@ -113,6 +137,21 @@ mod tests {
         let out = limit_errors(errors);
         assert_eq!(out.len(), 101);
         assert_eq!(out[100].to_string(), "and 30 more errors");
+    }
+
+    /// 6.28: the list holds 100 real errors. The summary line of a key is no error, so it takes no place.
+    #[test]
+    fn one_hundred_real_errors_with_summary_lines() {
+        let mut errors: Vec<ConfigError> = Vec::new();
+        for key in 0..20 {
+            for i in 0..12 {
+                errors.push(ConfigError::at(format!("k{key}"), format!("e{i}"), 1));
+            }
+        }
+        let out = limit_errors(errors);
+        let real = out.iter().filter(|e| !e.message.starts_with("and ")).count();
+        assert_eq!(real, 100);
+        assert_eq!(out.last().map(ToString::to_string).as_deref(), Some("and 100 more errors"));
     }
 
     #[test]

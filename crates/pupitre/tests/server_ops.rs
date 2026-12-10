@@ -1,40 +1,24 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The ops listener (5.20), the metrics (6.28), the catalog poll and the own writes (2.41), and
-//! the base path (5.2).
+//! The ops listener (5.27), the metrics (6.31), the poll of the volume (2.17) and the limits of
+//! the folder (2.30).
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod server_common;
-
-use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use pupitre::access::{AnyAccess, OpenAccess, Refusal};
-use pupitre_core::doc::DocKey;
 use pupitre_core::json::Json;
+use server_common::access_support::{Answer, Mode};
 use server_common::*;
 
-async fn eventually<F: Fn() -> bool>(what: &str, f: F) {
-    for _ in 0..200 {
-        if f() {
-            return;
-        }
-        tokio::time::sleep(Duration::from_millis(10)).await;
-    }
-    panic!("{what}");
-}
-
-fn env_bytes(label: &str) -> Vec<u8> {
-    format!("{{\n  \"format\": 1,\n  \"label\": \"{label}\"\n}}\n").into_bytes()
-}
-
 #[tokio::test]
-async fn livez_answers_ok_5_20() {
+async fn p5_27_livez_answers_ok_and_the_other_paths_are_not_found() {
     let f = open_fixture().await;
     let r = f.ops_get("/livez").await;
     assert_eq!((r.status, r.text().as_str()), (200, "ok"));
     let r = f.ops_get("/readyz").await;
     assert_eq!((r.status, r.text().as_str()), (200, "ok"));
-    // The routes of the ops listener have no base path and no token; other paths are 404.
+    // The routes of the ops listener have no base path and no token. Other paths give 404.
     assert_eq!(f.ops_get("/api/session").await.status, 404);
     assert_eq!(f.ops_get("/").await.status, 404);
     let r = send(f.ops, Req::post("/livez")).await;
@@ -45,51 +29,83 @@ async fn livez_answers_ok_5_20() {
     // The main listener has no ops route.
     assert_eq!(f.get("/livez").await.status, 404);
     assert_eq!(f.get("/metrics").await.status, 404);
+    // The ops listener asks for no token in the mode `authzen`, and it has no host check.
+    f.stop().await;
+    let f = start_fixture(Opts::authzen(|_| Answer::yes())).await;
+    assert_eq!(f.ops_get("/livez").await.status, 200);
+    let r = send_with_host(f.ops, "anything.example", Req::get("/readyz")).await;
+    assert_eq!(r.status, 200);
     f.stop().await;
 }
 
 #[tokio::test]
-async fn readyz_follows_the_three_checks_5_20() {
+async fn p5_27_readyz_gives_the_name_of_the_first_check_that_fails() {
     let f = open_fixture().await;
-    // The store check: a poll that fails makes the probe fail with the code of the check.
-    f.store.down.store(true, Ordering::SeqCst);
-    eventually("the probe fails", || !f.state.store_ok()).await;
+    f.state.set_store_ok(false);
     let r = f.ops_get("/readyz").await;
     assert_eq!((r.status, r.text().as_str()), (503, "store"));
     // The liveness probe is not affected.
     assert_eq!(f.ops_get("/livez").await.status, 200);
-    f.store.down.store(false, Ordering::SeqCst);
-    eventually("the probe recovers", || f.state.store_ok()).await;
+    f.state.set_store_ok(true);
     assert_eq!(f.ops_get("/readyz").await.status, 200);
-    // The runner node holds the lease `runner`.
-    f.state.set_runner_lease(false);
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_27_the_volume_check_follows_the_limits_of_2_30() {
+    let f = start_fixture(Opts::open().tweak(|s| s.folder_limits.max_volume_files = 8)).await;
+    f.write_file("playbooks/x1.yml", "---\n");
+    f.write_file("playbooks/x2.yml", "---\n");
+    f.state.volume.refresh(&f.state.files, &f.state.log).await.unwrap();
+    let r = f.ops_get("/readyz").await;
+    assert_eq!((r.status, r.text().as_str()), (503, "volume"));
+    // The page keeps the last good state.
+    assert_eq!(f.get("/api/tree").await.status, 200);
+    // The operator removes the files: the next scan is within the limits.
+    std::fs::remove_file(f.volume.join("playbooks/x1.yml")).unwrap();
+    std::fs::remove_file(f.volume.join("playbooks/x2.yml")).unwrap();
+    f.state.volume.refresh(&f.state.files, &f.state.log).await.unwrap();
+    assert_eq!(f.ops_get("/readyz").await.status, 200);
+    f.stop().await;
+}
+
+/// 5.27: the check `volume` applies to the profile `postgres` too: the model of the folder is within the limits of
+/// 2.30 in both profiles.
+#[tokio::test]
+async fn p5_27_the_volume_check_applies_to_the_profile_postgres_too() {
+    let tweak = |s: &mut pupitre::server::state::Settings| {
+        s.profile = pupitre::config::StorageProfile::Postgres;
+        s.folder_limits.max_volume_files = 8;
+    };
+    let f = start_fixture(Opts::open().tweak(tweak)).await;
+    f.write_file("playbooks/x1.yml", "---\n");
+    f.write_file("playbooks/x2.yml", "---\n");
+    f.state.volume.refresh(&f.state.files, &f.state.log).await.unwrap();
+    let r = f.ops_get("/readyz").await;
+    assert_eq!((r.status, r.text().as_str()), (503, "volume"));
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_27_the_runner_lease_check_is_for_a_node_that_executes() {
+    let execute = |s: &mut pupitre::server::state::Settings| s.runner_facts.as_mut().unwrap().execute = true;
+    let f = start_fixture(Opts::open().runner().tweak(execute)).await;
     let r = f.ops_get("/readyz").await;
     assert_eq!((r.status, r.text().as_str()), (503, "runner_lease"));
-    f.state.set_runner_lease(true);
+    f.state.set_runner_started(true);
+    assert_eq!(f.ops_get("/readyz").await.status, 200);
+    f.stop().await;
+    // An instance with `runner.execute = false` has no such check.
+    let f = start_fixture(Opts::open().runner()).await;
     assert_eq!(f.ops_get("/readyz").await.status, 200);
     f.stop().await;
 }
 
 #[tokio::test]
-async fn the_lease_check_is_for_the_runner_node_only_5_20() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let mut s = settings(false);
-    let mut r = runner();
-    r.execute = false;
-    s.runner = Some(r);
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    f.state.set_runner_lease(false);
-    assert_eq!(f.ops_get("/readyz").await.status, 200);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_pdp_outage_never_changes_readyz_5_20() {
-    let (f, fake) = fake_fixture().await;
-    fake.decide_with(|_, _, _| Err(Refusal::PdpUnavailable));
-    fake.set_access(Err(Refusal::PdpUnavailable));
-    let r = f.send(Req::get("/api/session").token(TOKEN_ALICE)).await;
+async fn p5_27_a_pdp_outage_never_changes_readyz() {
+    let f = start_fixture(Opts::authzen(|_| Answer::yes())).await;
+    f.pdp.as_ref().unwrap().set_mode(Mode::Status(500));
+    let r = f.as_user("alice", Req::get("/api/session")).await;
     assert_eq!(r.status, 503);
     assert_eq!(f.ops_get("/readyz").await.status, 200);
     assert_eq!(f.ops_get("/livez").await.status, 200);
@@ -99,366 +115,140 @@ async fn a_pdp_outage_never_changes_readyz_5_20() {
 }
 
 #[tokio::test]
-async fn a_load_above_a_limit_keeps_the_old_state_and_fails_the_probe_2_41() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let mut s = settings(false);
-    s.limits.max_environments = 2;
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    f.store.external_put(&DocKey::parse("environments/second").unwrap(), env_bytes("Second"));
-    eventually("the second environment", || f.state.catalog().environments().len() == 2).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 200);
-    // A third environment from another process goes above the limit.
-    f.store.external_put(&DocKey::parse("environments/third").unwrap(), env_bytes("Third"));
-    eventually("the probe fails", || !f.state.catalog().is_ready()).await;
-    let r = f.ops_get("/readyz").await;
-    assert_eq!((r.status, r.text().as_str()), (503, "catalog"));
-    // The page still shows the old state, and the event is in the log.
-    let list = f.get("/api/environments").await;
-    assert_eq!(list.member("items").as_array().unwrap().len(), 2);
-    let lines = f.log.events("catalog.limit_exceeded");
-    assert!(!lines.is_empty());
-    assert_eq!(lines[0].as_object().unwrap()["limit"], Json::str("limits.max_environments"));
-    assert_eq!(lines[0].as_object().unwrap()["level"], Json::str("error"));
-    // The other process removes the document: the next poll is within the limits.
-    f.store.external_remove(&DocKey::parse("environments/third").unwrap());
-    eventually("the probe recovers", || f.state.catalog().is_ready()).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 200);
-    f.stop().await;
-}
-
-/// 2.41: a Git pull adds a host file above `max_hosts_per_environment`. The catalog keeps the old
-/// state, and a write that adds a document gives `503 store_over_limit` with `retryable` false. A delete
-/// of a visible document goes through, so the operator can reduce the count. The next poll then
-/// loads the store again.
-#[tokio::test]
-async fn a_delete_reduces_a_store_above_a_limit_2_41() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let mut s = settings(false);
-    s.limits.max_hosts_per_environment = 3;
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 200);
-    // A fourth host file arrives in the store, outside the API.
-    let host_d = b"{\n  \"address\": \"203.0.113.13\",\n  \"format\": 1,\n  \"labels\": []\n}\n".to_vec();
-    f.store.external_put(&DocKey::parse("environments/production/hosts/host-d").unwrap(), host_d);
-    eventually("the probe fails", || !f.state.catalog().is_ready()).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 503);
-    // The extra document is not visible, the old state stays.
-    assert_eq!(f.get("/api/environments/production/hosts").await.member("items").as_array().unwrap().len(), 3);
-    assert_eq!(f.get("/api/environments/production/hosts/host-d").await.status, 404);
-
-    // A write that adds a document, or changes one, is refused. The error is not retryable and names the limit.
-    let host = f.get("/api/environments/production/hosts/host-a").await;
-    let body = r#"{"document":{"format":1,"address":"203.0.113.20","labels":[]}}"#;
-    let r = f.send(Req::put("/api/environments/production/hosts/host-e").create().json(body)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_over_limit"));
-    assert_eq!(r.json().as_object().unwrap()["retryable"], Json::Bool(false));
-    assert_eq!(r.json().as_object().unwrap()["limit"], Json::str("limits.max_hosts_per_environment"));
-    let r = f.send(Req::put("/api/environments/production/hosts/host-a").if_match(&host.etag()).json(body)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_over_limit"));
-    let r =
-        f.send(Req::post("/api/environments").json(r#"{"id":"staging","document":{"format":1,"label":"S"}}"#)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_over_limit"));
-    assert!(f.store.document(&DocKey::parse("environments/staging").unwrap()).is_none());
-
-    // A delete of a visible document goes through.
-    let victim = f.get("/api/environments/production/hosts/host-c").await;
-    let r = f.send(Req::delete("/api/environments/production/hosts/host-c").if_match(&victim.etag())).await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    // The next poll loads the store again: the catalog is ready, and the extra host is visible.
-    eventually("the probe recovers", || f.state.catalog().is_ready()).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 200);
-    let r = f.get("/api/environments/production/hosts/host-d").await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    // Within the limit again, a write works.
-    let r =
-        f.send(Req::post("/api/environments").json(r#"{"id":"staging","document":{"format":1,"label":"S"}}"#)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    f.stop().await;
-}
-
-/// 2.41: a delete of a document is allowed only for a catalog that was loaded. A store above a limit at
-/// start gives an empty catalog, and each write is refused with `store_over_limit`.
-#[tokio::test]
-async fn a_delete_is_refused_when_nothing_is_loaded_2_41() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    store.seed_doc(
-        "environments/second",
-        &pupitre_core::doc::Document::Environment(pupitre_core::doc::Environment { label: "Second".into() }),
+async fn p2_17_the_poll_task_loads_an_external_change_and_logs_it() {
+    let f = start_fixture(Opts::open().poll(Duration::from_millis(50))).await;
+    f.write_file("playbooks/external.yml", "---\n- hosts: all\n  tasks: []\n");
+    let state = f.state.clone();
+    eventually("the poll loads the file", || {
+        state.volume.current().model.playbooks.iter().any(|p| p.path.as_str() == "playbooks/external.yml")
+    })
+    .await;
+    let lines = f.events("file.changed");
+    assert!(
+        lines.iter().any(|l| l.as_object().unwrap()["path"].as_str() == Some("playbooks/external.yml")),
+        "{lines:?}"
     );
-    let mut s = settings(false);
-    s.limits.max_environments = 1;
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    assert_eq!(f.ops_get("/readyz").await.status, 503);
-    let r = f.send(Req::delete("/api/environments/second").if_match(&"a".repeat(64))).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_over_limit"));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_store_above_a_limit_at_start_does_not_stop_the_start_2_41() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    for id in ["second", "third"] {
-        store.seed_doc(
-            &format!("environments/{id}"),
-            &pupitre_core::doc::Document::Environment(pupitre_core::doc::Environment { label: id.into() }),
-        );
-    }
-    let mut s = settings(false);
-    s.limits.max_environments = 2;
-    // The start works: the catalog is empty and not ready.
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    let r = f.ops_get("/readyz").await;
-    assert_eq!((r.status, r.text().as_str()), (503, "catalog"));
-    assert_eq!(f.ops_get("/livez").await.status, 200);
-    assert_eq!(f.get("/api/environments").await.member("items").as_array().unwrap().len(), 0);
-    // A write cannot hold the limits on an empty state: it is refused.
-    let body = r#"{"id":"staging","document":{"format":1,"label":"S"}}"#;
-    let r = f.send(Req::post("/api/environments").json(body)).await;
-    assert_eq!((r.status, r.error().as_str()), (503, "store_over_limit"));
-    assert!(f.store.document(&DocKey::parse("environments/staging").unwrap()).is_none());
-    eventually("the poll writes the event", || !f.log.events("catalog.limit_exceeded").is_empty()).await;
-    // The store goes back within the limit: the next round loads it.
-    f.store.external_remove(&DocKey::parse("environments/third").unwrap());
-    eventually("the probe recovers", || f.state.catalog().is_ready()).await;
+    assert_eq!(lines[0].as_object().unwrap()["volume"].as_str(), Some("main"));
     assert_eq!(f.ops_get("/readyz").await.status, 200);
-    assert_eq!(f.get("/api/environments").await.member("items").as_array().unwrap().len(), 2);
     f.stop().await;
 }
 
 #[tokio::test]
-async fn the_metrics_of_6_28_have_the_text_format_0_0_4() {
+async fn p6_30_a_file_that_the_store_does_not_read_is_listed_in_rescan_rejected() {
+    let f = start_fixture(Opts::open().poll(Duration::from_millis(50))).await;
+    std::os::unix::fs::symlink("/etc/hostname", f.volume.join("playbooks/link.yml")).unwrap();
+    let state = f.state.clone();
+    eventually("the file is refused", || {
+        state.volume.current().model.refused.iter().any(|r| r.path == "playbooks/link.yml")
+    })
+    .await;
+    let lines = f.events("volume.rescan_rejected");
+    assert_eq!(lines.len(), 1, "one line for one change");
+    let m = lines[0].as_object().unwrap();
+    assert_eq!(m["path"].as_str(), Some("playbooks/link.yml"));
+    assert_eq!(m["volume"].as_str(), Some("main"));
+    // 6.30: `reason` is the id of the rule of 9.3 of the first problem of the file, not a Rust name.
+    assert_eq!(m["reason"].as_str(), Some("F1"));
+    // The refused file has a problem in the form of 9.12, with the rule F1.
+    let r = f.get("/api/rules").await;
+    let rules = r.member("rules");
+    let f1 =
+        rules.as_array().unwrap().iter().find(|x| x.as_object().unwrap()["id"].as_str() == Some("F1")).unwrap().clone();
+    assert_eq!(f1.as_object().unwrap()["files"], Json::Arr(vec![Json::str("playbooks/link.yml")]));
+    f.stop().await;
+}
+
+/// 6.30, 2.17: a poll that fails writes `volume.poll_failed` with the volume and the error. It never writes
+/// `runner.store_error`, the line of the runner loop.
+#[tokio::test]
+async fn p6_30_a_failed_poll_writes_volume_poll_failed_and_not_runner_store_error() {
+    let f = start_fixture(Opts::open().poll(Duration::from_millis(50))).await;
+    // A folder that the process cannot open: the walk of the poll fails.
+    use std::os::unix::fs::PermissionsExt;
+    let locked = f.volume.join("playbooks/locked");
+    std::fs::create_dir(&locked).unwrap();
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let state = f.state.clone();
+    eventually("the poll fails", || !state.store_ok()).await;
+    eventually("the line is written", || !f.events("volume.poll_failed").is_empty()).await;
+    let lines = f.events("volume.poll_failed");
+    let m = lines[0].as_object().unwrap();
+    assert_eq!(m["volume"].as_str(), Some("main"));
+    assert_eq!(m["level"].as_str(), Some("error"));
+    assert!(!m["error"].as_str().unwrap().is_empty());
+    assert!(f.events("runner.store_error").is_empty());
+    std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o755)).unwrap();
+    f.stop().await;
+}
+
+fn sample(text: &str, name: &str) -> Option<f64> {
+    text.lines().find(|l| l.starts_with(name)).and_then(|l| l.rsplit(' ').next()).and_then(|v| v.parse().ok())
+}
+
+#[tokio::test]
+async fn p6_31_the_metrics_have_each_family_and_count_the_requests() {
     let f = open_fixture().await;
-    f.get("/api/session").await;
-    f.get("/api/session").await;
-    f.get("/api/environments/production").await;
-    f.get("/api/environments/nothing").await;
-    f.get("/api/environments/production/units/relay/effective").await;
+    assert_eq!(f.get("/api/session").await.status, 200);
+    assert_eq!(f.get("/api/session").await.status, 200);
+    assert_eq!(f.get("/api/files").await.status, 400);
+    assert_eq!(f.get("/nothing").await.status, 404);
     let r = f.ops_get("/metrics").await;
     assert_eq!(r.status, 200);
     assert_eq!(r.header("content-type"), Some("text/plain; version=0.0.4; charset=utf-8"));
     let text = r.text();
-    // The label of the route is the pattern, never an id.
-    assert!(text.contains("pupitre_http_requests_total{route=\"GET /api/session\",status=\"200\"} 2"), "{text}");
-    assert!(text.contains("pupitre_http_requests_total{route=\"GET /api/environments/{e}\",status=\"200\"} 1"));
-    assert!(text.contains("pupitre_http_requests_total{route=\"GET /api/environments/{e}\",status=\"404\"} 1"));
-    assert!(!text.contains("production") && !text.contains("nothing"));
-    assert!(text.contains("pupitre_http_request_seconds_count{route=\"GET /api/session\"} 2"));
-    assert!(text.contains("pupitre_catalog_documents{kind=\"host\"} 3"));
-    assert!(text.contains("pupitre_catalog_documents{kind=\"unit\"} 1"));
-    assert!(text.contains("pupitre_catalog_documents{kind=\"environment\"} 1"));
-    assert!(text.contains("\npupitre_runs_queued 0\n"));
-    assert!(text.contains("\npupitre_runs_oldest_queued_seconds 0\n"));
-    assert!(text.contains("\npupitre_telemetry_spans_dropped_total 0\n"));
-    // Every sample of the main listener has a route label of the router or `unmatched`.
-    f.get("/api/does-not-exist").await;
-    let text = f.ops_get("/metrics").await.text();
-    assert!(text.contains("route=\"unmatched\""));
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_queued_gauges_follow_the_store_6_28() {
-    let f = open_fixture().await;
-    let mut old = run_record(
-        1,
-        pupitre_core::run::RunKind::Deploy,
-        pupitre_core::run::RunMode::Check,
-        pupitre_core::run::RunStatus::Queued,
-        "environment:production/unit:relay",
-        &["host-a"],
-    );
-    old.created_at = pupitre_core::time::UtcMillis(pupitre_core::time::UtcMillis::now().0 - 12_000);
-    f.store.seed_run(old);
-    let running = run_record(
-        2,
-        pupitre_core::run::RunKind::Deploy,
-        pupitre_core::run::RunMode::Check,
-        pupitre_core::run::RunStatus::Running,
-        "environment:production/unit:relay",
-        &["host-a"],
-    );
-    f.store.seed_run(running);
-    let text = f.ops_get("/metrics").await.text();
-    assert!(text.contains("\npupitre_runs_queued 1\n"), "{text}");
-    assert!(text.contains("\npupitre_runs_running 1\n"));
-    let line = text.lines().find(|l| l.starts_with("pupitre_runs_oldest_queued_seconds ")).unwrap();
-    let secs: u64 = line.rsplit(' ').next().unwrap().parse().unwrap();
-    assert!((12..=20).contains(&secs), "{line}");
-    // A store that does not answer gives no sample for the gauges that it feeds.
-    f.store.down.store(true, Ordering::SeqCst);
-    let text = f.ops_get("/metrics").await.text();
-    assert!(!text.contains("\npupitre_runs_queued "));
-    assert!(text.contains("pupitre_store_errors_total{method=\"list_runs\"}"));
-    f.store.down.store(false, Ordering::SeqCst);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_catalog_reads_a_change_of_another_process_at_each_poll_2_41() {
-    let f = open_fixture().await;
-    let key = DocKey::parse("environments/production/hosts/host-d").unwrap();
-    assert_eq!(f.get("/api/environments/production/hosts/host-d").await.status, 404);
-    f.store.external_put(
-        &key,
-        br#"{
-  "address": "203.0.113.13",
-  "format": 1,
-  "labels": []
-}
-"#
-        .to_vec(),
-    );
-    eventually("the new host", || f.state.catalog().get(&key).is_some()).await;
-    let r = f.get("/api/environments/production/hosts/host-d").await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    assert!(r.text().contains("203.0.113.13"));
-    assert_eq!(f.get("/api/environments/production/hosts").await.member("items").as_array().unwrap().len(), 4);
-    // The poll runs at its period, and a poll with no change leaves the entries as they are.
-    let polls = f.store.polls.load(Ordering::SeqCst);
-    eventually("more polls", || f.store.polls.load(Ordering::SeqCst) > polls + 2).await;
-    assert_eq!(f.get("/api/environments/production/hosts/host-d").await.status, 200);
-    // A removal.
-    f.store.external_remove(&key);
-    eventually("the removal", || f.state.catalog().get(&key).is_none()).await;
-    assert_eq!(f.get("/api/environments/production/hosts/host-d").await.status, 404);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn a_broken_reference_is_shown_as_an_error_and_stops_the_runs_2_41_and_2_16() {
-    let f = open_fixture().await;
-    // Another instance deleted the document of a host that the unit still holds.
-    f.store.external_remove(&DocKey::parse("environments/production/hosts/host-a").unwrap());
-    eventually("the reference breaks", || {
-        !f.state.catalog().entry_errors(&DocKey::parse("environments/production/units/relay").unwrap()).is_empty()
-    })
-    .await;
-    let list = f.get("/api/environments/production/units").await;
-    let binding = list.member("items");
-    let item = binding.as_array().unwrap()[0].as_object().unwrap().clone();
-    assert!(item.contains_key("errors"), "{item:?}");
-    assert!(item["errors"].as_array().unwrap()[0].as_object().unwrap()["message"].as_str().unwrap().contains("host-a"));
-    // The unit is not used for a run: its node is not valid in the catalog (4.4, rule 2).
-    let r = f
-        .send(
-            Req::post("/api/runs").json(
-                r#"{"kind":"deploy","mode":"check","node":"environment:production/unit:relay","hosts":["host-b"]}"#,
-            ),
-        )
-        .await;
-    assert_eq!((r.status, r.error().as_str()), (422, "invalid_run_request"), "{}", r.text());
-    // The host node of the broken host does not exist.
-    let r = f
-        .send(Req::post("/api/runs").json(r#"{"kind":"deploy","mode":"check","node":"environment:production/unit:relay/host:host-a","hosts":["host-a"]}"#))
-        .await;
-    assert_eq!(r.status, 404);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn an_own_write_is_in_the_catalog_at_once_2_41() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    // A period of one hour: only the own write can bring the document.
-    let f = start_with(AnyAccess::Open(OpenAccess), settings(false), store, capabilities(), Duration::from_secs(3600))
-        .await;
-    let r = f
-        .send(
-            Req::put("/api/environments/production/hosts/host-d")
-                .create()
-                .json(r#"{"document":{"address":"203.0.113.13","format":1,"labels":[]}}"#),
-        )
-        .await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    let r = f.get("/api/environments/production/hosts/host-d").await;
-    assert_eq!(r.status, 200);
-    let r = f.get("/api/environments/production/hosts").await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 4);
-    f.stop().await;
-}
-
-#[tokio::test]
-async fn the_base_path_5_2() {
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let mut s = settings(false);
-    s.base_path = "/console/".to_string();
-    let f = start(AnyAccess::Open(OpenAccess), s, store).await;
-    let r = f.get("/console/api/session").await;
-    assert_eq!(r.status, 200, "{}", r.text());
-    // A path outside the base path gives 404 not_found, also for a page and for an API path.
-    for path in ["/api/session", "/", "/e/production", "/console", "/consolex/api/session", "/static/x/y"] {
-        let r = f.get(path).await;
-        assert_eq!((r.status, r.error().as_str()), (404, "not_found"), "{path}");
+    for family in [
+        "pupitre_http_requests_total",
+        "pupitre_http_request_seconds",
+        "pupitre_pdp_requests_total",
+        "pupitre_pdp_cache_hits_total",
+        "pupitre_store_errors_total",
+        "pupitre_runs_total",
+        "pupitre_runs_live",
+        "pupitre_runs_refused_total",
+        "pupitre_signatures_total",
+        "pupitre_volume_refused_files",
+        "pupitre_plans_total",
+        "pupitre_plan_seconds",
+        "pupitre_telemetry_spans_dropped_total",
+    ] {
+        assert!(text.contains(&format!("# TYPE {family} ")), "{family}");
     }
-    // The shell has the base path and the static files are below it.
-    let page = f.get("/console/").await;
-    assert_eq!(page.status, 200);
-    assert!(page.text().contains("<base href=\"/console/\">"), "{}", page.text());
-    let build = f.state.assets.build.clone();
-    assert_eq!(f.get(&format!("/console/static/{build}/css/base.css")).await.status, 200);
-    assert_eq!(f.get("/console/e/production").await.status, 200);
-    // The Location of a run is below the base path.
-    let r = f
-        .send(
-            Req::post("/console/api/runs").json(
-                r#"{"kind":"deploy","mode":"check","node":"environment:production/unit:relay","hosts":["host-a"]}"#,
-            ),
-        )
-        .await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    let id = r.member("id").as_str().unwrap().to_string();
-    assert_eq!(r.header("location"), Some(format!("/console/api/runs/{id}").as_str()));
-    // The ops listener has no base path.
-    assert_eq!(f.ops_get("/livez").await.status, 200);
+    assert_eq!(
+        sample(&text, "pupitre_http_requests_total{route=\"GET /api/session\",status=\"200\"}"),
+        Some(2.0),
+        "{text}"
+    );
+    assert_eq!(sample(&text, "pupitre_http_requests_total{route=\"GET /api/files\",status=\"400\"}"), Some(1.0));
+    assert!(text.contains("pupitre_http_requests_total{route=\"unmatched\",status=\"404\"} 1"));
+    assert_eq!(sample(&text, "pupitre_http_request_seconds_count{route=\"GET /api/session\"}"), Some(2.0));
+    assert_eq!(sample(&text, "pupitre_volume_refused_files"), Some(0.0));
+    assert_eq!(sample(&text, "pupitre_telemetry_spans_dropped_total"), Some(0.0));
+    // No label holds a subject, a node, a host name or a value.
+    assert!(!text.contains("alice") && !text.contains("web-01"));
     f.stop().await;
 }
 
 #[tokio::test]
-async fn a_graceful_stop_waits_for_the_open_connection_and_logs_the_reason_6_27() {
-    let f = open_fixture().await;
-    let log = f.log.clone();
-    let addr = f.addr;
-    assert_eq!(f.get("/api/session").await.status, 200);
-    f.stop().await;
-    let lines = log.events("server.stop");
-    assert_eq!(lines.len(), 1);
-    assert_eq!(lines[0].as_object().unwrap()["reason"], Json::str("test"));
-    assert_eq!(log.events("server.start").len(), 1);
-    assert_eq!(log.events("server.start")[0].as_object().unwrap()["version"], Json::str("0.1.0"));
-    // The listener is closed.
-    assert!(tokio::net::TcpStream::connect(addr).await.is_err());
-}
-
-#[tokio::test]
-async fn a_request_makes_the_spans_of_6_29_and_a_full_queue_drops_the_new_one() {
-    use pupitre::server::telemetry::Telemetry;
-    let store = Arc::new(MemStore::new());
-    seed(&store);
-    let fake = FakeAccess::allow_all();
-    let t = Telemetry::enabled("pupitre-test", 4);
-    let f = start_full(fake, settings(true), store, capabilities(), Duration::from_secs(3600), t.clone()).await;
-    // A write has the spans `http.request`, `access.decide` and `store.put`.
-    let r = f
-        .send(
-            Req::put("/api/environments/production/hosts/host-d")
-                .token(TOKEN_ALICE)
-                .create()
-                .json(r#"{"document":{"address":"203.0.113.13","format":1,"labels":[]}}"#),
-        )
-        .await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    eventually("the spans", || t.queued() == 3).await;
-    assert_eq!(t.dropped(), 0);
-    // The queue has 4 places: the next request makes 2 spans, and the last one is dropped.
-    assert_eq!(f.send(Req::get("/api/environments/production").token(TOKEN_ALICE)).await.status, 200);
-    eventually("the spans", || t.queued() + t.dropped() as usize == 5).await;
-    assert_eq!((t.queued(), t.dropped()), (4, 1));
+async fn p6_31_the_metrics_follow_the_refused_files_and_the_questions_of_the_pdp() {
+    let f = start_fixture(Opts::authzen(|_| Answer::yes())).await;
+    f.write_file("playbooks/bad.yml", "a: [\n");
+    f.state.volume.refresh(&f.state.files, &f.state.log).await.unwrap();
+    assert_eq!(f.as_user("alice", Req::get("/api/files?path=ansible.cfg")).await.status, 200);
     let text = f.ops_get("/metrics").await.text();
-    assert!(text.contains("\npupitre_telemetry_spans_dropped_total 1\n"), "{text}");
+    assert_eq!(sample(&text, "pupitre_volume_refused_files"), Some(1.0));
+    assert_eq!(sample(&text, "pupitre_pdp_requests_total{result=\"allow\"}"), Some(1.0), "{text}");
+    assert_eq!(sample(&text, "pupitre_pdp_requests_total{result=\"deny\"}"), Some(0.0));
+    f.pdp.as_ref().unwrap().set_mode(Mode::Status(500));
+    assert_eq!(f.as_user("alice", Req::get("/api/files?path=ansible.cfg")).await.status, 503);
+    let text = f.ops_get("/metrics").await.text();
+    assert_eq!(sample(&text, "pupitre_pdp_requests_total{result=\"error\"}"), Some(1.0));
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p6_31_runs_live_is_zero_when_the_runner_is_off() {
+    let f = open_fixture().await;
+    let text = f.ops_get("/metrics").await.text();
+    assert_eq!(sample(&text, "pupitre_runs_live"), Some(0.0));
     f.stop().await;
 }

@@ -1,55 +1,53 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The HTTP server (section 5): the two listeners, the routes, the write guard, the headers,
-//! the limits, the log, the metrics and the telemetry.
+//! The HTTP server (section 5): the two listeners, the common rules, the routes, the host guard,
+//! the headers, the limits, the log, the metrics, the spans and the folder model.
 //!
 //! | Module | Paragraphs |
 //! | --- | --- |
-//! | `routes` | 5.2, 5.3, 3.12 |
+//! | `routes`, `error` | 5.2, 5.4, 5.7, 3.12, 3.20 |
 //! | `pipeline` | 3.13 |
-//! | `handlers` | 5.5 to 5.19, 5.21 to 5.23 |
+//! | `ctx` | 3.13 steps 6 to 8, 3.14 |
+//! | `handlers` | 5.8, 5.9, 5.14 to 5.18, 5.27 and the other routes |
 //! | `guard`, `headers` | 7.4, 7.5, 5.5 |
-//! | `conn`, `limits` | 7.10 |
-//! | `ops` | 5.20 |
-//! | `log`, `metrics`, `telemetry` | 6.26 to 6.29 |
+//! | `conn`, `limits`, `ops` | 5.1, 5.27, 7.10 |
+//! | `query` | 5.3, 5.6 |
+//! | `volume` | 2.7, 2.17, 2.30 |
+//! | `log`, `metrics`, `telemetry` | 6.29 to 6.32 |
 //! | `startup` | the start order of `serve` |
-//!
-//! The server is generic over the access layer and the store, so a test uses a fake of each. The
-//! program uses `AnyAccess` and `AnyStore`.
 
 mod conn;
-mod ctx;
+pub mod ctx;
 pub mod error;
-mod guard;
-mod handlers;
+pub mod guard;
+pub mod handlers;
 pub mod headers;
 pub mod limits;
 pub mod log;
 pub mod metrics;
 pub mod ops;
-pub mod options;
-mod pipeline;
+pub mod pipeline;
 pub mod query;
-mod response;
+pub mod response;
 pub mod routes;
 pub mod startup;
 pub mod state;
 pub mod telemetry;
+pub mod vars_view;
+pub mod volume;
 
 use std::fmt;
 use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pupitre_store::Store;
-use pupitre_store::types::{Delta, Listing, Marks};
+use pupitre_core::log_event::LogEvent;
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::task::JoinHandle;
 
-pub use state::{AppState, Assets, Parts, Settings};
-
-use crate::access::Access;
-use crate::config::{LoadedConfig, LogLevel, TelemetryConfig};
+use self::ctx::drain_store_notes;
+use crate::config::TelemetryConfig;
+pub use state::{Parts, Settings, State};
 
 /// An error that stops `serve`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,9 +68,10 @@ impl fmt::Display for ServeError {
 impl std::error::Error for ServeError {}
 
 /// A server that runs: the state, the bound addresses and the handles that the stop needs.
-pub struct Running<A, S> {
+#[derive(Debug)]
+pub struct Running {
     /// The shared state.
-    pub state: Arc<AppState<A, S>>,
+    pub state: Arc<State>,
     /// The bound address of `server.listen`.
     pub listen_addr: SocketAddr,
     /// The bound address of `server.ops_listen`.
@@ -83,72 +82,45 @@ pub struct Running<A, S> {
     tasks: Vec<JoinHandle<()>>,
 }
 
-/// The catalog task (2.41): it polls the store at the period of the backend and puts the delta
-/// in the catalog. A failed poll makes the check `store` of `/readyz` fail.
-async fn catalog_task<A: Access + 'static, S: Store + 'static>(
-    state: Arc<AppState<A, S>>,
-    interval: Duration,
-    mut stop: watch::Receiver<bool>,
-) {
+/// The poll task: it asks the store for changes at the period of the profile (2.17, 2.19) and
+/// applies them to the model. A failed poll makes the check `store` of `/readyz` fail (5.27).
+async fn poll_task(state: Arc<State>, interval: Duration, mut stop: watch::Receiver<bool>) {
     loop {
         tokio::select! {
-            _ = tokio::time::sleep(interval) => {}
+            () = tokio::time::sleep(interval) => {}
             _ = stop.changed() => {
                 if *stop.borrow() { return; }
                 continue;
             }
         }
-        // A catalog that never loaded (the store was above a limit at start) loads again. The
-        // other catalogs poll (2.41).
-        let (marks, reload) = {
-            let catalog = state.catalog();
-            let marks = catalog.marks().clone();
-            let reload = !catalog.is_ready() && marks == Marks::default();
-            (marks, reload)
-        };
         let span = state.telemetry.start_trace("store.poll");
-        let fetched = if reload {
-            state.store.load().await.map(Fetched::Listing)
-        } else {
-            state.store.poll(&marks).await.map(Fetched::Delta)
-        };
-        span.end(fetched.is_err());
-        match fetched {
-            Ok(fetched) => {
-                state.set_store_ok(true);
-                let applied = match fetched {
-                    Fetched::Listing(listing) => state.catalog_mut().apply_listing(listing),
-                    Fetched::Delta(delta) => state.catalog_mut().apply_delta(delta),
-                };
-                if let Err(e) = applied {
-                    state.logger.event(LogLevel::Error, "catalog.limit_exceeded").text("limit", e.limit).emit();
-                }
-            }
+        let result = state.volume.refresh(&state.files, &state.log).await;
+        span.end(result.is_err());
+        // The runner node and the poll note rows with no request, so the poll drains these notes (6.30).
+        drain_store_notes(&state, None);
+        match result {
+            Ok(()) => state.set_store_ok(true),
             Err(e) => {
                 state.set_store_ok(false);
                 state.metrics.store_error("poll");
-                state.logger.event(LogLevel::Error, "runner.store_error").text("error", &e.to_string()).emit();
+                state
+                    .log
+                    .log(&LogEvent::VolumePollFailed { volume: state.volume_id.clone(), error: e.to_string() }, None);
             }
         }
     }
 }
 
-/// What a round of the catalog task reads from the store.
-enum Fetched {
-    Listing(Listing),
-    Delta(Delta),
-}
-
 /// Start the two listeners and the tasks of the server from a state and two bound listeners.
-/// The caller made the store, the catalog, the access layer and the runner before (the start
+/// The caller made the stores, the access layer and the first load of the model before (the start
 /// order of `serve`).
-pub async fn start<A: Access + 'static, S: Store + 'static>(
-    state: Arc<AppState<A, S>>,
+pub async fn start(
+    state: Arc<State>,
     main: TcpListener,
     ops: TcpListener,
     poll_interval: Duration,
     telemetry: Option<TelemetryConfig>,
-) -> Result<Running<A, S>, ServeError> {
+) -> Result<Running, ServeError> {
     let listen_addr = main.local_addr().map_err(|e| ServeError::Start(format!("server.listen: {e}")))?;
     let ops_addr = ops.local_addr().map_err(|e| ServeError::Start(format!("server.ops_listen: {e}")))?;
     let (stop_accept, stop_accept_rx) = watch::channel(false);
@@ -157,29 +129,32 @@ pub async fn start<A: Access + 'static, S: Store + 'static>(
     let mut tasks = vec![
         tokio::spawn(conn::accept_loop(main, state.clone(), stop_accept_rx.clone(), close_rx.clone())),
         tokio::spawn(ops::ops_accept_loop(ops, state.clone(), stop_accept_rx, close_rx)),
-        tokio::spawn(catalog_task(state.clone(), poll_interval, stop_tasks_rx.clone())),
+        tokio::spawn(poll_task(state.clone(), poll_interval, stop_tasks_rx.clone())),
     ];
     if let Some(config) = telemetry {
         tasks.push(tokio::spawn(telemetry::export_task(
             state.telemetry.clone(),
             config,
-            state.logger.clone(),
+            state.log.clone(),
             stop_tasks_rx,
         )));
     }
-    state
-        .logger
-        .event(LogLevel::Info, "server.start")
-        .text("version", state.settings.version)
-        .text("listen", &listen_addr.to_string())
-        .text("ops_listen", &ops_addr.to_string())
-        .emit();
+    state.log.log(
+        &LogEvent::ServerStart {
+            version: state.settings.version.to_string(),
+            listen: listen_addr.to_string(),
+            ops_listen: ops_addr.to_string(),
+        },
+        None,
+    );
+    // The notes of the open of the stores reach the log at the start, before the first request.
+    drain_store_notes(&state, None);
     Ok(Running { state, listen_addr, ops_addr, stop_accept, close_connections, stop_tasks, tasks })
 }
 
-impl<A: Access + 'static, S: Store + 'static> Running<A, S> {
+impl Running {
     /// The graceful stop: stop to accept, wait for the open connections at most
-    /// `server.shutdown_grace`, then close them and stop the tasks.
+    /// `server.shutdown_grace`, then close them and stop the tasks (7.10).
     pub async fn stop(self, reason: &str) {
         let _ = self.stop_accept.send(true);
         let deadline = tokio::time::Instant::now() + self.state.settings.shutdown_grace;
@@ -193,13 +168,10 @@ impl<A: Access + 'static, S: Store + 'static> Running<A, S> {
         for task in self.tasks {
             let _ = tokio::time::timeout(Duration::from_secs(2), task).await;
         }
-        self.state.logger.event(LogLevel::Info, "server.stop").text("reason", reason).emit();
+        // The runner loop stops last. The children of the runs stay alone (4.21).
+        if let Some(runner) = self.state.take_runner() {
+            runner.stop(self.state.settings.shutdown_grace).await;
+        }
+        self.state.log.log(&LogEvent::ServerStop { reason: reason.to_string() }, None);
     }
-}
-
-/// Start the server from a complete configuration (6.18). The steps are: open the store, load
-/// the catalog, build the access layer, start the runner on the runner node, then open the
-/// listeners. The function returns after a graceful stop.
-pub async fn serve(loaded: LoadedConfig) -> Result<(), ServeError> {
-    startup::serve(loaded).await
 }

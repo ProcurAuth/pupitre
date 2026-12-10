@@ -1,56 +1,96 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! `GET /api/session` (5.7) and `GET /api/catalog` (5.15). Both ask the question `access` on the
-//! service (3.20): the pipeline asked it before the handler.
+//! The session (5.8): the facts that the page needs. The route asks only the question `access`
+//! (3.20), which the pipeline asks. It gives no user name and no identity of the caller.
 
 use http::StatusCode;
 use pupitre_core::json::Json;
-use pupitre_store::Store;
+use pupitre_core::time::UtcMillis;
 
-use crate::access::Access;
-use crate::server::ctx::Ctx;
-use crate::server::error::ApiError;
-use crate::server::response::{Response, json_response};
-use crate::server::state::ModeSettings;
+use super::{HandlerResult, Request};
+use crate::server::response::json_response;
+use crate::server::state::{RunnerFacts, State};
 
-/// The route of 5.7.
-pub async fn session<A: Access, S: Store>(ctx: &Ctx<A, S>) -> Result<Response, ApiError> {
-    let settings = &ctx.state.settings;
-    let allow_apply = match &settings.mode {
-        ModeSettings::Open { allow_apply } => *allow_apply,
-        ModeSettings::Authzen { .. } => true,
-    };
-    let runner = match &settings.runner {
-        Some(_) => Json::object([("allow_apply", Json::Bool(allow_apply)), ("enabled", Json::Bool(true))]),
-        None => Json::object([("allow_apply", Json::Bool(false)), ("enabled", Json::Bool(false))]),
-    };
-    // With `runner.enabled = false` no run exists, so the limit of the hosts is 0.
-    let max_hosts = settings.runner.map_or(0, |r| u64::from(r.max_hosts));
-    let body = Json::object([
-        (
-            "limits",
-            Json::object([
-                (
-                    "max_document_bytes",
-                    Json::Int(
-                        u64::try_from(settings.limits.max_document_bytes)
-                            .unwrap_or(u64::MAX)
-                            .min(pupitre_core::json::MAX_SAFE_INTEGER),
-                    ),
-                ),
-                ("max_hosts", Json::Int(max_hosts)),
-                ("max_page_items", Json::Int(u64::from(settings.max_page_items))),
-            ]),
-        ),
-        ("mode", Json::str(settings.mode_name())),
-        ("runner", runner),
-        ("subject", Json::str(ctx.subject.as_str())),
-        ("version", Json::str(settings.version)),
-    ]);
-    Ok(json_response(StatusCode::OK, &body))
+fn int(n: u64) -> Json {
+    Json::Int(i64::try_from(n).unwrap_or(i64::MAX).min(pupitre_core::json::MAX_SAFE_INTEGER))
 }
 
-/// The route of 5.15. With `runner.enabled = false`, the answer has no commands and no playbooks.
-pub async fn catalog<A: Access, S: Store>(ctx: &Ctx<A, S>) -> Result<Response, ApiError> {
-    let body = ctx.state.capabilities.catalog_json(ctx.state.settings.runner_enabled());
-    Ok(json_response(StatusCode::OK, &body))
+fn runner_json(state: &State, r: &RunnerFacts) -> Json {
+    let allow_apply = if state.settings.is_open() { r.allow_apply_in_open_mode } else { true };
+    Json::object([
+        ("enabled", Json::Bool(true)),
+        ("execute", Json::Bool(r.execute)),
+        ("allow_apply", Json::Bool(allow_apply)),
+        ("max_hosts", int(u64::from(r.max_hosts))),
+        ("forks", int(u64::from(r.forks))),
+        ("run_timeout_s", int(r.run_timeout_s)),
+        ("ssh_sign_timeout_s", int(r.ssh_sign_timeout_s)),
+        ("signer_lost_grace_s", int(r.signer_lost_grace_s)),
+    ])
+}
+
+fn limits_json(state: &State, r: Option<&RunnerFacts>) -> Json {
+    let l = &state.settings.limits;
+    let mut pairs = vec![
+        ("max_file_bytes", int(l.max_file_bytes)),
+        ("max_run_vars", int(u64::from(l.max_run_vars))),
+        ("max_run_value_bytes", int(l.max_run_value_bytes)),
+        ("max_run_vars_bytes", int(l.max_run_vars_bytes)),
+    ];
+    // `max_stored_keys` is present only when `keys.server_store` is `true`.
+    if r.is_some_and(|r| r.server_key_store)
+        && let Some(n) = l.max_stored_keys
+    {
+        pairs.push(("max_stored_keys", int(u64::from(n))));
+    }
+    pairs.push(("max_signatures_per_host", int(u64::from(l.max_signatures_per_host))));
+    Json::object(pairs)
+}
+
+fn keys_json(r: &RunnerFacts) -> Json {
+    let types: Vec<Json> = r.key_types.iter().map(|t| Json::str(t.name())).collect();
+    let has_rsa = r.key_types.iter().any(|t| t.name() == "rsa");
+    let mut pairs = vec![("types", Json::Arr(types))];
+    if has_rsa && let Some(bits) = r.key_rsa_min_bits {
+        pairs.push(("rsa_min_bits", int(u64::from(bits))));
+    }
+    pairs.push(("require_passphrase", Json::Bool(r.key_require_passphrase)));
+    pairs.push(("min_kdf_rounds", int(u64::from(r.key_min_kdf_rounds))));
+    pairs.push(("server_store", Json::Bool(r.server_key_store)));
+    pairs.push(("browser_store", Json::Bool(r.browser_key_store)));
+    if (r.server_key_store || r.browser_key_store)
+        && let Some(age) = r.stored_key_max_age_s
+    {
+        pairs.push(("stored_max_age_s", int(age)));
+    }
+    Json::object(pairs)
+}
+
+/// The body of the session (5.8). `now` is the time of the server.
+pub fn session_json(state: &State, now: &str) -> Json {
+    let s = &state.settings;
+    let mut pairs = vec![
+        ("version", Json::str(s.version)),
+        ("build", Json::str(s.build.clone())),
+        ("profile", Json::str(s.profile.name())),
+        ("mode", Json::str(s.mode_name())),
+        ("now", Json::str(now)),
+    ];
+    match &s.runner_facts {
+        Some(r) => {
+            pairs.push(("runner", runner_json(state, r)));
+            pairs.push(("limits", limits_json(state, Some(r))));
+            pairs.push(("keys", keys_json(r)));
+        }
+        None => {
+            pairs.push(("runner", Json::object([("enabled", Json::Bool(false))])));
+            pairs.push(("limits", limits_json(state, None)));
+        }
+    }
+    Json::object(pairs)
+}
+
+/// GET /api/session: the session facts of 5.8.
+pub async fn get(state: &State, _request: Request) -> HandlerResult {
+    let now = UtcMillis::now().to_string();
+    Ok(json_response(StatusCode::OK, &session_json(state, &now)))
 }

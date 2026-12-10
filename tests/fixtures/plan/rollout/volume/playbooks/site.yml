@@ -1,0 +1,91 @@
+---
+- name: "none"
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: "batch none"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial 2"
+  hosts: web
+  gather_facts: false
+  serial: 2
+  tasks:
+    - name: "batch serial 2"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial pct"
+  hosts: web
+  gather_facts: false
+  serial: "30%"
+  tasks:
+    - name: "batch serial pct"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial list"
+  hosts: web
+  gather_facts: false
+  serial: [1, 3, "50%"]
+  tasks:
+    - name: "batch serial list"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial zero"
+  hosts: web
+  gather_facts: false
+  serial: 0
+  tasks:
+    - name: "batch serial zero"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial 1pct"
+  hosts: web
+  gather_facts: false
+  serial: "1%"
+  tasks:
+    - name: "batch serial 1pct"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "reverse inventory"
+  hosts: web
+  gather_facts: false
+  order: reverse_inventory
+  serial: 3
+  tasks:
+    - name: "batch reverse inventory"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "sorted"
+  hosts: web
+  gather_facts: false
+  order: sorted
+  serial: 3
+  tasks:
+    - name: "batch sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "reverse sorted"
+  hosts: web
+  gather_facts: false
+  order: reverse_sorted
+  serial: 3
+  tasks:
+    - name: "batch reverse sorted"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "serial big"
+  hosts: web
+  gather_facts: false
+  serial: 20
+  tasks:
+    - name: "batch serial big"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"
+- name: "list pct"
+  hosts: web
+  gather_facts: false
+  serial: ["10%", "100%"]
+  tasks:
+    - name: "batch list pct"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_batch | to_json }}"

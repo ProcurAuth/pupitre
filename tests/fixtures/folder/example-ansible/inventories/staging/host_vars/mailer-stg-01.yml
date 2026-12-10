@@ -1,0 +1,5 @@
+---
+mailer_service_site: stg-1
+mailer_service_server_name: mailer-stg-01
+mailer_service_public_endpoint: "mailer-stg-01.example.test:443"
+mailer_service_source_url: "http://source-mailer-stg-01.example.test:10000"

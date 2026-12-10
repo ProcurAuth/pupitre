@@ -1,0 +1,9 @@
+{
+  "content_type": "application/octet-stream",
+  "headers": {
+    "X-Pupitre-Output-Length": "96",
+    "X-Pupitre-Run-Complete": "true",
+    "X-Pupitre-Output-Truncated": "false"
+  },
+  "body": "PLAY [update web] **************\n\nTASK [Write the configuration file] ***\nchanged: [web-01]\n"
+}

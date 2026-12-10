@@ -37,7 +37,7 @@ pub const CREDENTIAL: &str = "test-credential-0123";
 pub struct Question {
     pub subject: String,
     pub action: String,
-    /// The chain and the node: `service:pupitre/environment:production`.
+    /// The chain and the node: `service:pupitre/volume:main/inventory:production`.
     pub resource: String,
     pub match_mode: String,
     pub usage: bool,
@@ -440,7 +440,57 @@ pub fn config(url: &str) -> AuthzenConfig {
         cache_ttl: Duration::ZERO,
         pdp_max_connections: 4,
         cache_entries: 100,
-        options_max_questions: 200,
-        options_page_items: 50,
     }
+}
+
+// ---- Helpers for the tests of the decisions --------------------------------------------------
+
+use pupitre::access::{Access, AuthzenAccess, DocumentFacts, MatchMode, Node, Subject};
+use pupitre_core::action::Action;
+
+/// The facts of the full document: the runner on, the key store on, 100 hosts.
+pub const FULL: DocumentFacts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100 };
+
+/// The volume node of the tests.
+pub const VOLUME: &str = "volume:main";
+/// An inventory node.
+pub const INVENTORY: &str = "volume:main/inventory:production";
+/// A pair node: the playbook `site.yml` under the inventory `production`.
+pub const PAIR: &str = "volume:main/inventory:production/playbook:site.yml";
+
+/// The node of a text such as `volume:main/inventory:production`. The text `service` is the service.
+pub fn node(text: &str) -> Node {
+    let parts: Vec<(&str, &str)> = if text == "service" {
+        Vec::new()
+    } else {
+        // The playbook id is a path: its slashes stay in the last part.
+        text.splitn(3, '/').map(|s| s.split_once(':').unwrap()).collect()
+    };
+    match parts.as_slice() {
+        [] => Node::Service,
+        [("volume", v)] => Node::Volume((*v).to_owned()),
+        [("volume", v), ("inventory", i)] => Node::Inventory { volume: (*v).to_owned(), inventory: (*i).to_owned() },
+        [("volume", v), ("inventory", i), ("playbook", p)] => {
+            Node::Playbook { volume: (*v).to_owned(), inventory: (*i).to_owned(), playbook: (*p).to_owned() }
+        }
+        other => panic!("not a node: {other:?}"),
+    }
+}
+
+/// A question of the access layer on the node of a text (`None` is the service).
+pub fn question(action: Action, node_text: Option<&str>) -> pupitre::access::Question {
+    pupitre::access::Question { action, node: node_text.map_or(Node::Service, node), match_mode: MatchMode::Node }
+}
+
+/// A fake PDP with this policy, and the access layer of the full document on it. The cache is off.
+pub fn start(policy: impl Fn(&Question) -> Answer + Send + Sync + 'static) -> (FakePdp, AuthzenAccess) {
+    let pdp = FakePdp::start(policy);
+    let access = AuthzenAccess::new(&config(&pdp.url()), FULL, 200).unwrap();
+    (pdp, access)
+}
+
+/// The subject of a token that the access layer accepts.
+pub fn subject(access: &AuthzenAccess, sub: &str) -> Subject {
+    let t = token(&ed_key(), Some("ed-1"), sub);
+    access.authenticate(&[t.as_bytes()]).unwrap()
 }

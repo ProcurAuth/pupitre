@@ -1,0 +1,17 @@
+---
+# Variables of each host.
+ntp_servers:
+  - 192.0.2.1
+  - 192.0.2.2   # the backup
+app_name: demo
+app_port: 8080
+debug_mode: false
+log_level: 'info'
+motd: "Welcome to the farm"
+limits:
+  cpu: 2
+  memory: 4096
+tags: [alpha, beta]
+empty_value:
+nothing: null
+file_mode: "0644"

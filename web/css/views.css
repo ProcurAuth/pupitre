@@ -1,0 +1,60 @@
+/* The styles of the History tab, the Hosts tab and the Details tab: what the frozen files do not give. */
+
+/* ---- The colours of the text editors (12.25) ----
+   Each colour has a contrast of 4.5:1 or more on the code background and on a marked line, in both themes. The Custom Highlight API
+   gives each kind of token one colour. A highlight can set a colour and a text decoration only. No weight, no animation. */
+:root,
+html[data-theme="dark"] {
+  --hl-k: #9cdcfe; --hl-s: #ce9178; --hl-n: #b5cea8; --hl-c: #a3aab6;
+  --hl-h: #d7a8f5; --hl-p: #b4bcc9; --hl-j: #e5c07b; --hl-a: #4ec9b0;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme]) {
+    --hl-k: #0451a5; --hl-s: #a31515; --hl-n: #076f48; --hl-c: #5d6675;
+    --hl-h: #7b3a99; --hl-p: #4b5563; --hl-j: #8a5a00; --hl-a: #00696b;
+  }
+}
+html[data-theme="light"] {
+  --hl-k: #0451a5; --hl-s: #a31515; --hl-n: #076f48; --hl-c: #5d6675;
+  --hl-h: #7b3a99; --hl-p: #4b5563; --hl-j: #8a5a00; --hl-a: #00696b;
+}
+::highlight(pk-k) { color: var(--hl-k); }
+::highlight(pk-s) { color: var(--hl-s); }
+::highlight(pk-n) { color: var(--hl-n); }
+::highlight(pk-c) { color: var(--hl-c); }
+::highlight(pk-h) { color: var(--hl-h); }
+::highlight(pk-p) { color: var(--hl-p); }
+::highlight(pk-j) { color: var(--hl-j); }
+::highlight(pk-a) { color: var(--hl-a); }
+.pk-code, .pk-yed, .yed__hl { transition: none; animation: none; }
+
+/* The editor: the text of the colour view lies under the text area. The notices stand under the text. */
+.v18-edn { display: grid; gap: 6px; }
+.v18-edn:empty { display: none; }
+.v18-edn__c { display: flex; align-items: center; gap: 10px; padding: 6px 10px; border: 1px solid var(--danger); border-radius: var(--r-md); background: var(--danger-bg); color: var(--danger); }
+.v18-edn__l { padding: 4px 0; }
+.v18-edbox { display: grid; gap: 8px; }
+
+/* ---- History ---- */
+/* A run that is lost has the colour of a failure and a dotted edge. The word comes from the tooltip. */
+.v18-tm--lost { --st: var(--danger); border-style: dotted; }
+html[data-theme="dark"] .v18-tm--lost { --ink: #ffffff; }
+.tl-pill--lost { --st: var(--danger); }
+.v18-tl__d--lost { background: var(--danger); }
+.v18-tl__d--canceled { background: color-mix(in srgb, var(--muted) 80%, var(--panel)); }
+
+/* The line of the key exchange of a run: a classical method has the amber colour. */
+.fr19__k { padding: 8px 12px; border-top: 1px solid var(--border); font-size: 12.5px; color: var(--muted); }
+.fr19__kp.is-classical { color: var(--warning); }
+.fr19__ks { color: var(--muted); }
+.fr19__kl { color: var(--muted); }
+
+/* ---- Hosts ---- */
+.hbody .none { padding: 12px 16px; }
+
+/* ---- Details ---- */
+.v18-det .pk-empty { padding: 12px 16px; color: var(--muted); }
+
+/* The filters of the History list use the font of the page. A button and a select do not inherit it. */
+.hflt .chip, .hflt select.fld { font: inherit; font-size: 12.5px; }
+.hflt .chip { color: var(--text); }

@@ -1,0 +1,15 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": [
+    "web-01",
+    "web-02"
+  ],
+  "values": {},
+  "extra": {
+    "p_extra": "extra-vars"
+  },
+  "probe_steps": {
+    "probe p_iparam (included)": "Include a file"
+  }
+}

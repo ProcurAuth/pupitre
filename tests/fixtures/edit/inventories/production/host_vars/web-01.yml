@@ -1,0 +1,8 @@
+---
+http_port: 80
+worker_count: 4   # per CPU
+site:
+  name: shop
+  paths:
+    - /srv/shop
+    - /srv/static

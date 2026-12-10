@@ -1,0 +1,4 @@
+---
+- name: probe v_role_only (role)
+  ansible.builtin.debug:
+    msg: "{{ v_role_only | default('__UNDEF__') | to_json }}"

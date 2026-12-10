@@ -1,0 +1,19 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": [
+    "web-01",
+    "web-02",
+    "web-03",
+    "db-01",
+    "db-02",
+    "app.example"
+  ],
+  "values": {
+    "target_group": "web"
+  },
+  "extra": {
+    "target_group": "web"
+  },
+  "order_exact": true
+}

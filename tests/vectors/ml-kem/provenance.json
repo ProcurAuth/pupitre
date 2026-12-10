@@ -1,0 +1,36 @@
+{
+ "commit": "c719d09ba78c58c8a2083f0967c23fafb2e088bc",
+ "files": {
+  "decap-768.json": {
+   "from": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+   "sha256": "614fdff1d125c335cb44bef66913272d83b9eaa73183f6e76856f18a2da75ae2"
+  },
+  "dk-check-768.json": {
+   "from": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+   "sha256": "8b8c3d72ddb7ec662837a0e92dbed76bfd8cc3fd8a667884672a53f4a0511397"
+  },
+  "ek-check-768.json": {
+   "from": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+   "sha256": "eea5f32f1e2926ba1b9dcdcf1b9493b385b919e5b006fea168689bda4aafdd62"
+  },
+  "encap-768.json": {
+   "from": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+   "sha256": "7bfbeb47e6bdd3e93fd4fde613a656f4cbe32fd76a433e1a223c6c60ed42e5b2"
+  },
+  "keygen-768.json": {
+   "from": "gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json",
+   "sha256": "831d6d5fa4f95a62085823097e813a58cf553647156252dc7ef8105fc4589cb5"
+  }
+ },
+ "source": "https://github.com/usnistgov/ACVP-Server",
+ "upstream_files": {
+  "encapdecap": {
+   "path": "gen-val/json-files/ML-KEM-encapDecap-FIPS203/internalProjection.json",
+   "sha256": "42d4cf0816c9998fd43259ffd28773944be096a94dff2140346fa3f6de75f055"
+  },
+  "keygen": {
+   "path": "gen-val/json-files/ML-KEM-keyGen-FIPS203/internalProjection.json",
+   "sha256": "1708c2d54d17a53577cd56694c002ef7a6687baaf05d567a077fee770a56d713"
+  }
+ }
+}

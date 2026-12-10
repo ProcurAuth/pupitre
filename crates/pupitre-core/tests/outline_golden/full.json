@@ -1,0 +1,874 @@
+{
+  "ansible": "2.19.11",
+  "files": {
+    "inventories/production/hosts.yml": "54e017b955e1ee93fd5b176b4528c9b5170e1d3dbf09a2161208977ac8c82dc5",
+    "playbooks/site.yml": "8c43e8e1e8e6ef6a88e1a836103afa71871b04d37034c01ac900ee41d09b81e5",
+    "playbooks/templates/relay.conf.j2": "9b7d0d4c2f8919524cc8c474d15339b3f2d80c6ca088115e10acc9b12cd91e8d",
+    "playbooks/vars/extra.yml": "d131341258d591510759586d15d19fe8e6434f4cb84c62798c540d9e8565a2d9",
+    "playbooks/vars/more.yml": "e11a4d11810688891d05dbdb68fefc0c0e535aceb36b710c2dd402accaf9f9cd",
+    "roles/base/defaults/main.yml": "b01dd9e14640e4e19aa6c54c128fe8283ad54ae43dabce273c55eb72e94b666d",
+    "roles/base/tasks/main.yml": "aed4696c673a0c65b262d601162c562d5fe18db8a211b69a033e71b40c123084",
+    "roles/base/tasks/more.yml": "dbd7be5e650be3a12de701c04ff4bd6985c5b64179fa807ec4aa518eba1f81a6",
+    "roles/relay/defaults/main.yml": "b1a18fdfd10de097e08d00c8c85327681b3952185dc3a64ed3dd1d575873795e",
+    "roles/relay/handlers/main.yml": "48bf4b5bc19425cff57f9a98d6287f65848e258e73c3c1e548ded32afaa4f6fa",
+    "roles/relay/tasks/extra.yml": "9ffba4c91145e4b8175841e74446883adc9d762f1de325af67b4ab78f248300b",
+    "roles/relay/tasks/main.yml": "b35a6a81eda7bf47dc148878e2eea4cfadae74bd38a7bd79e13f1c89267db220",
+    "roles/relay/tasks/shared.yml": "7b90576ad1765ccf6055d58ed018ed680bbfdec62d1f2e32d55472fdc7ce4113",
+    "roles/relay/vars/main.yml": "a58841fdef25ce83b0f03cde4916a18bdacd4bbc873d3fe3d41c5ba14275c12a"
+  },
+  "format": 1,
+  "playbook": "playbooks/site.yml",
+  "plays": [
+    {
+      "check_mode_off": true,
+      "controller": false,
+      "facts": "no",
+      "handlers": [
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/handlers/main.yml",
+          "flags": [
+            "handler"
+          ],
+          "key": "741b89088b1218e26ad3730988885b681d31fea9c15b377323bea7783717bf14",
+          "line": 2,
+          "name": "restart relay",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/handlers/main.yml",
+          "flags": [
+            "handler"
+          ],
+          "key": "3ea45b66a4843f3692c63d11ab9d7a13a009480aa6319aca7cd857b8b44a06d7",
+          "line": 2,
+          "name": "restart relay",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "playbooks/site.yml",
+          "flags": [
+            "handler"
+          ],
+          "key": "3b5fe4ca303c05752e4ac003201a7dbf7dc9b4fe92e3a0e39fe5c732afcddca6",
+          "line": 54,
+          "name": "restart relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/handlers/main.yml",
+          "flags": [
+            "handler"
+          ],
+          "key": "dcf61b8e889b56c6306f739fd4203945b28865cbdabfa4f0ef80cbce56b66e9e",
+          "line": 2,
+          "name": "restart relay",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        }
+      ],
+      "hosts": "relay_hosts",
+      "name": "Deploy the relay configuration",
+      "play": 1,
+      "sets": [
+        1,
+        2,
+        3,
+        4,
+        3,
+        4,
+        3,
+        4
+      ],
+      "steps": [
+        {
+          "action": "ansible.builtin.debug",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "key": "ac3637f1243e3ef4b7149f7f9680ecf6d0472bbd26b86a90d9ac76f694d246d5",
+          "line": 20,
+          "name": "Print the name",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "name": "relay_name"
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "key": "d1fadfe7f350a0855e5a2252306572f14f8c9f44ab59f2628602b07010ec471b",
+          "line": 2,
+          "name": "The main task of the role",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "guarded": true,
+              "name": "instance"
+            },
+            {
+              "fields": [
+                "args"
+              ],
+              "name": "relay_port"
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.import_tasks",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "include": {
+            "kind": "import_tasks",
+            "target": "shared.yml"
+          },
+          "key": "cff060770b1a175cb109c291c7e9cdc5501ca6bd47a0493dcd2cc415edc07bf8",
+          "line": 5,
+          "name": "The same file two times",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/shared.yml",
+          "flags": [],
+          "key": "edb80b6946285aecba8cca32c2c9a4cd6431bdc82ea9b39cb58ea4f0790963be",
+          "line": 2,
+          "name": "A shared task",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.import_tasks",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "include": {
+            "kind": "import_tasks",
+            "target": "shared.yml"
+          },
+          "key": "71b936b62e689801acb6499bbd126d2cb69a4e5f38ebff1c7c8cc5f74ffae62a",
+          "line": 7,
+          "name": "The same file again",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/shared.yml",
+          "flags": [],
+          "key": "89d4be88eab275488fbd33fe0e2c927511aac6fd6d2f6824af3619fbdf2b72b1",
+          "line": 2,
+          "name": "A shared task",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "key": "66b09a5b13fb8001795f887c1c7b6469c2403a3130a7df7fc0513ac66bf4a4ea",
+          "line": 2,
+          "name": "The main task of the role",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "guarded": true,
+              "name": "instance"
+            },
+            {
+              "fields": [
+                "args"
+              ],
+              "name": "relay_port"
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.import_tasks",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "include": {
+            "kind": "import_tasks",
+            "target": "shared.yml"
+          },
+          "key": "d8b0c11663fc8dc5632762145d1ec8b70ba7d6da2b24a1167e45f049e2b75cf9",
+          "line": 5,
+          "name": "The same file two times",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/shared.yml",
+          "flags": [],
+          "key": "a15f63341f4e13f4b281cf84023b0a9c3118597db70a85c0399bb129ec5322ae",
+          "line": 2,
+          "name": "A shared task",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.import_tasks",
+          "file": "roles/relay/tasks/main.yml",
+          "flags": [],
+          "include": {
+            "kind": "import_tasks",
+            "target": "shared.yml"
+          },
+          "key": "80f1ec10220e9d8444b3eee1422a1dd76ba703dd88c4b53683f19a4b57aae23f",
+          "line": 7,
+          "name": "The same file again",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/shared.yml",
+          "flags": [],
+          "key": "abd48f375f5a510160c85bdfc9bc1c30cdf36c748f638a419089fe343876f98e",
+          "line": 2,
+          "name": "A shared task",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            6
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.template",
+          "defines": [
+            {
+              "how": "register",
+              "name": "relay_file"
+            }
+          ],
+          "file": "playbooks/site.yml",
+          "flags": [
+            "notify"
+          ],
+          "key": "42d23c5b35cd976c2dc63c5c4ec76834732e7d2a4d514905534c31818614de77",
+          "line": 24,
+          "name": "Write the configuration file",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "guarded": true,
+              "name": "ansible_env",
+              "path": [
+                "HOME"
+              ]
+            },
+            {
+              "fields": [
+                "template"
+              ],
+              "name": "relay_config",
+              "path": [
+                "limits",
+                "max_clients"
+              ]
+            },
+            {
+              "fields": [
+                "template"
+              ],
+              "name": "relay_port"
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.import_role",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "include": {
+            "kind": "import_role",
+            "target": "relay"
+          },
+          "key": "53686794131345b943d6d6ae06e927f36dc17913e73d30d6bf3251e82ddd5c9e",
+          "line": 31,
+          "name": "Import a role",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/relay/tasks/extra.yml",
+          "flags": [
+            "notify"
+          ],
+          "key": "c8c30abc82fe7b25e82ca3c0e43d19a13ffcb209204a42d5b5c331fa421a958a",
+          "line": 2,
+          "name": "An extra task",
+          "role": "relay",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.include_role",
+          "file": "playbooks/site.yml",
+          "flags": [
+            "dynamic"
+          ],
+          "include": {
+            "kind": "include_role",
+            "target": "base"
+          },
+          "key": "5a184d2163ee59a303b7a2a32413bbcd6051ba5f18a2b69f0843b56fff335dd4",
+          "line": 35,
+          "name": "Include a role",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "roles/base/tasks/main.yml",
+          "flags": [
+            "dynamic"
+          ],
+          "key": "4c27edcfa2a7a23dc2bab4c21f90aaa56f4d751523af205a440f0bb76fffe8dd",
+          "line": 2,
+          "name": "A task of the base role",
+          "role": "base",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            7
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.include_tasks",
+          "defines": [
+            {
+              "how": "loop_var",
+              "name": "item"
+            }
+          ],
+          "file": "roles/base/tasks/main.yml",
+          "flags": [
+            "dynamic",
+            "loop"
+          ],
+          "include": {
+            "kind": "include_tasks",
+            "target": "more.yml"
+          },
+          "key": "1ad710f29aebc4e8618c315a3b03c51368c82aaf660b5790ae0834ce74d9f6ee",
+          "line": 5,
+          "name": "Include a file for each item",
+          "role": "base",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            7
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "defines": [
+            {
+              "how": "loop_var",
+              "name": "item"
+            }
+          ],
+          "file": "roles/base/tasks/more.yml",
+          "flags": [
+            "dynamic"
+          ],
+          "key": "9f911d130fe308296fd0a3ccf6ff1b106da50ac1754bba3c2ef42f7def249769",
+          "line": 2,
+          "name": "A task of an include",
+          "role": "base",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            7
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "name": "item"
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.include_vars",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "key": "d18bd56da34000f416a8927b58d6803f0db99fe772a636dc3cc3a3c0826ca9e9",
+          "line": 38,
+          "name": "Load variables",
+          "sets": [
+            1,
+            2,
+            3,
+            4
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "key": "6c66229031965bbbb9924b189d7e64048ab3f836a783ec43084f2ef90e7f4204",
+          "line": 42,
+          "name": "Inside the block",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "args"
+              ],
+              "name": "relay_config",
+              "path": [
+                "limits",
+                "max_clients"
+              ]
+            }
+          ]
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "key": "e85e6e8443f2a54bef5afdc54e70dd12d06545e0bc304778db59babd752c0c73",
+          "line": 46,
+          "name": "In the rescue part",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        },
+        {
+          "action": "ansible.builtin.debug",
+          "file": "playbooks/site.yml",
+          "flags": [],
+          "key": "3dd8fbf02c7aa8170e62d761955c89950c01f32792ffca3626c134834113d8e5",
+          "line": 50,
+          "name": "In the always part",
+          "sets": [
+            1,
+            2,
+            3,
+            4,
+            8
+          ],
+          "unknown": [],
+          "uses": []
+        }
+      ],
+      "unknown": []
+    }
+  ],
+  "reserved": [
+    "False",
+    "None",
+    "True",
+    "and",
+    "as",
+    "assert",
+    "async",
+    "await",
+    "break",
+    "class",
+    "continue",
+    "cycler",
+    "def",
+    "del",
+    "dict",
+    "discovered_interpreter_python",
+    "elif",
+    "else",
+    "environment",
+    "except",
+    "false",
+    "finally",
+    "for",
+    "from",
+    "global",
+    "group_names",
+    "groups",
+    "hostvars",
+    "if",
+    "import",
+    "in",
+    "inventory_dir",
+    "inventory_file",
+    "inventory_hostname",
+    "inventory_hostname_short",
+    "is",
+    "item",
+    "joiner",
+    "lambda",
+    "lipsum",
+    "lookup",
+    "namespace",
+    "none",
+    "nonlocal",
+    "not",
+    "now",
+    "omit",
+    "or",
+    "pass",
+    "play_hosts",
+    "playbook_dir",
+    "q",
+    "query",
+    "raise",
+    "range",
+    "return",
+    "role_name",
+    "role_names",
+    "role_path",
+    "role_uuid",
+    "true",
+    "try",
+    "undef",
+    "vars",
+    "while",
+    "with",
+    "yield"
+  ],
+  "sets": [
+    {
+      "file": "playbooks/site.yml",
+      "id": 1,
+      "source": "play_vars",
+      "variables": [
+        {
+          "line": 6,
+          "name": "relay_name",
+          "value": {
+            "kind": "text",
+            "text": "main"
+          }
+        },
+        {
+          "line": 7,
+          "name": "relay_config",
+          "value": {
+            "kind": "object",
+            "paths": [
+              [
+                "limits"
+              ],
+              [
+                "limits",
+                "max_clients"
+              ]
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "file": "playbooks/vars/extra.yml",
+      "id": 2,
+      "source": "vars_file",
+      "variables": [
+        {
+          "line": 2,
+          "name": "extra_value",
+          "value": {
+            "kind": "integer",
+            "text": "5"
+          }
+        }
+      ]
+    },
+    {
+      "file": "roles/relay/defaults/main.yml",
+      "id": 3,
+      "role": "relay",
+      "source": "role_default",
+      "variables": [
+        {
+          "line": 2,
+          "name": "relay_port",
+          "value": {
+            "kind": "integer",
+            "text": "7443"
+          }
+        },
+        {
+          "line": 3,
+          "name": "relay_mode",
+          "value": {
+            "kind": "template",
+            "text": "{{ relay_name }}-mode",
+            "uses": [
+              {
+                "name": "relay_name"
+              }
+            ]
+          }
+        }
+      ]
+    },
+    {
+      "file": "roles/relay/vars/main.yml",
+      "id": 4,
+      "role": "relay",
+      "source": "role_vars",
+      "variables": [
+        {
+          "line": 2,
+          "name": "relay_fixed",
+          "value": {
+            "kind": "boolean",
+            "text": "true"
+          }
+        }
+      ]
+    },
+    {
+      "file": "playbooks/site.yml",
+      "id": 5,
+      "role": "relay",
+      "source": "role_param",
+      "variables": [
+        {
+          "line": 15,
+          "name": "instance",
+          "value": {
+            "kind": "text",
+            "text": "first"
+          }
+        }
+      ]
+    },
+    {
+      "file": "playbooks/site.yml",
+      "id": 6,
+      "role": "relay",
+      "source": "role_param",
+      "variables": [
+        {
+          "line": 18,
+          "name": "instance",
+          "value": {
+            "kind": "text",
+            "text": "second"
+          }
+        }
+      ]
+    },
+    {
+      "file": "roles/base/defaults/main.yml",
+      "id": 7,
+      "role": "base",
+      "source": "role_default",
+      "variables": [
+        {
+          "line": 2,
+          "name": "base_value",
+          "value": {
+            "kind": "integer",
+            "text": "1"
+          }
+        }
+      ]
+    },
+    {
+      "file": "playbooks/vars/more.yml",
+      "id": 8,
+      "source": "include_vars",
+      "variables": [
+        {
+          "line": 2,
+          "name": "more_value",
+          "value": {
+            "kind": "integer",
+            "text": "6"
+          }
+        }
+      ]
+    }
+  ],
+  "status": "complete"
+}

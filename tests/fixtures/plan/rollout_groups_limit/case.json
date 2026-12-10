@@ -1,0 +1,17 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": [
+    "web-01",
+    "web-03",
+    "web-04",
+    "web-05",
+    "db-03"
+  ],
+  "values": {},
+  "extra": {},
+  "args": [
+    "--limit",
+    "web-01,web-03,web-04,web-05,db-03"
+  ]
+}

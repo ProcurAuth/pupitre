@@ -1,0 +1,24 @@
+/* The styles of the Run tab, the options block, the command, the popups, the live run and the terminal.
+   The frozen files give the look. This file has only the rules that they do not have. */
+
+/* The run panel: the header node stands in the flow of the panel. */
+.rp19__hd{display:contents}
+.rp19__o{padding:6px 12px;font-size:12.5px}
+
+/* The mark of a Run variable that a host layer also defines (10.13). */
+.vr__m{display:inline-flex;align-items:center;height:16px;padding:0 5px;border:1px solid var(--border-strong);border-radius:var(--r-sm);color:var(--muted);font:600 10.5px var(--font-mono);letter-spacing:0;cursor:default}
+.vr__m:hover,.vr__m:focus-visible{color:var(--accent-text);border-color:var(--accent-fill)}
+
+/* The link of a vault value to its file (10.12). */
+.fixw__l{position:absolute;right:10px;top:50%;transform:translateY(-50%);font-size:12px}
+.fixw:has(.fixw__l) .fld{padding-right:84px}
+
+/* The refusal lines of the popups (12.9). */
+.rl{display:grid;gap:4px;margin-top:8px}
+.rl:empty{display:none}
+.rl .bad{font-size:13px}
+.kb-host{display:block}
+
+/* The rows of the Rollout block and the options block use the frozen look. These rules keep a hidden row out of the flow. */
+.orow.is-hidden,.ogrp.is-hidden{display:none}
+.rn19__a{min-width:0}

@@ -9,7 +9,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/ProcurAuth/pupitre"
@@ -36,11 +36,29 @@ pupitre-runner = { path = "crates/pupitre-runner" }
 sha2 = { version = "=0.11.1", default-features = false }
 
 # ChaCha20-Poly1305, HKDF and HMAC of the secrets (2.26, 2.39). Already in the graph through rustls.
+# The SSH broker and the signer of a run (4.13a) use its X25519, ECDH P-256 and P-384, Ed25519, ECDSA, RSA, SHA-2,
+# ChaCha20-Poly1305 and AES-GCM. The SSH client of the broker is code of the project, not a crate (8.9): no SSH crate
+# at an exact version gives the exchange hash and the signature of the host to a signer outside the process.
+# `russh` 0.54.5 takes a signature from outside, but it checks the signature of the host itself and gives only the
+# host key to its user. The client of the project runs only in the broker, in the sandbox of the phase `ssh`.
 ring = { version = "=0.17.14", default-features = false, features = ["alloc"] }
+# ML-KEM-768 (FIPS 203) for the post-quantum key exchange `mlkem768x25519-sha256` of the broker (4.22, 8.9): key generation and
+# decapsulation. Pure Rust, no C code, no `aws-lc` (`deny.toml` forbids it). `ring` has no ML-KEM. The crate has had no independent
+# audit; the method is hybrid with X25519 of `ring`, so a defect of this crate leaves the classical strength (7.13 item 40).
+ml-kem = { version = "=0.3.7", default-features = false, features = ["zeroize"] }
+# X25519 of the seal key of the runner node (4.7, 4.9, 11.11, 8.9). The seal key opens many blobs, and an X25519 key of `ring`
+# makes one agreement only. Already in the graph through `procurauth-core` (ed25519-dalek). Licence BSD-3-Clause.
+curve25519-dalek = { version = "=4.1.3", default-features = false, features = ["zeroize"] }
+# Overwrite of the secrets when the program frees them (7.13 item 17, 8.9): the keys of the store, the secret of the
+# configuration, the vault password, the key exchange of the broker. Already in the graph through `ml-kem` and
+# `curve25519-dalek`. Licence Apache-2.0 OR MIT. The feature `alloc` gives the overwrite of `Vec` and `String`.
+zeroize = { version = "=1.9.1", default-features = false, features = ["alloc"] }
 # Random bytes for the run ids, the nonces of the cipher, the node id and the temporary file names.
 getrandom = { version = "=0.4.3", default-features = false, features = ["std"] }
 # flock, openat, O_NOFOLLOW, statfs and fsync of folders (2.32, 4.13); the signals to a process group (4.19).
-rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs", "process"] }
+# The feature `thread` gives `no_new_privs` of the sandbox (4.18a step 3). The feature `net` gives `recvmsg` with
+# `SCM_RIGHTS`: the broker receives the three descriptors of a session of `PROTOCOL.mux` (4.13a).
+rustix = { version = "=1.1.6", default-features = false, features = ["std", "fs", "process", "thread", "net"] }
 # Async runtime of the server, the store and the runner; tokio::process starts the child (4.19).
 tokio = { version = "=1.54.1", default-features = false, features = ["rt-multi-thread", "net", "time", "sync", "macros", "signal", "io-util", "process", "fs"] }
 # PostgreSQL client of the backend postgres (2.36).
@@ -71,8 +89,53 @@ procurauth-pep = { git = "https://github.com/ProcurAuth/procurauth", rev = "0585
 # ProcurAuth core: identity token, keys, strict JSON (3.1, 8.9).
 procurauth-core = { git = "https://github.com/ProcurAuth/procurauth", rev = "058563cfbc3536b9b850255d953568ef0a5cabbe", default-features = false }
 
+# Events of the strict YAML reader of the items (9.15, 8.9). It is a safe Rust port of libyaml, the parser that
+# PyYAML and ansible-core use, so the two readers split a text into the same events. It has no dependency, no
+# unsafe code, no default feature, and it reads no file, no network and no environment variable.
+libyaml-safer = { version = "=0.3.0", default-features = false }
+# Parser of the format `toml` of the files with variables (9.34, 9.36, 8.9). It gives the place (the byte span) of each key and
+# each value, which the check of a final file needs. With `default-features = false` it has no serde: only the feature `parse`
+# (the crates `toml_parser`, `winnow`) and `std`. The crate has `forbid(unsafe_code)` and it bounds the recursion of the parser.
+# It reads no file, no network and no environment variable.
+toml = { version = "=1.1.2", default-features = false, features = ["parse", "std"] }
+# Landlock rule sets of ABI 6 (4.18a step 5, 8.9). The workspace forbids unsafe code, and Landlock needs raw system calls:
+# this crate is the safe wrapper of the Landlock project. It has no default feature, and it reads no environment and no network.
+landlock = { version = "=0.4.8", default-features = false }
+# The loader of seccomp filters (4.18a step 6, 8.9). Only `apply_filter_all_threads` is used: the filter program is built by
+# the code of the project (`child/sandbox/seccomp.rs`) so that it checks the x32 bit, the flags of `clone` and the arguments of `socket`.
+seccompiler = { version = "=0.5.0", default-features = false }
+# Sets `FD_CLOEXEC` on each inherited descriptor above 2 with `close_range` (4.18a step 4, 8.9). Closing a raw descriptor
+# needs unsafe code, and this call does not.
+close_fds = { version = "=0.3.2", default-features = false }
+# The numbers of the system calls of the seccomp filter (4.18a step 6). Already in the graph through the three crates above.
+libc = { version = "=0.2.191", default-features = false }
+# The option `SO_PEERPIDFD` of a Unix socket (4.13a socket rule 1, 8.9): the pidfd of the peer of a socket of the SSH
+# broker, so a pid that the kernel gives again cannot take the place of the peer. The workspace forbids unsafe code,
+# `rustix` 1.1.6 has no call for this option, and `getsockopt` needs unsafe code. Only the feature `socket`: no
+# default feature, no network, no environment.
+nix = { version = "=0.31.3", default-features = false, features = ["socket"] }
+
+# The run state of the profile `volume`, in one SQLite file (2.18). Only `pupitre-store/src/sqlite/` uses it. The feature `bundled` takes the
+# SQLite source of the local copy `vendor/libsqlite3-sys` (static, no system library). `cache` keeps the prepared statements, and
+# `limits` sets the bounds of the library. No `load_extension`, no `functions`, no `hooks`, no `serde_json`, no `chrono` and no `time`.
+# 8.9 names the dependencies of Hune 0.1.1, but that version has no SQLite. These are the pins of Hune 0.10.1 (commit 8f6cb02d).
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled", "cache", "limits"] }
+
 # Test only: temporary directories for the store, runner and configuration tests.
 tempfile = { version = "=3.27.0", default-features = false }
+
+# The SQLite binding `libsqlite3-sys` is a local copy: it holds the SQLite source (the amalgamation, SQLite 3.54.1), a build script with
+# one fixed list of compile options and no feature that pulls bindgen, pkg-config or vcpkg. `vendor/libsqlite3-sys.lock.json` holds the
+# hash of each file, `vendor/libsqlite3-sys.patch` holds the edits and `tools/check-vendor-lock.sh --sqlite` checks both.
+[patch.crates-io]
+libsqlite3-sys = { path = "vendor/libsqlite3-sys" }
+
+# Line tables only: a backtrace has file and line, and the debug build and the test build stay small.
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.test]
+debug = "line-tables-only"
 
 [profile.release]
 opt-level = 3

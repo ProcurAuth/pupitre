@@ -1,124 +1,164 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The routes of the main listener (section 5) and the rule of each route (3.12).
+//! The routes of the server (5.7) and the rule of each route (3.9, 3.10, 3.20).
 //!
-//! The router table and the table of rules are two tables. A test fails when a route of the
-//! router has no rule (3.12). A route with no rule gives `403 forbidden`, asks nothing and
-//! writes the log line `access.no_rule`.
+//! The table of 5.7 has one row for each route. A row has a method, a path, the query parameters
+//! that the route names, the kind of body, the listener, the feature that turns the route off (3.3)
+//! and the rule. The rule is either one use of an action on a node (`Rule::Use`), or one of the
+//! rules of 3.20 for a route with no action.
+//!
+//! A route of the router with no rule gives `403 forbidden`, asks nothing and writes the log line
+//! `access.no_rule` (3.20). A test fails when a route of the router has no rule.
 
 use std::sync::OnceLock;
 
 use http::Method;
 use pupitre_core::action::Action;
-use pupitre_core::doc::DocKind;
 
-/// The scope of a secret route (5.14).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum SecretRoute {
-    /// `/api/environments/{e}/secrets`
-    Environment,
-    /// `/api/environments/{e}/units/{u}/secrets`
-    Unit,
-}
-
-/// The identity of a route.
+/// The identity of a route. One variant for each row of 5.7.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum RouteId {
-    /// `GET /api/session` (5.7)
+    /// `GET /api/session` (5.8)
     Session,
-    /// `GET /api/catalog` (5.15)
-    Catalog,
-    /// `GET /api/environments` (5.8)
-    EnvironmentList,
-    /// `POST /api/environments` (5.8)
-    EnvironmentCreate,
-    /// `GET` of a document (5.8 to 5.11)
-    DocGet(DocKind),
-    /// `PUT` of a document (5.5)
-    DocPut(DocKind),
-    /// `DELETE` of a document (5.5)
-    DocDelete(DocKind),
-    /// `GET <document path>/history` (5.13)
-    DocHistory(DocKind),
-    /// `GET <document path>/history/{n}` (5.13)
-    DocVersion(DocKind),
-    /// `GET /api/environments/{e}/hosts` (5.9)
-    HostList,
-    /// `GET /api/environments/{e}/units` (5.10)
-    UnitList,
-    /// `GET .../units/{u}/effective` (5.12)
-    Effective,
-    /// `GET .../secrets` (5.14)
-    SecretList(SecretRoute),
-    /// `PUT .../secrets/{name}` (5.14)
-    SecretPut(SecretRoute),
-    /// `DELETE .../secrets/{name}` (5.14)
-    SecretDelete(SecretRoute),
-    /// `POST /api/runs` (5.16)
-    RunCreate,
-    /// `GET /api/runs` (5.16)
+    /// `GET /api/tree` (5.9)
+    Tree,
+    /// `POST /api/pair` (5.10)
+    Pair,
+    /// `GET /api/plan` (5.11)
+    Plan,
+    /// `GET /api/matrix` (5.12)
+    Matrix,
+    /// `GET /api/options` (5.13)
+    Options,
+    /// `GET /api/files` (5.14)
+    FileGet,
+    /// `PUT /api/files` (5.15)
+    FilePut,
+    /// `PATCH /api/files` (5.16)
+    FilePatch,
+    /// `POST /api/files` (5.17)
+    FilesCreate,
+    /// `GET /api/rules` (5.18)
+    Rules,
+    /// `GET /api/runs` (5.19)
     RunList,
-    /// `GET /api/runs/{r}` (5.16)
+    /// `GET /api/runs/{r}` (5.19)
     RunGet,
-    /// `GET /api/runs/{r}/events` (5.17)
+    /// `GET /api/runs/{r}/events` (5.20)
     RunEvents,
-    /// `GET /api/runs/{r}/output` (5.17)
+    /// `GET /api/runs/{r}/output` (5.20)
     RunOutput,
-    /// `POST /api/runs/{r}/cancel` (5.18)
+    /// `POST /api/runs` (5.21)
+    RunStart,
+    /// `POST /api/runs/{r}/signer` (5.22)
+    RunSigner,
+    /// `POST /api/runs/{r}/cancel` (5.23)
     RunCancel,
-    /// `GET /.well-known/procurauth/actions` (5.19)
+    /// `GET /api/seal-key` (5.24)
+    SealKey,
+    /// `GET /api/keys` (5.25)
+    KeyList,
+    /// `GET /api/keys/{name}` (5.25)
+    KeyGet,
+    /// `PUT /api/keys/{name}` (5.25)
+    KeyPut,
+    /// `DELETE /api/keys/{name}` (5.25)
+    KeyDelete,
+    /// `GET /.well-known/procurauth/actions` (3.12, 5.26)
     WellKnownActions,
-    /// `GET /.well-known/procurauth/resources` (5.19)
+    /// `GET /.well-known/procurauth/resources` (3.16, 5.26)
     WellKnownResources,
-    /// A page of 5.21: the shell.
-    Page {
-        /// True for the pages of the runs: they are off with `runner.enabled = false` (3.3).
-        runs: bool,
-    },
-    /// A file below `/static/<build>/` (5.23)
+    /// `GET /`: the page shell (5.28)
+    Page,
+    /// `GET /static/{build}/{file}` (5.28)
     Static,
+    /// `GET /livez` (5.27)
+    Livez,
+    /// `GET /readyz` (5.27)
+    Readyz,
+    /// `GET /metrics` (5.27)
+    Metrics,
 }
 
-/// The node of a question, as a form of the parameters of the route.
+/// The listener of a route (5.1).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Listener {
+    /// `server.listen`: below `server.base_path` (5.2).
+    Main,
+    /// `server.ops_listen`: no base path.
+    Ops,
+}
+
+/// The node of a request, as the column Node of 5.7 gives it (3.10). The handler builds the node
+/// from the volume and from the request, never from a value that the caller sends (3.8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NodeSpec {
-    /// S
+    /// The service (3.9, `key.read` and `key.write`).
     Service,
-    /// E(e)
-    Environment,
-    /// U(e,u)
-    Unit,
-    /// H(e,u,h)
-    Host,
+    /// The volume.
+    Volume,
+    /// The volume and the inventory of the query or of the body: two questions (3.10).
+    VolumeAndInventory,
+    /// The inventory of the path, or the volume (3.10).
+    VolumeOrInventory,
+    /// The inventory of the query (3.10).
+    Inventory,
+    /// The inventory of the run (3.10).
+    RunInventory,
+    /// The pair of the request: the playbook under the inventory (3.10).
+    Pair,
+    /// The pair of the run (3.10).
+    RunPair,
+    /// The volume and the inventories, with the display filter (3.15).
+    Display,
 }
 
-/// The rule of a route (3.12).
+impl NodeSpec {
+    /// The text of the column Node of 5.7.
+    pub fn spec_text(self) -> &'static str {
+        match self {
+            NodeSpec::Service => "service",
+            NodeSpec::Volume => "volume",
+            NodeSpec::VolumeAndInventory => "volume and inventory",
+            NodeSpec::VolumeOrInventory => "volume or inventory",
+            NodeSpec::Inventory => "inventory",
+            NodeSpec::RunInventory => "inventory of the run",
+            NodeSpec::Pair => "pair",
+            NodeSpec::RunPair => "pair of the run",
+            NodeSpec::Display => "volume, inventories (display filter, 3.15)",
+        }
+    }
+}
+
+/// The rule of a route (3.9, 3.20).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Rule {
-    /// No token and no question (3.11).
+    /// No token and no question (3.12, 3.20): the action document and the ops listener.
     NoToken,
-    /// A token, then the question `access` on S (3.20).
+    /// A token, then the question `access` on the service (3.20).
     Access,
-    /// A token and the questions of the options route (3.16).
+    /// A token, then the question `access`, then the check of the channel of the run (3.20, 4.24).
+    Channel,
+    /// A token, then the display questions of 3.16.
     Options,
-    /// A token, then the questions of the display filter (3.15).
-    Display,
-    /// A token, then one use on a node (3.12).
+    /// A token, then one use of an action on a node (3.10).
     Use(Action, NodeSpec),
-    /// A token, then the use action of the kind and the mode of the request (4.3).
-    RunRequest,
-    /// A token, then `run.read` on the node of the run.
-    RunRead,
-    /// A token, then the use action of the kind and the mode of the run (4.27).
-    RunCancel,
+    /// A token, then `run.check` or `run.apply` as the mode of the request says, on the pair of the
+    /// request (5.21).
+    RunByRequestMode,
+    /// A token, then `run.check` or `run.apply` as the mode of the run says, on the pair of the
+    /// run (5.23).
+    RunByRunMode,
 }
 
-/// The place of a path, for an unknown path.
+/// The feature that turns a route off (3.3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Region {
-    /// A path of the API or of the ProcurAuth routes: an unknown path gives `404 not_found`.
-    Api,
-    /// A path of a page: an unknown path gives the shell with the status 404 (5.21).
-    Page,
+pub enum Feature {
+    /// The route is always on.
+    None,
+    /// The route needs `runner.enabled = true`: it gives `404 not_found` without it (5.3).
+    Runner,
+    /// The route needs `runner.enabled = true` and `runner.server_key_store = true` (5.3).
+    KeyStore,
 }
 
 /// The kind of body that a route reads.
@@ -126,14 +166,24 @@ pub enum Region {
 pub enum BodyKind {
     /// No body. A body gives `400 bad_request`.
     None,
-    /// A JSON body, within `server.max_request_bytes`.
+    /// A JSON body, within `server.max_request_bytes` (5.3).
     Json,
+}
+
+/// The query string of a route (5.3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Query {
+    /// The route names these parameters. Another parameter gives `400 bad_request`.
+    Names(&'static [&'static str]),
+    /// The route reads its own query string (the options route, 3.16).
+    Own,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Seg {
     Lit(&'static str),
     Var(&'static str),
+    /// The last variable `{file}` of a static path: it holds the rest of the path, with its `/`.
     Rest(&'static str),
 }
 
@@ -142,14 +192,20 @@ enum Seg {
 pub struct RouteSpec {
     /// The identity.
     pub id: RouteId,
-    /// The method. A `HEAD` request uses the route `GET`.
+    /// The method. A `HEAD` request uses the route `GET` (5.3).
     pub method: Method,
-    /// The pattern, for example `/api/environments/{e}`. It is the label of the metrics.
+    /// The pattern of the path, for example `/api/runs/{r}`.
+    pub pattern: &'static str,
+    /// `<method> <pattern>`: the label of the metrics and the first column of 5.7.
     pub label: String,
-    /// The query parameters that the route names (5.3).
-    pub query: &'static [&'static str],
+    /// The listener.
+    pub listener: Listener,
+    /// The query string.
+    pub query: Query,
     /// The body that the route reads.
     pub body: BodyKind,
+    /// The feature that turns the route off.
+    pub feature: Feature,
     segs: Vec<Seg>,
 }
 
@@ -169,24 +225,21 @@ impl Params {
 pub enum Matched {
     /// A route and its parameters.
     Route(&'static RouteSpec, Params),
-    /// The path exists with other methods. The text is the value of `Allow`.
+    /// The path exists with other methods. The text is the value of `Allow` (5.3).
     MethodNotAllowed(String),
-    /// No route has this path.
-    NotFound(Region),
+    /// No route has this path: `404 not_found` (5.2, 5.28).
+    NotFound,
 }
 
-const LIST_QUERY: &[&str] = &["limit", "after"];
-const HISTORY_QUERY: &[&str] = &["limit", "before"];
+const NO_QUERY: Query = Query::Names(&[]);
 
 fn parse_pattern(pattern: &'static str) -> Vec<Seg> {
     pattern
         .split('/')
         .filter(|s| !s.is_empty())
         .map(|s| match s.strip_prefix('{').and_then(|t| t.strip_suffix('}')) {
-            Some(name) => match name.strip_prefix('*') {
-                Some(rest) => Seg::Rest(rest),
-                None => Seg::Var(name),
-            },
+            Some("file") => Seg::Rest("file"),
+            Some(name) => Seg::Var(name),
             None => Seg::Lit(s),
         })
         .collect()
@@ -195,113 +248,90 @@ fn parse_pattern(pattern: &'static str) -> Vec<Seg> {
 fn build() -> Vec<RouteSpec> {
     let mut routes: Vec<RouteSpec> = Vec::new();
     let mut add =
-        |id: RouteId, method: Method, pattern: &'static str, query: &'static [&'static str], body: BodyKind| {
+        |id: RouteId, method: Method, pattern: &'static str, query: Query, body: BodyKind, feature: Feature| {
+            let listener = match id {
+                RouteId::Livez | RouteId::Readyz | RouteId::Metrics => Listener::Ops,
+                _ => Listener::Main,
+            };
             routes.push(RouteSpec {
                 id,
                 label: format!("{method} {pattern}"),
                 method,
+                pattern,
+                listener,
                 query,
                 body,
+                feature,
                 segs: parse_pattern(pattern),
             });
         };
-    add(RouteId::Session, Method::GET, "/api/session", &[], BodyKind::None);
-    add(RouteId::Catalog, Method::GET, "/api/catalog", &[], BodyKind::None);
-    add(RouteId::EnvironmentList, Method::GET, "/api/environments", LIST_QUERY, BodyKind::None);
-    add(RouteId::EnvironmentCreate, Method::POST, "/api/environments", &[], BodyKind::Json);
-    // The documents (5.8 to 5.11): the path, and the kind of its document.
-    let docs: [(DocKind, &'static str, &'static str, &'static str); 6] = [
-        (
-            DocKind::Environment,
-            "/api/environments/{e}",
-            "/api/environments/{e}/history",
-            "/api/environments/{e}/history/{n}",
-        ),
-        (
-            DocKind::Host,
-            "/api/environments/{e}/hosts/{h}",
-            "/api/environments/{e}/hosts/{h}/history",
-            "/api/environments/{e}/hosts/{h}/history/{n}",
-        ),
-        (
-            DocKind::Unit,
-            "/api/environments/{e}/units/{u}",
-            "/api/environments/{e}/units/{u}/history",
-            "/api/environments/{e}/units/{u}/history/{n}",
-        ),
-        (
-            DocKind::Common,
-            "/api/environments/{e}/common",
-            "/api/environments/{e}/common/history",
-            "/api/environments/{e}/common/history/{n}",
-        ),
-        (
-            DocKind::UnitValues,
-            "/api/environments/{e}/units/{u}/values",
-            "/api/environments/{e}/units/{u}/values/history",
-            "/api/environments/{e}/units/{u}/values/history/{n}",
-        ),
-        (
-            DocKind::HostValues,
-            "/api/environments/{e}/units/{u}/hosts/{h}/values",
-            "/api/environments/{e}/units/{u}/hosts/{h}/values/history",
-            "/api/environments/{e}/units/{u}/hosts/{h}/values/history/{n}",
-        ),
-    ];
-    for (kind, path, history, version) in docs {
-        add(RouteId::DocGet(kind), Method::GET, path, &[], BodyKind::None);
-        add(RouteId::DocPut(kind), Method::PUT, path, &[], BodyKind::Json);
-        add(RouteId::DocDelete(kind), Method::DELETE, path, &[], BodyKind::None);
-        add(RouteId::DocHistory(kind), Method::GET, history, HISTORY_QUERY, BodyKind::None);
-        add(RouteId::DocVersion(kind), Method::GET, version, &[], BodyKind::None);
-    }
-    add(RouteId::HostList, Method::GET, "/api/environments/{e}/hosts", LIST_QUERY, BodyKind::None);
-    add(RouteId::UnitList, Method::GET, "/api/environments/{e}/units", LIST_QUERY, BodyKind::None);
-    add(RouteId::Effective, Method::GET, "/api/environments/{e}/units/{u}/effective", &["host"], BodyKind::None);
-    for (scope, list, one) in [
-        (SecretRoute::Environment, "/api/environments/{e}/secrets", "/api/environments/{e}/secrets/{name}"),
-        (
-            SecretRoute::Unit,
-            "/api/environments/{e}/units/{u}/secrets",
-            "/api/environments/{e}/units/{u}/secrets/{name}",
-        ),
-    ] {
-        add(RouteId::SecretList(scope), Method::GET, list, &[], BodyKind::None);
-        add(RouteId::SecretPut(scope), Method::PUT, one, &[], BodyKind::Json);
-        add(RouteId::SecretDelete(scope), Method::DELETE, one, &[], BodyKind::None);
-    }
-    add(RouteId::RunCreate, Method::POST, "/api/runs", &[], BodyKind::Json);
-    add(RouteId::RunList, Method::GET, "/api/runs", &["environment", "status", "limit", "after"], BodyKind::None);
-    add(RouteId::RunGet, Method::GET, "/api/runs/{r}", &[], BodyKind::None);
-    add(RouteId::RunEvents, Method::GET, "/api/runs/{r}/events", &["after", "limit"], BodyKind::None);
-    add(RouteId::RunOutput, Method::GET, "/api/runs/{r}/output", &["offset", "limit"], BodyKind::None);
-    add(RouteId::RunCancel, Method::POST, "/api/runs/{r}/cancel", &[], BodyKind::None);
-    add(RouteId::WellKnownActions, Method::GET, "/.well-known/procurauth/actions", &[], BodyKind::None);
+    use BodyKind::{Json, None as NoBody};
+    use Feature::{KeyStore, None as Always, Runner};
+    use RouteId::*;
+    let names = Query::Names;
+    add(Session, Method::GET, "/api/session", NO_QUERY, NoBody, Always);
+    add(Tree, Method::GET, "/api/tree", NO_QUERY, NoBody, Always);
+    add(Pair, Method::POST, "/api/pair", NO_QUERY, Json, Always);
+    add(Plan, Method::GET, "/api/plan", names(&["inventory", "playbook", "host", "run"]), NoBody, Always);
+    add(Matrix, Method::GET, "/api/matrix", names(&["inventory", "playbook", "hosts"]), NoBody, Always);
+    add(Options, Method::GET, "/api/options", names(&["inventory", "playbook", "hosts"]), NoBody, Always);
+    add(FileGet, Method::GET, "/api/files", names(&["path", "inventory", "playbook", "host"]), NoBody, Always);
+    add(FilePut, Method::PUT, "/api/files", names(&["path"]), Json, Always);
+    add(FilePatch, Method::PATCH, "/api/files", names(&["path"]), Json, Always);
+    add(FilesCreate, Method::POST, "/api/files", NO_QUERY, Json, Always);
+    add(Rules, Method::GET, "/api/rules", NO_QUERY, NoBody, Always);
+    add(RunList, Method::GET, "/api/runs", names(&["inventory", "playbook", "limit", "after"]), NoBody, Runner);
+    add(RunGet, Method::GET, "/api/runs/{r}", NO_QUERY, NoBody, Runner);
+    add(RunEvents, Method::GET, "/api/runs/{r}/events", names(&["after", "limit"]), NoBody, Runner);
+    add(RunOutput, Method::GET, "/api/runs/{r}/output", names(&["offset", "limit"]), NoBody, Runner);
+    add(RunStart, Method::POST, "/api/runs", NO_QUERY, Json, Runner);
+    add(RunSigner, Method::POST, "/api/runs/{r}/signer", NO_QUERY, Json, Runner);
+    add(RunCancel, Method::POST, "/api/runs/{r}/cancel", NO_QUERY, NoBody, Runner);
+    add(SealKey, Method::GET, "/api/seal-key", NO_QUERY, NoBody, Runner);
+    add(KeyList, Method::GET, "/api/keys", NO_QUERY, NoBody, KeyStore);
+    add(KeyGet, Method::GET, "/api/keys/{name}", NO_QUERY, NoBody, KeyStore);
+    add(KeyPut, Method::PUT, "/api/keys/{name}", NO_QUERY, Json, KeyStore);
+    add(KeyDelete, Method::DELETE, "/api/keys/{name}", NO_QUERY, NoBody, KeyStore);
+    add(WellKnownActions, Method::GET, "/.well-known/procurauth/actions", NO_QUERY, NoBody, Always);
     // The options route reads its own query string (3.16): the table names no parameter.
-    add(RouteId::WellKnownResources, Method::GET, "/.well-known/procurauth/resources", &[], BodyKind::None);
-    for (pattern, runs) in [
-        ("/", false),
-        ("/e/{e}", false),
-        ("/e/{e}/units/{u}", false),
-        ("/e/{e}/units/{u}/hosts/{h}", false),
-        ("/e/{e}/hosts/{h}", false),
-        ("/e/{e}/units/{u}/history", false),
-        ("/e/{e}/units/{u}/run", true),
-        ("/e/{e}/commands", true),
-        ("/e/{e}/commands/{c}", true),
-        ("/runs", true),
-        ("/runs/{r}", true),
-    ] {
-        add(RouteId::Page { runs }, Method::GET, pattern, &[], BodyKind::None);
-    }
-    add(RouteId::Static, Method::GET, "/static/{build}/{*file}", &[], BodyKind::None);
+    add(WellKnownResources, Method::GET, "/.well-known/procurauth/resources", Query::Own, NoBody, Always);
+    // The page shell ignores its query string (5.3).
+    add(Page, Method::GET, "/", Query::Own, NoBody, Always);
+    add(Static, Method::GET, "/static/{build}/{file}", NO_QUERY, NoBody, Always);
+    add(Livez, Method::GET, "/livez", NO_QUERY, NoBody, Always);
+    add(Readyz, Method::GET, "/readyz", NO_QUERY, NoBody, Always);
+    add(Metrics, Method::GET, "/metrics", NO_QUERY, NoBody, Always);
     routes
 }
 
-/// The routes of the router.
+/// The routes of the router, in the order of 5.7.
 pub fn all() -> &'static [RouteSpec] {
     static ROUTES: OnceLock<Vec<RouteSpec>> = OnceLock::new();
     ROUTES.get_or_init(build)
+}
+
+/// The rule of a route (3.9, 3.10, 3.20). A route with no rule gives `None`: the server then
+/// answers `403 forbidden` and asks nothing (3.20).
+pub fn rule_of(id: RouteId) -> Option<Rule> {
+    use Action::{FileRead, FileWrite, KeyRead, KeyWrite};
+    use NodeSpec::{Display, Service, Volume, VolumeAndInventory, VolumeOrInventory};
+    Some(match id {
+        RouteId::Session | RouteId::SealKey | RouteId::Page | RouteId::Static => Rule::Access,
+        RouteId::RunSigner => Rule::Channel,
+        RouteId::Tree => Rule::Use(FileRead, Display),
+        RouteId::Pair | RouteId::Plan | RouteId::Matrix | RouteId::Options => Rule::Use(FileRead, VolumeAndInventory),
+        RouteId::FileGet => Rule::Use(FileRead, VolumeOrInventory),
+        RouteId::FilePut | RouteId::FilePatch | RouteId::FilesCreate => Rule::Use(FileWrite, VolumeOrInventory),
+        RouteId::Rules => Rule::Use(FileRead, Volume),
+        RouteId::RunList => Rule::Use(FileRead, NodeSpec::Inventory),
+        RouteId::RunGet | RouteId::RunEvents | RouteId::RunOutput => Rule::Use(FileRead, NodeSpec::RunInventory),
+        RouteId::RunStart => Rule::RunByRequestMode,
+        RouteId::RunCancel => Rule::RunByRunMode,
+        RouteId::KeyList | RouteId::KeyGet => Rule::Use(KeyRead, Service),
+        RouteId::KeyPut | RouteId::KeyDelete => Rule::Use(KeyWrite, Service),
+        RouteId::WellKnownActions | RouteId::Livez | RouteId::Readyz | RouteId::Metrics => Rule::NoToken,
+        RouteId::WellKnownResources => Rule::Options,
+    })
 }
 
 fn match_segments(segs: &[Seg], parts: &[&str]) -> Option<Params> {
@@ -316,8 +346,7 @@ fn match_segments(segs: &[Seg], parts: &[&str]) -> Option<Params> {
                 i += 1;
             }
             Seg::Var(name) => {
-                let part = parts.get(i)?;
-                params.push((*name, (*part).to_string()));
+                params.push((*name, (*parts.get(i)?).to_string()));
                 i += 1;
             }
             Seg::Rest(name) => {
@@ -332,32 +361,23 @@ fn match_segments(segs: &[Seg], parts: &[&str]) -> Option<Params> {
     (i == parts.len()).then_some(Params(params))
 }
 
-/// Remove the base path from a request path (5.2). The result starts with no `/`. A path
-/// outside the base path gives `None`.
+/// Remove the base path from a request path (5.2). The result has no leading `/`. A path outside
+/// the base path gives `None`.
 pub fn strip_base<'a>(base_path: &str, path: &'a str) -> Option<&'a str> {
     let rest = path.strip_prefix(base_path.trim_end_matches('/'))?;
-    if base_path == "/" {
-        return rest.strip_prefix('/');
-    }
     rest.strip_prefix('/')
 }
 
-fn region_of(parts: &[&str]) -> Region {
-    match parts.first() {
-        Some(&"api") | Some(&".well-known") => Region::Api,
-        _ => Region::Page,
-    }
-}
-
-/// Match a method and a path below the base path (5.2).
-pub fn route(method: &Method, rel: &str) -> Matched {
+/// Match a method and a path below the base path (5.2). The ops listener has no base path: give
+/// the path with its leading `/` removed.
+pub fn route(listener: Listener, method: &Method, rel: &str) -> Matched {
     let parts: Vec<&str> = if rel.is_empty() { Vec::new() } else { rel.split('/').collect() };
     if parts.iter().any(|p| p.is_empty()) {
-        return Matched::NotFound(region_of(&parts));
+        return Matched::NotFound;
     }
     let wanted = if *method == Method::HEAD { &Method::GET } else { method };
     let mut allowed: Vec<&Method> = Vec::new();
-    for spec in all() {
+    for spec in all().iter().filter(|s| s.listener == listener) {
         let Some(params) = match_segments(&spec.segs, &parts) else { continue };
         if spec.method == *wanted {
             return Matched::Route(spec, params);
@@ -367,7 +387,7 @@ pub fn route(method: &Method, rel: &str) -> Matched {
         }
     }
     if allowed.is_empty() {
-        return Matched::NotFound(region_of(&parts));
+        return Matched::NotFound;
     }
     let mut names: Vec<String> = allowed.iter().map(|m| m.as_str().to_string()).collect();
     if names.iter().any(|n| n == "GET") {
@@ -377,74 +397,19 @@ pub fn route(method: &Method, rel: &str) -> Matched {
     Matched::MethodNotAllowed(names.join(", "))
 }
 
-/// The rule of a route (3.12). A route with no rule gives `None`.
-pub fn rule_of(id: RouteId) -> Option<Rule> {
-    use Action::{ConfigRead, ConfigWrite, InventoryWrite, SecretWrite};
-    use NodeSpec::{Environment as E, Host as H, Service as S, Unit as U};
-    Some(match id {
-        RouteId::Session | RouteId::Catalog | RouteId::Static | RouteId::Page { .. } => Rule::Access,
-        // The two lists of 3.15 use the display filter. `GET .../hosts` asks `config.read` on E(e).
-        RouteId::EnvironmentList | RouteId::UnitList => Rule::Display,
-        RouteId::HostList => Rule::Use(ConfigRead, E),
-        RouteId::EnvironmentCreate => Rule::Use(InventoryWrite, S),
-        RouteId::DocGet(kind) | RouteId::DocHistory(kind) | RouteId::DocVersion(kind) => Rule::Use(
-            ConfigRead,
-            match kind {
-                DocKind::Environment | DocKind::Host | DocKind::Common => E,
-                DocKind::Unit | DocKind::UnitValues => U,
-                DocKind::HostValues => H,
-            },
-        ),
-        RouteId::DocPut(kind) | RouteId::DocDelete(kind) => match kind {
-            DocKind::Environment | DocKind::Host | DocKind::Unit => Rule::Use(InventoryWrite, E),
-            DocKind::Common => Rule::Use(ConfigWrite, E),
-            DocKind::UnitValues => Rule::Use(ConfigWrite, U),
-            DocKind::HostValues => Rule::Use(ConfigWrite, H),
-        },
-        // The node of this route depends on the parameter `host` (3.12): the handler builds it.
-        RouteId::Effective => Rule::Use(ConfigRead, U),
-        RouteId::SecretList(SecretRoute::Environment) => Rule::Use(ConfigRead, E),
-        RouteId::SecretList(SecretRoute::Unit) => Rule::Use(ConfigRead, U),
-        RouteId::SecretPut(SecretRoute::Environment) | RouteId::SecretDelete(SecretRoute::Environment) => {
-            Rule::Use(SecretWrite, E)
-        }
-        RouteId::SecretPut(SecretRoute::Unit) | RouteId::SecretDelete(SecretRoute::Unit) => Rule::Use(SecretWrite, U),
-        RouteId::RunCreate => Rule::RunRequest,
-        RouteId::RunList => Rule::Display,
-        RouteId::RunGet | RouteId::RunEvents | RouteId::RunOutput => Rule::RunRead,
-        RouteId::RunCancel => Rule::RunCancel,
-        RouteId::WellKnownActions => Rule::NoToken,
-        RouteId::WellKnownResources => Rule::Options,
-    })
-}
-
-/// True for the routes that `runner.enabled = false` turns off (3.3).
-pub fn needs_runner(id: RouteId) -> bool {
-    matches!(
-        id,
-        RouteId::RunCreate
-            | RouteId::RunList
-            | RouteId::RunGet
-            | RouteId::RunEvents
-            | RouteId::RunOutput
-            | RouteId::RunCancel
-            | RouteId::Page { runs: true }
-    )
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn found(method: Method, path: &str) -> (RouteId, Params) {
-        match route(&method, path) {
+        match route(Listener::Main, &method, path) {
             Matched::Route(spec, params) => (spec.id, params),
             other => panic!("{path}: {other:?}"),
         }
     }
 
     #[test]
-    fn the_base_path_is_removed_5_2() {
+    fn p5_2_the_base_path_is_removed() {
         assert_eq!(strip_base("/", "/api/session"), Some("api/session"));
         assert_eq!(strip_base("/", "/"), Some(""));
         assert_eq!(strip_base("/console/", "/console/api/session"), Some("api/session"));
@@ -455,54 +420,61 @@ mod tests {
     }
 
     #[test]
-    fn a_route_has_its_parameters() {
-        let (id, p) = found(Method::PUT, "api/environments/production/units/relay/hosts/host-a/values");
-        assert_eq!(id, RouteId::DocPut(DocKind::HostValues));
-        assert_eq!((p.get("e"), p.get("u"), p.get("h")), (Some("production"), Some("relay"), Some("host-a")));
-        let (id, p) = found(Method::GET, "api/environments/p/common/history/12");
-        assert_eq!(id, RouteId::DocVersion(DocKind::Common));
-        assert_eq!(p.get("n"), Some("12"));
-        let (id, p) = found(Method::GET, "static/abcdef123456/css/base.css");
+    fn p5_7_a_route_has_its_parameters() {
+        let (id, p) = found(Method::GET, "api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/events");
+        assert_eq!(id, RouteId::RunEvents);
+        assert_eq!(p.get("r"), Some("0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42"));
+        let (id, p) = found(Method::PUT, "api/keys/deploy-key");
+        assert_eq!((id, p.get("name")), (RouteId::KeyPut, Some("deploy-key")));
+        let (id, p) = found(Method::GET, "static/abcdef123456/js/main.js");
         assert_eq!(id, RouteId::Static);
-        assert_eq!((p.get("build"), p.get("file")), (Some("abcdef123456"), Some("css/base.css")));
-        assert_eq!(found(Method::GET, "").0, RouteId::Page { runs: false });
-        assert_eq!(found(Method::GET, "runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42").0, RouteId::Page { runs: true });
+        // The `{file}` of 5.7 holds the rest of the path.
+        assert_eq!((p.get("build"), p.get("file")), (Some("abcdef123456"), Some("js/main.js")));
+        assert_eq!(found(Method::GET, "").0, RouteId::Page);
+        assert_eq!(found(Method::POST, "api/runs").0, RouteId::RunStart);
+        assert_eq!(found(Method::GET, "api/runs").0, RouteId::RunList);
+        assert_eq!(found(Method::PATCH, "api/files").0, RouteId::FilePatch);
     }
 
     #[test]
-    fn head_uses_the_get_route_5_3() {
+    fn p5_3_head_uses_the_get_route() {
         assert_eq!(found(Method::HEAD, "api/session").0, RouteId::Session);
-        assert!(matches!(route(&Method::HEAD, "api/runs/x/cancel"), Matched::MethodNotAllowed(_)));
+        assert!(matches!(route(Listener::Main, &Method::HEAD, "api/runs/x/cancel"), Matched::MethodNotAllowed(_)));
     }
 
     #[test]
-    fn another_method_gives_the_allow_list_5_3() {
-        let Matched::MethodNotAllowed(allow) = route(&Method::PATCH, "api/environments/p") else { panic!() };
-        assert_eq!(allow, "DELETE, GET, HEAD, PUT");
-        let Matched::MethodNotAllowed(allow) = route(&Method::OPTIONS, "api/session") else { panic!() };
+    fn p5_3_another_method_gives_the_allow_list() {
+        let Matched::MethodNotAllowed(allow) = route(Listener::Main, &Method::DELETE, "api/files") else { panic!() };
+        assert_eq!(allow, "GET, HEAD, PATCH, POST, PUT");
+        let Matched::MethodNotAllowed(allow) = route(Listener::Main, &Method::OPTIONS, "api/session") else { panic!() };
         assert_eq!(allow, "GET, HEAD");
-        let Matched::MethodNotAllowed(allow) = route(&Method::DELETE, "api/environments") else { panic!() };
-        assert_eq!(allow, "GET, HEAD, POST");
+        let Matched::MethodNotAllowed(allow) = route(Listener::Main, &Method::PATCH, "api/keys/k") else { panic!() };
+        assert_eq!(allow, "DELETE, GET, HEAD, PUT");
     }
 
     #[test]
-    fn an_unknown_path_has_a_region() {
-        assert!(matches!(route(&Method::GET, "api/nothing"), Matched::NotFound(Region::Api)));
-        assert!(matches!(route(&Method::GET, ".well-known/other"), Matched::NotFound(Region::Api)));
-        assert!(matches!(route(&Method::GET, "some/page"), Matched::NotFound(Region::Page)));
-        assert!(matches!(route(&Method::GET, "api//session"), Matched::NotFound(Region::Api)));
-        assert!(matches!(route(&Method::GET, "api/session/"), Matched::NotFound(Region::Api)));
+    fn p5_28_an_unknown_path_gives_not_found() {
+        for path in ["api/nothing", ".well-known/other", "some/page", "runs", "api//session", "api/session/"] {
+            assert!(matches!(route(Listener::Main, &Method::GET, path), Matched::NotFound), "{path}");
+        }
     }
 
     #[test]
-    fn each_route_of_the_router_has_a_rule_3_12() {
+    fn p5_1_the_ops_routes_are_on_the_ops_listener_only() {
+        assert!(matches!(route(Listener::Ops, &Method::GET, "livez"), Matched::Route(..)));
+        assert!(matches!(route(Listener::Main, &Method::GET, "livez"), Matched::NotFound));
+        assert!(matches!(route(Listener::Ops, &Method::GET, "api/session"), Matched::NotFound));
+    }
+
+    #[test]
+    fn p3_20_each_route_of_the_router_has_a_rule() {
         for spec in all() {
             assert!(rule_of(spec.id).is_some(), "{} has no rule", spec.label);
         }
     }
 
     #[test]
-    fn no_two_routes_have_one_method_and_one_label() {
+    fn p5_7_no_two_routes_have_one_label() {
         let mut seen = std::collections::BTreeSet::new();
         for spec in all() {
             assert!(seen.insert(spec.label.clone()), "{}", spec.label);
@@ -510,11 +482,13 @@ mod tests {
     }
 
     #[test]
-    fn the_run_routes_are_the_routes_that_runner_enabled_false_turns_off_3_3() {
+    fn p3_3_the_routes_of_5_19_to_5_25_need_the_runner() {
         for spec in all() {
-            let runs = spec.label.contains("/runs") || spec.label.contains("commands") || spec.label.ends_with("/run");
-            let is_api_or_page_of_runs = needs_runner(spec.id);
-            assert_eq!(runs, is_api_or_page_of_runs, "{}", spec.label);
+            let runner_route = spec.pattern.starts_with("/api/runs")
+                || spec.pattern == "/api/seal-key"
+                || spec.pattern.starts_with("/api/keys");
+            assert_eq!(spec.feature != Feature::None, runner_route, "{}", spec.label);
+            assert_eq!(spec.feature == Feature::KeyStore, spec.pattern.starts_with("/api/keys"), "{}", spec.label);
         }
     }
 }

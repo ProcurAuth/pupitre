@@ -1,0 +1,31 @@
+{
+  "hosts": [
+    "web-01",
+    "db-01"
+  ],
+  "sections": [
+    {
+      "kind": "host",
+      "label": "host_vars",
+      "path": "inventories/production/host_vars/",
+      "rows": [
+        {
+          "name": "rpc_url",
+          "type": "text",
+          "description": null,
+          "hidden": false,
+          "cells": {
+            "web-01": {
+              "value": "web-01.example.test:8899",
+              "layer": "host_vars",
+              "file": "inventories/production/host_vars/web-01.yml",
+              "line": 3,
+              "overrides": false,
+              "play_wins": false
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

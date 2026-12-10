@@ -8,6 +8,7 @@ use std::io::Write;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use pupitre_core::json::{self, Json};
+use pupitre_core::log_event::{Level, LogEvent};
 use pupitre_core::time::UtcMillis;
 
 use crate::config::{EffectiveEntry, LogLevel, Warning};
@@ -84,6 +85,25 @@ impl Logger {
         Event { logger: self, level, pairs }
     }
 
+    /// Write one event of 6.30 with its fields. `request_id` is the id of the request (6.29), for a
+    /// line that a request writes.
+    pub fn log(&self, event: &LogEvent, request_id: Option<&str>) {
+        let level = match event.level() {
+            Level::Error => LogLevel::Error,
+            Level::Warn => LogLevel::Warn,
+            Level::Info => LogLevel::Info,
+            Level::Debug => LogLevel::Debug,
+        };
+        let mut line = self.event(level, event.name());
+        for (name, value) in event.fields() {
+            line = line.field(name, value);
+        }
+        if let Some(id) = request_id {
+            line = line.request_id(id);
+        }
+        line.emit();
+    }
+
     fn write(&self, line: &[u8]) {
         match &self.sink {
             Sink::Stderr => {
@@ -141,7 +161,7 @@ impl Event<'_> {
     /// Add an integer field.
     #[must_use]
     pub fn int(self, name: &str, value: u64) -> Self {
-        self.field(name, Json::Int(value.min(json::MAX_SAFE_INTEGER)))
+        self.field(name, Json::Int(i64::try_from(value).unwrap_or(i64::MAX).min(json::MAX_SAFE_INTEGER)))
     }
 
     /// Add the id of the request (6.26).
@@ -166,7 +186,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_line_has_t_level_event_and_its_fields() {
+    fn p6_29_a_line_has_t_level_event_and_its_fields() {
         let (log, mem) = Logger::memory(LogLevel::Info);
         log.event(LogLevel::Info, "http.request").text("method", "GET").int("status", 200).emit();
         let lines = mem.lines();
@@ -181,7 +201,7 @@ mod tests {
     }
 
     #[test]
-    fn the_level_is_a_lower_bound() {
+    fn p6_29_the_level_is_a_lower_bound() {
         let (log, mem) = Logger::memory(LogLevel::Warn);
         log.event(LogLevel::Info, "a").emit();
         log.event(LogLevel::Debug, "b").emit();
@@ -193,7 +213,7 @@ mod tests {
     }
 
     #[test]
-    fn the_start_log_hides_a_secret_and_names_a_source_that_is_not_the_file_6_22() {
+    fn p6_22_the_start_log_hides_a_secret_and_names_a_source_that_is_not_the_file() {
         let (log, mem) = Logger::memory(LogLevel::Info);
         let effective = vec![
             EffectiveEntry { key: "server.listen".into(), value: "\"127.0.0.1:8080\"".into(), source: "file".into() },
@@ -204,11 +224,20 @@ mod tests {
                 source: "file:/run/secrets/key".into(),
             },
         ];
-        let warnings = vec![Warning { event: "access.mode_open", message: "No token.".into() }];
+        let warnings = vec![
+            Warning { event: "access.mode_open", message: "No token.".into() },
+            Warning { event: "runner.sandbox_none", message: "No sandbox.".into() },
+        ];
         log.start_log(&effective, &warnings);
         let lines = mem.lines();
-        assert_eq!(mem.events("access.mode_open").len(), 1);
+        // Each warning of 6.17 is one line at the level `warn`, before the line `server.config` (6.17, 6.27).
+        for event in ["access.mode_open", "runner.sandbox_none"] {
+            assert_eq!(mem.events(event).len(), 1, "{event}");
+        }
         assert_eq!(lines[0].as_object().unwrap()["level"], Json::str("warn"));
+        assert_eq!(lines[1].as_object().unwrap()["event"], Json::str("runner.sandbox_none"));
+        assert_eq!(lines[1].as_object().unwrap()["level"], Json::str("warn"));
+        assert_eq!(lines[2].as_object().unwrap()["event"], Json::str("server.config"));
         let config = &mem.events("server.config")[0];
         let m = config.as_object().unwrap();
         let c = m["config"].as_object().unwrap();

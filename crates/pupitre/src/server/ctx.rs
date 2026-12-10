@@ -1,252 +1,207 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The context of one request for a handler. It holds the shared state, the subject, the route,
-//! the parameters and the body. It has the helpers that the order of 3.13 needs.
+//! The helpers of a handler for the steps of 3.13: the decision of a use (steps 7 and 8), the
+//! map of a store error to the error of 5.4, and the read of a JSON body (step 6). A handler
+//! calls them in the order of 3.13, so a subject without the right never reaches the validation of a
+//! file (3.13, 3.14).
 
-use std::sync::Arc;
-
-use bytes::Bytes;
-use http::HeaderMap;
 use pupitre_core::action::Action;
-use pupitre_core::doc::DocKey;
-use pupitre_core::ids::{EnvId, HostId, Subject, UnitId};
+use pupitre_core::error::FieldError;
 use pupitre_core::json::{self, Json, ReadLimits};
-use pupitre_core::node::Node;
-use pupitre_core::time::UtcMillis;
-use pupitre_store::Store;
-use pupitre_store::types::{Message, StoreError, WriteMeta};
+use pupitre_store::StoreError;
 
 use super::error::{ApiError, Code};
-use super::query::Query;
-use super::routes::{Params, RouteSpec};
-use super::state::AppState;
-use super::telemetry::Trace;
-use crate::access::{Access, CachePolicy, Granted, MatchMode, Question, Refusal};
-use crate::config::LogLevel;
-
-/// The request that a handler serves.
-pub struct Ctx<A, S> {
-    /// The shared state.
-    pub state: Arc<AppState<A, S>>,
-    /// The id of the request (5.3).
-    pub request_id: String,
-    /// The subject: `-` in the mode `open`.
-    pub subject: Subject,
-    /// The route.
-    pub route: &'static RouteSpec,
-    /// The variables of the path.
-    pub params: Params,
-    /// The query parameters that the route names.
-    pub query: Query,
-    /// The raw query string, for the options route (3.16).
-    pub raw_query: Option<String>,
-    /// The headers of the request.
-    pub headers: HeaderMap,
-    /// The body, read within its limit (3.13, step 5).
-    pub body: Bytes,
-    /// The spans of the request.
-    pub trace: Arc<Trace>,
-}
+use super::handlers::Request;
+use super::state::State;
+use crate::access::{Access, AccessEvent, AnyAccess, CachePolicy, Granted, MatchMode, Node, Question, Refusal};
+use pupitre_core::log_event::LogEvent;
 
 /// The map of a refusal of the access layer to the error of 5.4 (3.21). The member `action` of
 /// `forbidden` is the use action of the route. The access layer cannot change it. Thus a `403`
 /// does not show if a node exists.
-pub fn refusal_error_for(r: &Refusal, use_action: &str) -> ApiError {
-    match r {
+pub fn refusal_error_for(refusal: &Refusal, use_action: &str) -> ApiError {
+    match refusal {
         Refusal::Forbidden { .. } => ApiError::forbidden(use_action),
-        other => refusal_error(other),
+        other => super::handlers::procurauth::refusal_error(other),
     }
 }
 
-/// The map of a refusal of the access layer to the error of 5.4 (3.21).
-pub fn refusal_error(r: &Refusal) -> ApiError {
-    match r {
-        Refusal::Unauthenticated => ApiError::new(Code::Unauthenticated),
-        Refusal::Forbidden { action } => ApiError::forbidden(action),
-        Refusal::ApprovalCannotWait => ApiError::new(Code::ApprovalCannotWait),
-        Refusal::NotFound => ApiError::not_found(),
-        Refusal::PdpUnavailable => ApiError::new(Code::PdpUnavailable),
-    }
+/// A defect: the log has the detail, the answer has none (5.4).
+pub fn internal(state: &State, request: &Request, detail: &str) -> ApiError {
+    state.log.log(
+        &LogEvent::ServerInternalError { route: request.route.to_string(), detail: detail.to_string() },
+        Some(&request.request_id),
+    );
+    ApiError::new(Code::InternalError)
 }
 
-impl<A: Access, S: Store> Ctx<A, S> {
-    /// The map of a store error to the error of 5.4. A failure of the store is counted. A
-    /// defect is logged with its detail, and the answer has no detail.
-    pub fn store_error(&self, method: &'static str, e: &StoreError) -> ApiError {
-        match e {
-            StoreError::NotFound => ApiError::not_found(),
-            StoreError::Conflict { current } => ApiError::conflict(current.as_ref()),
-            StoreError::AlreadyExists => ApiError::new(Code::AlreadyExists),
-            StoreError::QueueFull => ApiError::new(Code::RunQueueFull),
-            StoreError::CheckUsed => ApiError::new(Code::CheckUsed),
-            StoreError::Unavailable(_) => {
-                self.state.metrics.store_error(method);
-                self.state
-                    .logger
-                    .event(LogLevel::Warn, "store.unavailable")
-                    .request_id(&self.request_id)
-                    .text("method", method)
-                    .emit();
-                ApiError::new(Code::StoreUnavailable)
+/// A list of one error with an empty path (5.4).
+fn one_error(message: &str) -> Vec<FieldError> {
+    vec![FieldError::new("", message)]
+}
+
+/// The map of a store error to the error of 5.4. A failure of the store is counted. A defect is
+/// logged with its detail, and the answer has no detail. `method` is the name of the store method.
+pub fn store_error(state: &State, request: &Request, method: &'static str, error: &StoreError) -> ApiError {
+    use pupitre_core::edit::EditError;
+    match error {
+        StoreError::NotFound => ApiError::not_found(),
+        StoreError::Conflict { current } => ApiError::conflict(current.as_ref()),
+        StoreError::AlreadyExists => ApiError::new(Code::AlreadyExists),
+        StoreError::LimitExceeded { limit, .. } => ApiError::limit_exceeded(limit),
+        StoreError::StoreOverLimit => {
+            ApiError::store_over_limit(state.volume.over_limit().unwrap_or("storage.sqlite.max_bytes"))
+        }
+        StoreError::InvalidFile(reason) => ApiError::with_errors(Code::InvalidFile, &one_error(reason)),
+        StoreError::Edit(EditError::Conflict { current_value, current_etag }) => {
+            let mut e = ApiError::new(Code::Conflict);
+            if let Some(etag) = current_etag {
+                e = e.with("etag", Json::str(etag.to_hex()));
             }
-            other => {
-                self.state.metrics.store_error(method);
-                self.internal(&format!("store {method}: {other}"))
+            match current_value {
+                Some(v) => e.with("value", v.clone()),
+                None => e.with("value", Json::Null),
             }
         }
+        StoreError::Edit(EditError::AlreadyExists) => ApiError::new(Code::AlreadyExists),
+        StoreError::Edit(EditError::Unsupported { reason }) => {
+            ApiError::new(Code::EditUnsupported).with("reason", Json::str(reason.clone()))
+        }
+        StoreError::Edit(EditError::Invalid(reason)) => ApiError::with_errors(Code::InvalidFile, &one_error(reason)),
+        StoreError::Unavailable(cause) => {
+            state.metrics.store_error(method);
+            state.log.log(
+                &LogEvent::StoreUnavailable { method: method.to_string(), detail: cause.clone() },
+                Some(&request.request_id),
+            );
+            ApiError::new(Code::StoreUnavailable)
+        }
+        other => {
+            state.metrics.store_error(method);
+            internal(state, request, &format!("store {method}: {other}"))
+        }
     }
+}
 
-    /// A defect: the log has the detail, the answer has none (5.4).
-    pub fn internal(&self, detail: &str) -> ApiError {
-        self.state
-            .logger
-            .event(LogLevel::Error, "server.internal_error")
-            .request_id(&self.request_id)
-            .text("route", &self.route.label)
-            .text("detail", detail)
-            .emit();
-        ApiError::new(Code::InternalError)
+/// Read the body as one JSON value with the strict reader of 2.10 (3.13, step 6). The body has at
+/// most `server.max_request_bytes` bytes. A body that the reader refuses gives `400`.
+pub fn body_json(state: &State, request: &Request) -> Result<Json, ApiError> {
+    let max = usize::try_from(state.settings.max_request_bytes).unwrap_or(usize::MAX);
+    json::parse(&request.body, ReadLimits::bytes(max)).map_err(|_| ApiError::bad_request())
+}
+
+/// The decision of the use (3.13, steps 7 and 8) for one node. `node` is `None` when the request
+/// names an item that the volume or the store does not hold. The question of 3.14 then asks the
+/// use action on the service, and the answer is `404 not_found` after a `true` answer. A node
+/// that exists gets the question of the use. A read route can use a kept answer. A write route and
+/// a run route never use one (3.17).
+pub async fn authorize(
+    state: &State,
+    request: &Request,
+    action: Action,
+    node: Option<Node>,
+    policy: CachePolicy,
+) -> Result<Granted, ApiError> {
+    let span = request.trace.as_ref().map(|t| t.child("access.decide").attr("action", action.name()));
+    let result = match node {
+        None => Err(state.access.decide_unknown(&request.subject, action).await),
+        Some(node) => {
+            let question = Question { action, node, match_mode: MatchMode::Node };
+            state.access.decide(&request.subject, &question, policy).await
+        }
+    };
+    if let Some(span) = span {
+        span.end(matches!(result, Err(Refusal::PdpUnavailable)));
     }
+    result.map_err(|refusal| refusal_error_for(&refusal, action.name()))
+}
 
-    /// The metadata of a write (2.18).
-    pub fn write_meta(&self, message: Message) -> WriteMeta {
-        WriteMeta { saved_by: self.subject.clone(), saved_at: UtcMillis::now(), message }
+/// One question for each node of a request, in the order of the nodes. Each answer MUST be `true`
+/// (3.10). The ceilings are those of the first node.
+pub async fn authorize_nodes(
+    state: &State,
+    request: &Request,
+    action: Action,
+    nodes: Vec<Node>,
+    policy: CachePolicy,
+) -> Result<Granted, ApiError> {
+    let mut granted = Granted::default();
+    for (i, node) in nodes.into_iter().enumerate() {
+        let g = authorize(state, request, action, Some(node), policy).await?;
+        if i == 0 {
+            granted = g;
+        }
     }
+    Ok(granted)
+}
 
-    /// Read the body as one JSON value with the strict reader of 2.5 (3.13, step 6). The body
-    /// has at most `server.max_request_bytes` bytes. A body that is not valid gives `400`.
-    pub fn body_json(&self) -> Result<Json, ApiError> {
-        let max = usize::try_from(self.state.settings.max_request_bytes).unwrap_or(usize::MAX);
-        json::parse(&self.body, ReadLimits::bytes(max)).map_err(|_| ApiError::bad_request())
+/// The question `access` of a route with no action (3.20).
+pub async fn authorize_access(state: &State, request: &Request) -> Result<(), ApiError> {
+    let span = request.trace.as_ref().map(|t| t.child("access.decide").attr("action", crate::access::ACCESS_ACTION));
+    let result = state.access.decide_access(&request.subject).await;
+    if let Some(span) = span {
+        span.end(matches!(result, Err(Refusal::PdpUnavailable)));
     }
+    result.map_err(|refusal| refusal_error_for(&refusal, crate::access::ACCESS_ACTION))
+}
 
-    /// A path variable as an environment id. A text that breaks the rule of 2.1 gives `None`:
-    /// no such node exists (3.14).
-    pub fn env(&self) -> Option<EnvId> {
-        self.params.get("e").and_then(|t| EnvId::parse(t).ok())
+/// Write the events for the notes that the stores kept (2.12, 2.22, 2.25, 6.30): `store.mac_invalid` with
+/// the result `columns` for a run whose columns are not its record, in the profile `postgres`,
+/// `relay.mac_refused` and `lease.seal_key_refused` for a row with a wrong MAC, and in the profile `volume`
+/// `volume.cleanup_cut` for the folder where the removal of leftover temporary files stopped at the open. This is the
+/// one place that takes these notes: the server calls it after each request, next to [`drain_access_events`], at
+/// each poll and at the start, so each note gives one line and the notes of the runner node reach the log with no
+/// request.
+pub fn drain_store_notes(state: &State, request_id: Option<&str>) {
+    use pupitre_store::postgres::RejectedRow;
+    use pupitre_store::store::{AnyFileStore, AnyRunStore};
+    if let AnyFileStore::Volume(store) = state.files.as_ref()
+        && let Some(path) = store.take_cleanup_cut()
+    {
+        state.log.log(&LogEvent::VolumeCleanupCut { volume: state.volume_id.clone(), path }, request_id);
     }
-
-    /// A path variable as a unit id.
-    pub fn unit(&self) -> Option<UnitId> {
-        self.params.get("u").and_then(|t| UnitId::parse(t).ok())
+    let skipped = match state.runs.as_ref() {
+        AnyRunStore::Sqlite(store) => store.take_skipped_runs(),
+        AnyRunStore::Postgres(store) => {
+            for row in store.take_rejected_rows() {
+                let event = match row {
+                    RejectedRow::SignRequest { run, n } => LogEvent::RelayMacRefused { run, n },
+                    // The store gives the notes of all its rows with one call. The generation is not known here.
+                    RejectedRow::LeaseSealKey { generation } => LogEvent::LeaseSealKeyRefused { generation },
+                };
+                state.log.log(&event, request_id);
+            }
+            store.take_skipped_runs()
+        }
+    };
+    for run in skipped {
+        state.log.log(&LogEvent::StoreMacInvalid { run: run.to_string(), result: "columns".to_string() }, request_id);
     }
+}
 
-    /// A path variable as a host id.
-    pub fn host(&self) -> Option<HostId> {
-        self.params.get("h").and_then(|t| HostId::parse(t).ok())
-    }
-
-    /// The key of the document of a kind, from the variables of the path. `None` when a
-    /// variable breaks its rule.
-    pub fn doc_key(&self, kind: pupitre_core::doc::DocKind) -> Option<DocKey> {
-        use pupitre_core::doc::DocKind::{Common, Environment, Host, HostValues, Unit, UnitValues};
-        Some(match kind {
-            Environment => DocKey::Environment(self.env()?),
-            Common => DocKey::Common(self.env()?),
-            Host => DocKey::Host(self.env()?, self.host()?),
-            Unit => DocKey::Unit(self.env()?, self.unit()?),
-            UnitValues => DocKey::UnitValues(self.env()?, self.unit()?),
-            HostValues => DocKey::HostValues(self.env()?, self.unit()?, self.host()?),
-        })
-    }
-
-    /// The decision of the use (3.13, steps 7 and 8) for a node of the tree.
-    ///
-    /// `node` is `None` when the path names no node of the catalog. The question of 3.14 then
-    /// asks the use action on the service with the match `node`, and the answer is
-    /// `404 not_found` after a `true` answer. A node that the catalog holds gets the question
-    /// of the use. A read route can use a kept answer. A write route and a run route never use
-    /// one (3.17).
-    pub async fn authorize(
-        &self,
-        action: Action,
-        node: Option<Node>,
-        policy: CachePolicy,
-    ) -> Result<Granted, ApiError> {
-        let Some(node) = node else {
-            let refusal = self.state.access.decide_unknown(&self.subject, action).await;
-            self.record_decision(action, "node", &Node::Service, Err(&refusal));
-            return Err(refusal_error_for(&refusal, action.name()));
+/// Write the events that the access layer kept (6.30) and give the counters of its questions. The
+/// server calls it after each request. The mode `open` has no event.
+pub fn drain_access_events(state: &State, request_id: Option<&str>) {
+    let AnyAccess::Authzen(access) = &state.access else { return };
+    for event in access.take_events() {
+        let line = match event {
+            AccessEvent::Decision { subject, action, resource, match_mode, decision, cached } => {
+                LogEvent::AccessDecision {
+                    subject,
+                    action,
+                    resource,
+                    match_: match_mode.to_string(),
+                    decision: if decision { "allow" } else { "deny" }.to_string(),
+                    cached,
+                }
+            }
+            AccessEvent::PdpFailed { action, resource, error } => LogEvent::AccessPdpFailed { action, resource, error },
+            AccessEvent::PdpInvalidAnswer { action, resource, error } => {
+                LogEvent::AccessPdpInvalidAnswer { action, resource, error }
+            }
+            AccessEvent::CeilingUnenforceable { action, resource, error } => {
+                LogEvent::AccessCeilingUnenforceable { action, resource, error }
+            }
         };
-        let question = Question { action, node: node.clone(), match_mode: MatchMode::Node };
-        let span = self.trace.child("access.decide").attr("action", action.name());
-        let result = self.state.access.decide(&self.subject, &question, policy).await;
-        span.end(matches!(result, Err(Refusal::PdpUnavailable)));
-        match result {
-            Ok(granted) => {
-                self.record_decision(action, "node", &node, Ok(()));
-                Ok(granted)
-            }
-            Err(refusal) => {
-                self.record_decision(action, "node", &node, Err(&refusal));
-                Err(refusal_error_for(&refusal, action.name()))
-            }
-        }
-    }
-
-    /// The question `access` of a route with no action (3.20).
-    pub async fn authorize_access(&self) -> Result<(), ApiError> {
-        let span = self.trace.child("access.decide").attr("action", "access");
-        let result = self.state.access.decide_access(&self.subject).await;
-        span.end(matches!(result, Err(Refusal::PdpUnavailable)));
-        match result {
-            Ok(()) => {
-                self.record_access_decision(Ok(()));
-                Ok(())
-            }
-            Err(refusal) => {
-                self.record_access_decision(Err(&refusal));
-                Err(refusal_error_for(&refusal, pupitre_core::action::ACCESS_ACTION))
-            }
-        }
-    }
-
-    fn record_access_decision(&self, result: Result<(), &Refusal>) {
-        if self.state.settings.is_open() {
-            return;
-        }
-        self.count_pdp(result);
-        self.state
-            .logger
-            .event(LogLevel::Info, "access.decision")
-            .request_id(&self.request_id)
-            .text("subject", self.subject.as_str())
-            .text("action", "access")
-            .text("resource", "")
-            .text("match", "node")
-            .text("decision", decision_text(result))
-            .emit();
-    }
-
-    fn record_decision(&self, action: Action, match_text: &str, node: &Node, result: Result<(), &Refusal>) {
-        if self.state.settings.is_open() {
-            return;
-        }
-        self.count_pdp(result);
-        self.state
-            .logger
-            .event(LogLevel::Info, "access.decision")
-            .request_id(&self.request_id)
-            .text("subject", self.subject.as_str())
-            .text("action", action.name())
-            .text("resource", &node.path())
-            .text("match", match_text)
-            .text("decision", decision_text(result))
-            .emit();
-    }
-
-    fn count_pdp(&self, result: Result<(), &Refusal>) {
-        self.state.metrics.pdp_request(match result {
-            Ok(()) => "allow",
-            Err(Refusal::PdpUnavailable) => "error",
-            Err(_) => "deny",
-        });
-    }
-}
-
-fn decision_text(result: Result<(), &Refusal>) -> &'static str {
-    match result {
-        Ok(()) => "allow",
-        Err(Refusal::PdpUnavailable) => "unavailable",
-        Err(_) => "deny",
+        state.log.log(&line, request_id);
     }
 }

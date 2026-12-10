@@ -277,12 +277,15 @@ fn read_env(var_literal: &Literal, env: &CapturedEnvironment) -> Result<(String,
     Ok((var.clone(), text.to_string()))
 }
 
+/// The most bytes of a path (6.6).
+const MAX_PATH_BYTES: usize = 4096;
+
 /// Check the path that an `_file` attribute gives. This check does not touch the file.
 fn file_path(path_literal: &Literal) -> Result<String, String> {
     let Literal::Str(path) = path_literal else {
         return Err(format!("expected an absolute path of 1 to 4096 bytes, found {}", path_literal.describe()));
     };
-    if !is_absolute_path(path) {
+    if !is_absolute_path(path, MAX_PATH_BYTES) {
         return Err(format!("expected an absolute path of 1 to 4096 bytes, found {}", crate::value::json_string(path)));
     }
     Ok(path.clone())
@@ -653,7 +656,8 @@ impl Finalizer<'_> {
         place: Place,
     ) {
         if desc.labelled {
-            let nested = !desc.parent_path().is_empty();
+            // A labelled block inside a labelled block has an inner label. Inside a block with no label it has a plain label.
+            let nested = self.schema.path_has_label(desc.parent_path());
             if instances.len() < desc.min || instances.len() > desc.max {
                 self.errors.push(ConfigError::new(
                     shown,
@@ -717,7 +721,7 @@ fn collect_lookup(inst: &Inst, out: &mut HashMap<&'static str, Value>) {
             out.insert(path, value.clone());
         }
     }
-    for child in &inst.children {
+    for child in inst.children.iter().filter(|c| !c.desc.labelled) {
         collect_lookup(child, out);
     }
 }

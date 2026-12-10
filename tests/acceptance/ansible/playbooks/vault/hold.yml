@@ -1,0 +1,20 @@
+---
+- name: Hold the hosts on one connection, with a vault file
+  hosts: lab
+  gather_facts: false
+  vars_files:
+    - vars.yml
+  vars:
+    hold_seconds: 30
+    mark: hold
+  tasks:
+    - name: First contact
+      ansible.builtin.ping:
+    - name: Wait on the host
+      ansible.builtin.command: "sleep {{ hold_seconds }}"
+      changed_when: false
+    - name: Write the end mark
+      ansible.builtin.copy:
+        content: "{{ mark }}\n"
+        dest: "/tmp/pupitre-acc-hold-end-{{ mark }}"
+        mode: "0644"

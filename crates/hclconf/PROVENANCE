@@ -14,6 +14,13 @@ Changes in this copy:
    `block_in_sub` and `sub_labels`. The reference writes `command "<id>".param "<name>".type`.
    The test file tests/nested_labels.rs covers the change.
 3. A test value names no other product.
+4. The parser gives more places, for the HCL form of the documents of Pupitre (docs/05-api.md, 5.5a).
+   `Attr` and `BlockNode` have the new member `column`. `ConfigError` has the new member `position`:
+   the line and the column of a syntax error or of a duplicate attribute. `Display` does not show it.
+   The new function `syntax::parse_with_comments` also gives each comment with its place and its form.
+   A text accepts the escape `\UNNNNNNNN` (eight hexadecimal digits), as HCL does. The check of a duplicate
+   attribute keeps the names of the body in a map, so a body of many attributes parses in linear time.
+   The tests of src/syntax.rs cover the change.
 
 The crate has its own parser of the HCL subset of 6.3. It has no dependency.
 

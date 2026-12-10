@@ -75,7 +75,7 @@ class ReleaseLocal(unittest.TestCase):
         result = self.run_script(VERSION, "--dry-run", "--partial-gate", "Only the test of the script ran.")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         sums = (self.repo / "dist/SHA256SUMS").read_text().splitlines()
-        self.assertEqual(len(sums), 2)
+        self.assertEqual(len(sums), 1)
         self.assertTrue(sums[0].endswith(f"pupitre_{VERSION}_linux_amd64.tar.gz"))
         notes = (self.repo / "target/release-notes.md").read_text()
         self.assertIn("- A line.", notes)
@@ -84,12 +84,20 @@ class ReleaseLocal(unittest.TestCase):
         self.assertNotIn("passed", notes)
         self.assertIn("gh release create", result.stdout)
 
-    def test_amd64_only(self):
+    def test_amd64_only_is_the_default(self):
         (self.repo / "dist" / f"pupitre_{VERSION}_linux_arm64.tar.gz").unlink()
-        result = self.run_script(VERSION, "--dry-run", "--partial-gate", "x", "--amd64-only")
+        result = self.run_script(VERSION, "--dry-run", "--partial-gate", "x")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(len((self.repo / "dist/SHA256SUMS").read_text().splitlines()), 1)
         self.assertIn("The arm64 archive is not built", (self.repo / "target/release-notes.md").read_text())
+
+    def test_arm64_option_adds_the_arm64_archive(self):
+        result = self.run_script(VERSION, "--dry-run", "--partial-gate", "x", "--arm64")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        sums = (self.repo / "dist/SHA256SUMS").read_text().splitlines()
+        self.assertEqual(len(sums), 2)
+        self.assertTrue(sums[1].endswith(f"pupitre_{VERSION}_linux_arm64.tar.gz"))
+        self.assertNotIn("The arm64 archive is not built", (self.repo / "target/release-notes.md").read_text())
 
     def test_refusals(self):
         cases = {

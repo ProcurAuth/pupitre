@@ -1,6 +1,7 @@
-# Image for the static Linux binary: the development image plus the C compiler for musl (ring has C code).
+# Image for the static Linux binary: the development image, checked for the static glibc link of the release build.
+# The release target is a gnu target with `-C target-feature=+crt-static`: no dynamic loader, never musl.
+# The development image has gcc and libc6-dev already. libc6-dev gives libc.a, so this recipe installs nothing.
+# It fails when gcc does not find libc.a, so a missing static library stops the image build and not the link.
 # scripts/static.sh replaces the FROM line with the development image of the checkout. Never push this image.
 FROM pupitre-dev:1
-RUN apt-get update \
- && apt-get install -y --no-install-recommends musl-tools \
- && rm -rf /var/lib/apt/lists/*
+RUN test "$(gcc -print-file-name=libc.a)" != libc.a

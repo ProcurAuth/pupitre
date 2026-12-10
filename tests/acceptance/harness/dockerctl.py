@@ -23,10 +23,11 @@ class DockerError(RuntimeError):
 class Result:
     """The result of a command."""
 
-    def __init__(self, code: int, out: str, err: str) -> None:
+    def __init__(self, code: int, out: str, err: str, out_bytes: bytes = b"") -> None:
         self.code = code
         self.out = out
         self.err = err
+        self.out_bytes = out_bytes
 
 
 class Docker:
@@ -45,17 +46,23 @@ class Docker:
 
     # -- raw commands ---------------------------------------------------------------------------------------------
 
-    def cmd(self, args: list, check: bool = True, input_text: str = None, timeout: float = 600) -> Result:
-        """Run `docker <args>` and return its result. With `check`, a failure raises `DockerError`."""
+    def cmd(self, args: list, check: bool = True, input_text: str = None, timeout: float = 600, text: bool = True) -> Result:
+        """Run `docker <args>` and return its result. With `check`, a failure raises `DockerError`.
+
+        With `text = False` the output is bytes, in `out_bytes`: a search for a secret reads it as it is.
+        """
         proc = subprocess.run(
             ["docker"] + args,
             input=input_text,
             capture_output=True,
-            text=True,
+            text=text,
             timeout=timeout,
             check=False,
         )
-        result = Result(proc.returncode, proc.stdout, proc.stderr)
+        if text:
+            result = Result(proc.returncode, proc.stdout, proc.stderr)
+        else:
+            result = Result(proc.returncode, "", proc.stderr.decode("utf-8", "replace"), proc.stdout)
         if check and result.code != 0:
             raise DockerError("docker %s failed with code %d: %s" % (" ".join(args[:3]), result.code, result.err.strip()))
         return result
@@ -151,6 +158,15 @@ class Docker:
 
     def stop(self, name: str, seconds: int = 5) -> None:
         self.cmd(["stop", "--time", str(seconds), name], check=False)
+
+    def kill(self, name: str, signal: str = "KILL") -> None:
+        self.cmd(["kill", "--signal", signal, name], check=False)
+
+    def pause(self, name: str) -> None:
+        self.cmd(["pause", name])
+
+    def unpause(self, name: str) -> None:
+        self.cmd(["unpause", name])
 
     # -- cleanup --------------------------------------------------------------------------------------------------
 

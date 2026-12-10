@@ -1,0 +1,6 @@
+---
+v_chain: gv-web
+v_gv_web: gv-web
+v_obj:
+  a: 1
+  b: [x, y]

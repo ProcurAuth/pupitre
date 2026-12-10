@@ -1,0 +1,6 @@
+time: 12:30
+time2: 12:30:45
+ratio: 1:2
+url: http://example.com:8080/path
+a: b:c
+k:v: x

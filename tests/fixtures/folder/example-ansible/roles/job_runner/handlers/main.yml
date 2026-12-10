@@ -1,0 +1,5 @@
+---
+- name: Reload the job
+  ansible.builtin.service:
+    name: job
+    state: reloaded

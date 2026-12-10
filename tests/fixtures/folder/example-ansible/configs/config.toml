@@ -1,0 +1,16 @@
+# config.toml of the job
+# Pupitre renders this file for each host at each run.
+# The same source serves every host.
+
+[job]
+zone = "${job_site}"
+dir = "${job_dir}"
+session = "${job_session}"
+log_level = "${job_log_level}"
+cron_restart = "${job_cron_restart}"
+
+[rpc]
+url = "${job_rpc_url}"
+
+[signing]
+key = "${job_signing_key}"

@@ -1,0 +1,17 @@
+---
+- name: Check the prerequisites
+  hosts: mailers
+  gather_facts: false
+  roles:
+    - ops_common
+- name: Roll out the mailer
+  hosts: mailers
+  serial: 1
+  max_fail_percentage: 0
+  gather_facts: false
+  vars:
+    mailer_version: ""
+    # Seconds to wait for the first block.
+    mailer_start_timeout: 60
+  roles:
+    - mailer_service

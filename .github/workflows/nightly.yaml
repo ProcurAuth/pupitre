@@ -1,4 +1,7 @@
-# Nightly job of 8.8: the static build of the release recipe, two times, with the comparison of the two files.
+# Nightly jobs of 8.8.
+# Job static: the static glibc build of the release recipe (gnu target, crt-static, never musl), two times, with the
+# comparison of the two files.
+# Job vendored: the rebuild of the Argon2id file of the page (8.9) in Docker, and the comparison with its record.
 # It never pushes an image and never logs in to a registry (8.7).
 # Each step pins its action to a full commit SHA and gives the version in a comment. Dependabot proposes the updates.
 # Each checkout keeps no credentials in the work tree (persist-credentials: false).
@@ -24,7 +27,19 @@ jobs:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           persist-credentials: false
-      - name: Build two times and compare
+      - name: Build two times and compare (static glibc)
         run: |
           v=$(sed -n '/^\[workspace\.package\]/,/^\[/{s/^version *= *"\(.*\)"/\1/p}' Cargo.toml)
           scripts/static.sh --archive "$v"
+
+  vendored:
+    # tools/vendor-argon2/build.sh --check builds web/js/vendor/argon2id.js again in Docker (npm ci needs the network)
+    # and compares its SHA-256 with the record. A difference fails the job.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Rebuild the Argon2id file and compare
+        run: tools/vendor-argon2/build.sh --check

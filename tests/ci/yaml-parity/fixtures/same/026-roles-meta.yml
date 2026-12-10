@@ -1,0 +1,14 @@
+---
+argument_specs:
+  main:
+    short_description: A role
+    options:
+      port:
+        type: int
+        required: false
+        default: 9000
+        description: The port.
+      mode:
+        type: str
+        choices: [fast, slow]
+dependencies: []

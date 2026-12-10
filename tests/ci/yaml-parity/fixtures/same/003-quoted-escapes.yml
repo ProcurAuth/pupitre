@@ -1,0 +1,17 @@
+a: "tab\there"
+b: "newline\nhere"
+c: "quote\"here"
+d: "back\\slash"
+e: "slash\/here"
+f: "hex\x41\u00e9\U0001F600"
+g: "nbsp\_here"
+i: 'it''s'
+j: "line one
+  line two
+
+  line four"
+k: 'single
+  folded'
+l: "escaped \
+  join"
+m: "\u0041\u00df\u4e2d"

@@ -1,0 +1,9 @@
+all:
+  vars:
+    v: 1
+  children:
+    g:
+      vars:
+        w: 2
+      hosts:
+        h:

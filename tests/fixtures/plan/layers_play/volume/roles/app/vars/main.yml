@@ -1,0 +1,4 @@
+---
+p_rv_vs_vf: role-vars
+p_block_vs_rv: role-vars
+p_entry_vars: role-vars-main

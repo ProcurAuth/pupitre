@@ -1,0 +1,5 @@
+---
+- name: An extra task
+  ansible.builtin.debug:
+    msg: extra
+  notify: restart relay

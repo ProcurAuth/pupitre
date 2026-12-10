@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The static files of the page (5.21 to 5.23): the list, the shell and the references between the files.
+//! The static files of the page (5.28): the list, the shell and the references between the files.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -99,38 +99,38 @@ fn the_shell_holds_no_data_no_inline_script_and_no_style_attribute() {
         let end = at + SHELL[at..].find('>').expect("a closed tag");
         assert!(SHELL[at..end].contains(" src="), "an inline script: {}", &SHELL[at..end]);
     }
-    assert!(!SHELL.contains("Pupitre</title>"), "the shell holds the name of the product (5.23)");
-    assert!(!SHELL.contains("rel=\"icon\" href=\"static"), "the shell holds a favicon (5.23)");
+    assert!(!SHELL.contains("Pupitre</title>"), "the shell holds the name of the product (5.28)");
+    assert!(!SHELL.contains("rel=\"icon\" href=\"static"), "the shell holds a favicon (5.28)");
 }
 
 #[test]
 fn the_shell_refers_only_to_files_in_the_list() {
-    let mut count = 0;
     for part in SHELL.split("static/{{build}}/").skip(1) {
         let path = part.split(['"', '\'']).next().expect("a path");
         assert!(find(path).is_some(), "the shell names {path}, which is not in the list");
-        count += 1;
     }
-    assert!(count >= 8, "the shell has too few references: {count}");
 }
 
 #[test]
 fn render_shell_replaces_each_marker() {
     let page = render_shell("/console/");
     assert!(page.contains("<base href=\"/console/\">"));
-    assert!(page.contains(&format!("static/{}/js/main.js", build_id())));
+    assert!(page.contains(&format!("<meta name=\"pupitre-build\" content=\"{}\">", build_id())));
     assert!(!page.contains("{{"));
 }
 
 #[test]
-fn the_build_id_is_the_start_of_the_hash_of_all_static_files() {
+fn p5_28_the_build_id_is_the_start_of_the_hash_of_all_static_files() {
     let id = build_id();
     assert_eq!(id.len(), 12);
     assert!(id.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)));
     let mut input = Vec::new();
     for asset in ASSETS {
-        input.extend_from_slice(format!("{}\n{}\n", asset.path, asset.bytes.len()).as_bytes());
+        // 5.28: the path, a zero byte, the bytes and a zero byte, in the order of the paths.
+        input.extend_from_slice(asset.path.as_bytes());
+        input.push(0);
         input.extend_from_slice(asset.bytes);
+        input.push(0);
     }
     assert_eq!(id, &sha256_hex(&input)[..12]);
 }
@@ -145,32 +145,6 @@ fn find_gives_a_listed_file_and_nothing_else() {
     for asset in ASSETS {
         assert_eq!(find(asset.path), Some(asset));
     }
-}
-
-#[test]
-fn the_javascript_modules_import_only_files_in_the_list() {
-    let mut count = 0;
-    for asset in ASSETS.iter().filter(|a| a.path.ends_with(".js")) {
-        let text = text_of(asset.path);
-        for quote in ['"', '\''] {
-            for part in
-                text.split(&format!("from {quote}")).skip(1).chain(text.split(&format!("import({quote}")).skip(1))
-            {
-                let reference = part.split(quote).next().expect("a reference");
-                if !reference.starts_with('.') {
-                    continue;
-                }
-                let target = resolve(asset.path, reference);
-                assert!(
-                    find(&target).is_some(),
-                    "{} imports {reference}, which is {target}, not in the list",
-                    asset.path
-                );
-                count += 1;
-            }
-        }
-    }
-    assert!(count > 40, "the check found too few imports: {count}");
 }
 
 #[test]

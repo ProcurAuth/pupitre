@@ -1,0 +1,4 @@
+---
+proxy_service_site: stg-1
+proxy_service_server_name: proxy-stg-02
+proxy_service_upstream_endpoint: "http://203.0.113.12:9093"

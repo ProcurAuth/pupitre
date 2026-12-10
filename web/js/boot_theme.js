@@ -1,23 +1,30 @@
-// Copied from Hune, web/js/boot_theme.js, commit a55fff3. Edits: the key of the storage is pupitre.theme; the attribute is data-pupitre-hold; the numbers of the Hune paragraphs stay in the comments.
-// Classic script (no module). It sets data-theme before the first paint.
-// The choice is in localStorage key "pupitre.theme": "system" (default), "light" or "dark".
-// The theme control writes the key and then sends the event "pupitre-theme" on document.
-// With "system", the theme follows prefers-color-scheme, also when the system changes later.
-// data-theme is the resolved theme ("light" or "dark"). data-theme-choice is the choice of the viewer.
-// The shell also holds its first paint (attribute data-pupitre-hold, css base.css): main.js removes it when the first view is complete.
-// This script removes it after HOLD_MS in all cases, so a page whose main.js does not load or does not end is never hidden.
+// The theme before the first paint (12.26). This is a classic script, not a module. It runs in the head of the shell.
+// The choice is in localStorage under the key pupitre.theme: "system" (default), "dark" or "light".
+// It sets data-theme-choice (the choice) and data-theme (the theme that applies; "system" follows prefers-color-scheme) on <html>.
+// The address parameter theme=light|dark|system wins for this load only. It stores nothing.
+// window.__theme.get() gives the choice. window.__theme.set(value) stores a choice, applies it, and sends the event "pupitre-theme".
+// A press after the load starts from the choice of the address and then the address parameter stops to win.
+// A storage event from another tab updates the theme and sends the event "pupitre-theme".
 (function () {
+  "use strict";
+  var KEY = "pupitre.theme";
   var root = document.documentElement;
-  var HOLD_MS = 2000;
+  var memory = null;
+  var fromAddress = /[?&]theme=(dark|light|system)(?:&|$)/.exec(window.location.search);
 
   function stored() {
+    if (memory) return memory;
     try {
-      var value = window.localStorage.getItem("pupitre.theme");
+      var value = window.localStorage.getItem(KEY);
       if (value === "light" || value === "dark" || value === "system") return value;
     } catch (error) {
-      // Storage can be blocked. The default applies.
+      // The storage can be blocked. The default applies.
     }
     return "system";
+  }
+
+  function choice() {
+    return fromAddress ? fromAddress[1] : stored();
   }
 
   function systemTheme() {
@@ -29,32 +36,38 @@
   }
 
   function apply() {
-    var choice = stored();
-    var theme = choice === "system" ? systemTheme() : choice;
-    if (root.getAttribute("data-theme-choice") !== choice) root.setAttribute("data-theme-choice", choice);
-    if (root.getAttribute("data-theme") === theme) return false;
-    root.setAttribute("data-theme", theme);
-    return true;
+    var c = choice();
+    root.setAttribute("data-theme-choice", c);
+    root.setAttribute("data-theme", c === "system" ? systemTheme() : c);
   }
 
-  // A change that the theme control did not make (the system, another tab): the pages that draw on a canvas draw again.
-  function follow() {
-    if (apply()) document.dispatchEvent(new Event("pupitre-theme"));
-  }
+  window.__theme = {
+    get: choice,
+    set: function (value) {
+      if (value !== "light" && value !== "dark" && value !== "system") return;
+      memory = value;
+      fromAddress = null;
+      try {
+        window.localStorage.setItem(KEY, value);
+      } catch (error) {
+        // The choice then lasts for this page only.
+      }
+      apply();
+      document.dispatchEvent(new Event("pupitre-theme"));
+    },
+  };
 
   apply();
-  window.setTimeout(function () {
-    root.removeAttribute("data-pupitre-hold");
-  }, HOLD_MS);
-  document.addEventListener("pupitre-theme", apply);
-  // Another tab changes the choice.
-  window.addEventListener("storage", function (event) {
-    if (event.key === "pupitre.theme") follow();
-  });
   try {
-    var media = window.matchMedia("(prefers-color-scheme: dark)");
-    if (media.addEventListener) media.addEventListener("change", follow);
+    window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", apply);
   } catch (error) {
     // No media query support: the theme stays as it is.
   }
+  window.addEventListener("storage", function (event) {
+    if (event.key !== KEY) return;
+    memory = null;
+    fromAddress = null;
+    apply();
+    document.dispatchEvent(new Event("pupitre-theme"));
+  });
 })();

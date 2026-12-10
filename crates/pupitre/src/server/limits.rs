@@ -28,7 +28,3 @@ pub const OPS_HEADER_TIMEOUT: Duration = Duration::from_secs(10);
 pub const MAX_REFUSAL_TASKS: usize = 64;
 /// The time to write one refusal answer.
 pub const REFUSAL_WRITE_TIMEOUT: Duration = Duration::from_secs(1);
-/// The time that the sampling of the run gauges waits for the store at a scrape of `/metrics`.
-pub const SCRAPE_STORE_TIMEOUT: Duration = Duration::from_secs(2);
-/// The most runs that a scrape counts for the gauge `pupitre_runs_running`.
-pub const SCRAPE_MAX_RUNS: u32 = 1_000;

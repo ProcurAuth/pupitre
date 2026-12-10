@@ -1,61 +1,64 @@
 # Acceptance tests
 
-This folder holds the acceptance tests of section 8.12 of the specification. They run a real `ansible-playbook` in a container against throwaway host containers. Docker runs everything. The host needs Docker and `python3` only.
+These tests start the real binary of Pupitre. They run a real `ansible-playbook` in a container against throwaway host containers. Each host container has systemd and `sshd`. The page is a test client that uses the real modules of the page for the key, the seal and the relay. Section 8.12 of the specification describes them.
 
-## What the tests do
+Both profiles run. The profile `volume` has one instance and SQLite. The profile `postgres` has two equal instances on one PostgreSQL, and a third instance that never runs a child.
 
-The levels are Acceptance and Two instances. The synthetic fixtures hold no real name, address or secret.
+## Use
 
-| Part | Where | Content |
-|---|---|---|
-| Images | `images/` | A host image with systemd and `sshd`, and a runner image with a pinned `ansible-core`. Both bases are pinned by digest. |
-| Ansible files | `ansible/` | One synthetic role, the playbooks `deploy`, `render`, `status` and four `command` playbooks, and the schema `demo`. |
-| Configuration | `config/` | A header for each profile, and one shared catalog of capabilities. |
-| Harness | `harness/` | The lab (keys, hosts, instances, PostgreSQL), the smoke test, the API client and the Docker wrapper. |
-| Scenarios | `scenarios/` | The scenarios of the profile local, of two instances, and of the large fixture. |
-| Unit tests | `unit/` | The tests of the generator, the client and the Docker wrapper. They need no binary. |
-
-## How to run
-
-Run the script from the root of the repository:
+Build the static binary. Then run the script:
 
 ```sh
-tests/ci/acceptance.sh                       # build the binary, then run all stages
-tests/ci/acceptance.sh --bin /path/pupitre   # use a binary that exists
-tests/ci/acceptance.sh --stage smoke         # one stage: images, configs, smoke or scenarios
-tests/ci/acceptance.sh --scenario cancel     # one scenario
-tests/ci/acceptance.sh --require-server      # fail when `pupitre serve` is a stub
-tests/ci/acceptance.sh --list                # list the scenarios
+scripts/static.sh --out /tmp/pupitre-bin
+tests/ci/acceptance.sh --bin /tmp/pupitre-bin/pupitre --require-server
 ```
 
-The stage `smoke` does not start Pupitre. It runs `ansible-playbook` with files that the harness writes by hand, in the form of 4.10 to 4.15. It proves that the images, the host keys and the synthetic playbooks work. It also proves that a lookup in a value with the tag `!unsafe` does not run. A host with the address of another host stops at the check of the host key.
+The script runs the unit tests of the harness first. Then it runs the stages. At the end, it checks that no container, network or volume of the run is left. It prints `SKIPPED` when Docker is not available.
 
-The file of pinned host keys of the harness names each host with the pattern `*.<host>`, for example `*.host-a`. Each scenario makes its own environment, and the pattern holds in each of them. A real file names each environment: `production.host-a`.
+| Option | Effect |
+|---|---|
+| `--bin PATH` | Use this binary. Without it, the script builds one with `scripts/static.sh`. |
+| `--require-server` | Fail when `pupitre serve` of the binary is a stub. Without it, the stage `scenarios` is skipped. |
+| `--stage STAGE` | Run one stage. The stages are `images`, `configs`, `smoke` and `scenarios`. |
+| `--scenario NAME` | Run one scenario, a glob such as `volume.*`, or a group. The groups are `volume`, `postgres`, `facts`, `sandbox` and `scan`. |
+| `--remove-images` | Remove the local images `pupitre-acc-*` at the end. |
 
-The stage `scenarios` needs `pupitre serve`. While `serve` is a stub, the stage is skipped with a message. After the merge of the server, use `--require-server`, so that a stub fails the run.
+`python3 -I tests/acceptance/run.py --list` lists the scenarios. `run.py --cleanup RUN` removes what a killed run left.
 
-## Use the runner image in another test
+## The stages
 
-The runner image has Python 3, OpenSSH and `ansible-core` 2.20.11 with its dependencies at exact versions (`images/ansible-constraints.txt`). Build it with the user id of the host user, so that mounted files have the owner of the process:
+1. `images` builds the host image and the runner image. A build never pulls an image when a local copy of the base exists.
+2. `configs` runs `check-config` and `print-config` of the binary on both profiles. It also shows that a file with a defect stops the start.
+3. `smoke` starts the host containers. It checks that each host key is the pinned key.
+4. `scenarios` runs the scenarios. After each scenario, the harness searches for the private key, the passphrase and the vault password. It reads the store, the run folder, the logs and the environment of each process. A secret that it finds fails the scenario.
 
-```sh
-docker build --build-arg RUNNER_UID="$(id -u)" --tag pupitre-acc-runner:local \
-  --file tests/acceptance/images/Dockerfile.ansible tests/acceptance/images
-```
+## The scenarios
 
-## What a run leaves
+| Group | What it proves |
+|---|---|
+| `volume` | Check, Apply, Stop, a busy host, the cap, the loss of the page, a reload of the page, a restart of Pupitre during a run, each key type, the vault password, a short `LoginGraceTime`, and the method of the key exchange. |
+| `postgres` | The page on one instance and the runner on another. A takeover during a sign wait. A node that pauses before a start. The end of the TTL. A flood of rows. A wrong MAC. Two Applies on one host. |
+| `facts` | Each fact of ansible-core and OpenSSH that the specification uses. A test fails when the fact changes. |
+| `sandbox` | A real `ansible-playbook` tries the calls that the sandbox refuses. A control run without the sandbox shows that the probes work. |
+| `scan` | A control of the search for secrets. It plants a secret in a file, an environment and a command line, and the search finds each one. |
 
-A run makes containers and one internal network with the prefix `pupitre-acc-<run>-`. It removes them at the end, also after an error. It then checks that no container, volume or network of the run is left, and it reports the result. The two local images stay as a build cache. Use `--remove-images` to remove them. The run never pushes an image and never connects to a real server.
+## What is here
 
-If the script is killed, use `tests/ci/acceptance.sh --cleanup <run>`. The command removes the resources that carry the label of that run only.
+| Part | Where |
+|---|---|
+| The runner script | `run.py` |
+| The harness: Docker, the lab, the clients, the search for secrets | `harness/` |
+| The scenarios | `scenarios/` |
+| The Ansible folder that the instances serve | `ansible/` |
+| The images and the probes that run in them | `images/`, `container/` |
+| The unit tests of the harness | `unit/` |
 
-## The large fixture
+The harness uses only the Python standard library. The page client is `harness/page_client.mjs`. It runs in the page image with Node.
 
-`tests/fixtures/generate.py` makes the large fixture from a seed. The same seed gives the same bytes. The fixture has one environment with 1,000 units, 1,000 hosts and 100 hosts in each unit, and 64 small environments. Each host is in 100 units, so the fixture has 100 schemas (2.9). The 65 environments are more than the default `limits.max_environments`. The profile `large` sets the limit to 100.
+## Rules of the harness
 
-## Choices of the harness
-
-- The access mode of every profile is `open`. The acceptance tests have no PDP and no edge. The series U of the ProcurAuth suite tests the mode `authzen`.
-- `runner.check_max_age` is `1m`, the lowest value, so that a test can wait for `check_too_old`.
-- The host containers start with `--security-opt writable-cgroups=true` and a private cgroup namespace. They are not privileged.
-- The network of the lab is internal. No container can reach another network.
+- Each resource has the name prefix `pupitre-acc-<run>-` and the label `pupitre-acc.run=<run>`.
+- The harness removes only what it made. It never prunes and it never pulls an image.
+- The network of a run is internal. The hosts and the instances have no route to the Internet.
+- The secrets of the lab are random for each run. The test keys exist only in the temporary folder of the run.
+- The harness never pushes an image.

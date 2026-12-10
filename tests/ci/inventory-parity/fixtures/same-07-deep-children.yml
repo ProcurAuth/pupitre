@@ -1,0 +1,9 @@
+all:
+  children:
+    a:
+      children:
+        b:
+          children:
+            c:
+              hosts:
+                h:

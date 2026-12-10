@@ -1,0 +1,14 @@
+{
+  "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42",
+  "users": [
+    {
+      "host": "web-01",
+      "user": "deploy"
+    }
+  ],
+  "hosts": [
+    "web-01"
+  ],
+  "max_signatures": 8,
+  "command": "ansible-playbook ..."
+}

@@ -1,0 +1,9 @@
+a:
+  children:
+    shared:
+b:
+  children:
+    shared:
+shared:
+  hosts:
+    h:

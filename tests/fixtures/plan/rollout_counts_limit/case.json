@@ -1,0 +1,15 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": [
+    "n-02",
+    "n-07",
+    "n-09"
+  ],
+  "values": {},
+  "extra": {},
+  "args": [
+    "--limit",
+    "n-09,n-02,n-07"
+  ]
+}

@@ -1,190 +1,222 @@
 # Configuration
 
-Pupitre reads one HCL file. The file is the only source of the configuration. A mistake stops the start before Pupitre opens a port, and the message names the key. This page tells the rules. [The reference](configuration-reference.md) lists each key. Part 6 of the [specification](06-configuration.md) is the authority.
+Pupitre reads one HCL file. This page tells the rules of the file, the two profiles and the commands that check it. The page does not list each key. The [configuration reference](configuration-reference.md) lists each block and each key. It comes from the table of keys in the code, so it always agrees with the program.
+
+Part 6 of the [specification](SPECIFICATION.md) gives the full rules.
+
+## One file, one source
+
+Each command that needs a configuration takes `--config <path>`. The short form is `-c`. The path is absolute. There is no default path. The commands `version`, `help` and `print-reference` read no configuration.
+
+The file is the only source of the configuration. Pupitre reads an environment variable only when the file names it with `_env`. It reads a file other than the configuration file only when a key names it with `_file`. Pupitre reads the file one time, at start. A change of the file has an effect after a restart.
 
 ## The nine rules
 
 | Rule | What Pupitre does |
 | --- | --- |
-| Closed schema | An unknown block, an unknown attribute, a duplicate attribute and a duplicate label stop the start. |
-| Fail-fast | The error message names the key, the expected type or range, and the value. |
-| No coercion | Pupitre never changes a value. The text `"5"` is not the integer `5`. |
-| Typed once | Pupitre parses the file one time at start into one typed structure. |
-| Single source | Pupitre reads an environment variable only when the file names it. No `OTEL_*` variable has an effect. |
-| `_env` and `_file` | A key can take its value from a variable or a file, but only when the file says so. |
-| Documented defaults | A key that has a default can be absent. Each other key that applies is necessary. |
-| Effective configuration | `print-config` prints the value and the source of each key. `serve` logs the same lines. |
-| Contradictions | Two keys that contradict each other stop the start (see "Contradictions"). |
+| Closed schema | An unknown block, an unknown attribute, a duplicate attribute, a duplicate block and a duplicate label stop the start. |
+| Fail-fast | A configuration error stops Pupitre before it opens a port. The message names the key, the expected type or range, and the value. |
+| No coercion | Pupitre never changes a value. The text `"5"` is not the integer `5`. A value out of range stops the start. |
+| Typed once | Pupitre parses the file one time into one typed structure. The rest of the code reads only this structure. |
+| Single source | Pupitre clears its environment at start. No library reads `OTEL_*`, a proxy variable or a CA store variable. |
+| `_env` and `_file` | An attribute takes its value from one place that the file names. A secret accepts only `_env` and `_file`. |
+| Documented defaults | A key with a default can be absent. Each other key that applies is necessary. |
+| Effective configuration | `print-config` shows the value and the source of each key. `serve` writes the same values in its start log. |
+| Contradictions | Two keys that contradict each other stop the start. |
+
+A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples are `server.listen`, `access.mode` and `runner.max_hosts`. You must set these keys on purpose. A key that only bounds a resource can have a default.
 
 ## Syntax
 
-The file is a small subset of HCL. It has blocks, labelled blocks and attributes. A value is a literal: a text in double quotes, a whole number, `true`, `false` or a list in brackets. The engine refuses expressions, functions, variables, heredocs, objects and `null`.
+The file is a subset of HCL. It has blocks, one labelled block and attributes (`name = value`). The labelled block is `volume "web" { }` in the block `storage`. It holds attributes only.
 
-```hcl
-# A comment
-log {
-  level = "info"
-}
+A value is a literal. It is a text in double quotes, a whole number, `true`, `false`, or a list in brackets. A text ends on its line. A comment starts with `#` or `//`, or sits between `/*` and `*/`. The reader refuses expressions, operators, functions, variables, templates, heredocs, objects and `null`.
 
-schema "relay" {
-  path = "/srv/ansible/schemas/relay.json"
-}
-```
+A syntax error and a duplicate attribute stop the check at once. Each other error shows in a list, in the order of the file.
+
+## Values
 
 | Kind | Syntax | Examples | Refused |
 | --- | --- | --- | --- |
-| Duration | A text with one whole number and one unit: `ms`, `s`, `m` or `h` | `"500ms"`, `"30s"`, `"5m"` | `"1m30s"`, `"1.5s"`, `30` |
-| Size | A whole number of bytes | `1048576` | `"1MiB"` |
-| Integer | A whole number with no sign and no zero at the start | `16` | `16.0`, `"16"` |
-| Boolean | `true` or `false` | `true` | `"true"`, `yes` |
-| Text | Double quotes | `"deploy"` | `deploy` |
-| List | Texts in brackets | `["soft", "hard"]` | |
+| Duration | A text with one whole number and one suffix: `ms`, `s`, `m` or `h` | `"500ms"`, `"2h"` | `"1m30s"`, `"1.5s"`, `"30"`, `"1d"` |
+| Size | A whole number of bytes | `1048576` | `"1MiB"`, `"1048576"` |
+| Integer | A whole number with no sign and no zero at the start | `16`, `0` | `16.0`, `"16"`, `+16`, `016` |
+| Boolean | `true` or `false` | `true` | `"true"`, `1`, `yes` |
+| Text | A text in double quotes | `"deploy"` | `deploy` |
+| List | Texts or whole numbers in brackets | `["a", "b"]`, `[22, 2222]` | |
 
-## Values from the environment or from a file
+The keys `access.identity.max_age` and `access.identity.clock_skew` are whole numbers of seconds. The text `"1500ms"` stops the start for these two keys.
 
-A key that accepts the indirection has three forms. Give exactly one of them.
+## `_env` and `_file`
 
-```hcl
-storage {
-  backend         = "files"
-  secret_key_file = "/run/secrets/pupitre/store-key"
-}
-```
+A key that accepts the indirection has three forms. Give exactly one.
 
 - `<name> = "..."`: the value is in the file.
 - `<name>_env = "VAR"`: the value is in the environment variable `VAR`.
 - `<name>_file = "/path"`: the value is the content of the file, without the last line end.
 
-A variable that is not set, an empty value, or a file that Pupitre cannot read stops the start. The error gives the key and the variable or the path, never the value. A secret key accepts only `_env` and `_file`. A secret in clear text stops the start.
-
-| Key | Forms | Secret |
-| --- | --- | --- |
-| `storage.secret_key` | `_env`, `_file` | yes |
-| `storage.postgres.password` | `_env`, `_file` | yes |
-| `access.pdp.token` | `_env`, `_file` | yes |
-| `storage.postgres.user`, `access.identity.public_keys`, `access.pdp.url`, `telemetry.otlp_endpoint` | value, `_env`, `_file` | no |
-
-Each other key accepts only the value in the file.
-
-## The blocks
-
-| Block | Content |
-| --- | --- |
-| `server` | The two listeners, the base path, the allowed `Host` values and the limits of the HTTP server |
-| `log` | The lowest log level |
-| `telemetry` | The OTLP export of the spans. Pupitre sets each value from the file. |
-| `storage` | The backend `files` or `postgres`, the key of the store, and the block of the backend |
-| `access` | The mode `open` or `authzen`. The mode `authzen` needs the blocks `identity` and `pdp`. |
-| `runner` | The runs: the limits, and the keys of the runner node |
-| `limits` | The counts of the store and the size of a document. The block is optional. |
-| `schema "<id>"` | The path of the schema file of a unit |
-| `playbook "<id>"` | The kind and the path of a playbook |
-| `command "<id>"` | A named action with typed parameters (see "Commands") |
-
-The block `access` has no default mode. So no instance gets the mode `open` by error. A key that sets exposure, identity, storage, access or the power of the runner has no default.
-
-## The profiles
-
-The program writes a complete file for each profile. The file holds each key that applies, with a reference value.
-
-```sh
-pupitre print-reference --format hcl --profile local
-pupitre print-reference --format hcl --profile distributed
-```
-
-- The profile `local` has the backend `files`, the mode `open`, the runner node, one schema and one playbook.
-- The profile `distributed` has the backend `postgres` with TLS, the mode `authzen`, the runner node, one schema and one playbook.
-
-The reference values are examples, not defaults. The folder `examples/local` has a complete file with synthetic schemas and playbooks.
-
-## Schemas, playbooks and commands
-
-The configuration file holds the catalog of capabilities. The store never holds a part of it. A person who edits values cannot add a key, a playbook or a command.
-
-- A block `schema` names a schema file. The file lists the keys of a unit, their kinds and their ranges. It also names the Ansible variable and the inventory group of the unit.
-- A block `playbook` has the kind `deploy`, `render`, `status` or `command`, and the absolute path of the playbook file.
-- A block `command` has a `label`, a `playbook`, a `target` (`environment`, `unit` or `host`), `check`, and up to 16 blocks `param`.
-
 ```hcl
-command "restart-relay" {
-  label    = "Restart the relay"
-  playbook = "restart-relay"
-  target   = "unit"
-  check    = false
-
-  param "grace" {
-    label        = "Grace period"
-    type         = "duration"
-    required     = true
-    min_duration = "1s"
-    max_duration = "5m"
-  }
+storage {
+  secret_key_file = "/etc/pupitre/store-key"
 }
 ```
 
-A parameter has the type `text`, `integer`, `boolean`, `duration` or `choice`. The type decides the other keys of the block: `min` and `max`, `min_duration` and `max_duration`, or `choices`. A key that the type does not take stops the start. The playbook of a command has the kind `command`. A command never runs a program that is not the configured `ansible-playbook`.
+These rules apply:
 
-With `check = true`, an apply of the command needs a check run of the same snapshot. With `check = false`, the command runs after the person confirms it.
+- Two forms for one key stop the start. No form for a necessary key also stops the start.
+- A secret accepts only `_env` and `_file`. A secret in clear text in the file stops the start. The error never shows the value.
+- A variable that is not set, or that is empty, stops the start. A file that Pupitre cannot read stops the start. An empty file also stops the start.
+- A value that starts or ends with a space or a line end stops the start. A value that is not UTF-8 stops the start.
+- A `_file` value has 65,536 bytes at most. The error names the key and the variable or the path.
+- The names `SSL_CERT_FILE` and `SSL_CERT_DIR` stop the start when a `_env` attribute names them.
 
-## The checks
+The [reference](configuration-reference.md) shows in the column Forms which keys accept V, E and F. A key with only V accepts no `_env` and no `_file`.
 
-The checks run in three stages. A stage runs only when the stage before it has no error.
+## Paths
 
-1. Stage 1 checks the file against the table of keys: the blocks, the types, the ranges and the forms. It reads each `_env` and `_file` value.
-2. Stage 2 checks the values: the paths, the URLs, the CA files, the schema files and the ids.
-3. Stage 3 checks the contradictions.
+A path of a key is absolute and canonical. It has no `.` or `..` segment, no repeated `/` and no `/` at the end. It has 1 to 4,096 bytes.
 
-The runner node runs more checks at the start of `serve`. They cover the SSH key file, the known hosts file, the folder of the secrets on `tmpfs` and the work folder. They also cover the program `ansible-playbook`, which MUST be ansible-core 2.19 or later. Each line of the known hosts file names a host by `<environment>.<host>`, for example `production.host-a`, not by its address.
+A relative path names a place below the root of the volume. The keys `inventories_dir`, `playbooks_dir` and each item of `excluded_dirs` are relative paths. They have no `/` at the start and no `/` at the end.
 
-## Allowed host names
+A CA file and a `_file` value are regular files. Pupitre opens them without a symbolic link at the last part of the path.
 
-`server.allowed_hosts` lists the values of the header `Host` that the main listener serves. It stops an attack that points a name of the attacker to the listener. A request with another `Host` gets `421 misdirected_request`.
+## The three stages
 
-- An entry is a host name, an IPv4 address or an IPv6 address in brackets, with an optional port. It has no wildcard. An entry with no port matches each port.
-- With a loopback `server.listen`, the key is optional. The default is `localhost`, `127.0.0.1`, `[::1]` and the address of `server.listen`. `print-config` shows it with the source `default`.
-- With any other address, the key is necessary. The absence of the key stops the start. List the public name of the service, for example `["pupitre.example.invalid"]`.
-- The reverse proxy MUST send the public name in `Host`.
+The commands `check-config`, `print-config` and `serve` run three stages. A stage runs only when the stage before it has no error.
+
+1. Stage 1 checks the keys, the forms and the reads of `_env` and `_file`.
+2. Stage 2 checks the values: the paths, the lists, the URLs, the keys and the certificates.
+3. Stage 3 checks the contradictions between keys.
+
+The command `serve` also runs the start checks of its profile before it opens a port. For example, the volume must exist and must be a folder mount. The runner node checks the kernel, the sandbox, the folder `runner.secrets_dir`, `ansible-playbook` and the cgroup.
+
+An error has the form `<key>: <message> (line <n>)`. The key is in the form that `print-config` uses, for example `storage.volume "web".path`. Pupitre stops after 10 errors for one key, and after 100 errors in one list.
+
+## The profile `volume`
+
+The profile `volume` serves one Ansible folder on disk. One instance runs. The configuration has the block `storage.volume` and the block `storage.sqlite`. It has no block `storage.postgres`. It also has none of the keys `runner.lease_ttl` and `runner.input_ttl`.
+
+The command `pupitre print-reference --format hcl --profile volume` prints a complete file. The file `examples/volume/pupitre.hcl` is this file with a store key in a persistent path. It has no telemetry, the mode `open` and the runner node with the sandbox `landlock`. [The guide](GETTING-STARTED.md) uses it.
+
+```hcl
+storage {
+  secret_key_file = "/etc/pupitre/store-key"
+
+  volume "web" {
+    path            = "/srv/ansible"
+    inventories_dir = "inventories"
+    playbooks_dir   = "playbooks"
+    excluded_dirs   = ["secrets"]
+  }
+
+  sqlite {
+    path = "/var/lib/pupitre/state.db"
+  }
+}
+
+access {
+  mode = "open"
+}
+```
+
+The label of the volume, here `web`, is the volume id. It is part of the tree of the access model. The key `excluded_dirs` names folders that Pupitre does not read, for example a folder of secrets. A folder of the list must not hold the folder of the inventories or the folder of the playbooks.
+
+## The profile `postgres`
+
+The profile `postgres` keeps the files and the run state in PostgreSQL. Several instances can serve at one time. The configuration has the block `storage.volume` and the block `storage.postgres`. It has no block `storage.sqlite`. It has none of the keys `storage.volume.path` and `storage.volume.rescan_interval`.
+
+The command `pupitre print-reference --format hcl --profile postgres` prints a complete file. The file `examples/postgres/pupitre.hcl` is this file. It has TLS to PostgreSQL, the mode `authzen` and the runner node with the sandbox `landlock`. Each secret is a file below `/run/secrets`.
+
+An instance that is not a candidate for the runner node has `runner.execute = false` and none of the keys of the runner node. It keeps `runner.enabled` and the keys that the reference marks for each instance.
+
+[Operations](OPERATIONS.md) tells how to run this profile.
 
 ## Contradictions
 
-These pairs stop the start:
+Stage 3 gives an error for each rule below. A rule that names a key with a default applies to the default when the key is absent.
 
-- `server.ops_listen` has the port of `server.listen`.
-- `storage.backend = "files"` with `runner.enabled = true` and `runner.execute = false`.
-- A block `playbook` or `command` with `runner.enabled = false`.
-- The `playbook` of a command is not a block `playbook` with the kind `command`.
-- Two blocks `playbook` with the same `path`.
-- A folder of the store or of the runner is inside another one.
-- `access.pdp.plain_http` does not agree with the scheme of `access.pdp.url`.
-- Two schemas give one key path two kinds, or two schemas have the same `variable` or `group`.
-- `access.options_max_questions` is below 8 with `runner.enabled = true`, or below 4 with `runner.enabled = false`, in the mode `authzen`.
+| Id | Keys | Rule |
+| --- | --- | --- |
+| C1 | `server.listen`, `server.ops_listen` | The two keys have the same port. |
+| C2 | `storage.sqlite`, `runner.enabled`, `runner.execute` | The profile `volume` has `runner.enabled = true` and `runner.execute = false`. The one instance is the runner node. |
+| C3 | `storage.sqlite`, `storage.postgres` | Both blocks are present, or none is present. |
+| C4 | `storage.volume` | The block is absent, or more than one block is present. |
+| C5 | `storage.volume.path`, `storage.volume.rescan_interval`, `storage.postgres` | One of the two keys is present with `storage.postgres`. The key `storage.volume.path` is absent with `storage.sqlite`. |
+| C6 | The paths of the volume, of SQLite, of the runner and of the lists | Two paths overlap, or one is inside the other. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. |
+| C7 | `access.pdp.plain_http`, `access.pdp.url` | The value of `plain_http` does not agree with the scheme of the URL. |
+| C8 | `telemetry.ca_file`, `telemetry.otlp_endpoint` | The CA file is absent with an `https` endpoint, or present with an `http` endpoint. |
+| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories` | The mode is `authzen`, and `options_max_questions` is below 2 plus `max_inventories`. |
+| C10 | `runner.lease_ttl`, `runner.input_ttl`, `storage.sqlite` | One of the two keys is present with `storage.sqlite`. |
+| C11 | `runner.run_timeout` and four other timeouts | A timeout is equal to, or above, `runner.run_timeout`. |
+| C12 | `runner.key_types`, `runner.key_rsa_min_bits` | The key `key_rsa_min_bits` is present and the list has no `rsa`, or it is absent and the list has `rsa`. |
+| C13 | `access.mode`, `runner.allow_apply_in_open_mode` | The mode is `authzen` and the key is present. |
+| C14 | `storage.volume.excluded_dirs` and the two folders | An excluded folder is equal to, or holds, the folder of the inventories or of the playbooks. |
+| C15 | `limits.max_stored_keys`, `runner.server_key_store` | `limits.max_stored_keys` is in the file, and `runner.server_key_store` is not `true`. |
+| C16 | `runner.stored_key_max_age` and the two key stores | The key is present and both stores are `false`, or it is absent and one store is `true`. |
 
-Section 6.14 of the specification has the full list.
+## Warnings
+
+A warning never stops the start. `serve` writes it in the log at the level `warn`, at each start. `check-config` writes it on the standard error.
+
+| Event | Cause |
+| --- | --- |
+| `access.mode_open` | `access.mode = "open"` |
+| `access.pdp_plain_http` | `access.pdp.plain_http = true` |
+| `runner.apply_in_open_mode` | `runner.allow_apply_in_open_mode = true` |
+| `telemetry.plain_http` | An `http` endpoint for OTLP |
+| `runner.sandbox_none` | `runner.sandbox = "none"` with `runner.enabled = true` |
 
 ## The commands
 
-| Command | Function |
+| Command | What it does |
 | --- | --- |
-| `serve --config <path>` | Start the server. |
-| `check-config --config <path>` | Run the three stages. It sends nothing on the network. |
-| `print-config --config <path>` | Print the effective configuration with the source of each value. |
-| `print-reference --format hcl --profile local` or `--format markdown` | Print a reference file or the reference document. |
-| `migrate --config <path>` | Make or change the store schema. It never runs at start. |
-| `import --config <path> --inventory-json <path> --environment <id> [--write]` | Make the documents of a new environment from an Ansible inventory. |
-| `export --config <path> --to <folder>` | Write the documents and their versions into an empty folder. |
-| `copy-store --from <path> --to <path>` | Copy a store to an empty store. Each option names a configuration file. |
-| `version`, `help` | Print the version or the usage. |
+| `pupitre serve --config <path>` | Start the server. |
+| `pupitre check-config --config <path>` | Run the three stages. Print `the configuration is valid`. It sends nothing on the network and reads no file of the volume. |
+| `pupitre print-config --config <path>` | Print the effective configuration. |
+| `pupitre print-reference --format hcl --profile volume` | Print a complete file for the profile `volume`. Use `postgres` for the other profile. |
+| `pupitre print-reference --format markdown` | Print the configuration reference. |
+| `pupitre import-volume --config <path> --from <folder>` | Load a folder into the volume of the profile `postgres`. |
+| `pupitre export-volume --config <path> --to <folder>` | Write the volume of the profile `postgres` into an empty folder. |
+| `pupitre version` | Print the version and the licence. `--version` and `-V` do the same. |
+| `pupitre help` | Print the usage text. `--help` and `-h` do the same. |
 
-Each path of an option is absolute. A relative path, an unknown option and an unknown command give the exit code 2. A configuration error or a failure gives the exit code 1.
+Each path of an option is absolute. A relative path, a repeated option, an unknown option and an unknown command give the exit code 2. The exit code 1 is a configuration error or a failure. The exit code 0 is a success.
 
-## Read the effective configuration
+The commands `sandbox-exec`, `ssh-signer` and `ssh-broker` are for the runner. Pupitre starts them itself. Do not start them by hand.
 
-`print-config` prints one line for each key that has a value:
+## `print-config`
+
+The command prints one line for each key that has a value, in the order of the table of keys. Each line has the value and the source.
 
 ```text
 server.listen = "127.0.0.1:8080"  # file
 server.max_connections = 1024  # default
-storage.secret_key = <hidden>  # file:/run/secrets/pupitre/store-key
+storage.profile = volume (derived)
+storage.secret_key = <hidden>  # file:/etc/pupitre/store-key
+storage.volume "web".path = "/srv/ansible"  # file
 ```
 
-`serve` writes the same values in the log line `server.config`, with the secrets hidden. A change of the file has an effect only after a restart.
+- The source is `file`, `env:VAR`, `file:/path` or `default`.
+- A secret shows as `<hidden>`.
+- A key of the labelled block shows its label, as in `storage.volume "web".path`.
+- The line `storage.profile` has no source. It shows `(derived)`: the profile follows from the block `storage.sqlite` or `storage.postgres`.
+
+The commands `import-volume` and `export-volume` read the `_env` and `_file` values of the block `storage` only. A value that they do not read shows as `<not read>`.
+
+At start, `serve` writes the line `server.config` at the level `info`. The field `config` holds the value of each key. The field `sources` holds the source of each key whose source is not `file`. A secret is `"<hidden>"`.
+
+## Limits of the file
+
+| Limit | Value |
+| --- | --- |
+| Size of the configuration file | 1 MiB |
+| Size of the content of a `_file` value | 65,536 bytes |
+| Errors for one key | 10, then one line `and <n> more errors` |
+| Errors in one list | 100, then one line `and <n> more errors` |
+
+## See also
+
+- [Configuration reference](configuration-reference.md): each block, each key, each default and each form.
+- [The guide](GETTING-STARTED.md): the profile `volume` from zero to the first Check.
+- [Operations](OPERATIONS.md): the stores, the runner node and the probes.
+- [Examples](../examples/volume/README.md): complete files for the two profiles.

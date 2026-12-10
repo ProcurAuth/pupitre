@@ -1,160 +1,130 @@
 <p align="center">
-  <img src="docs/assets/banner.svg" alt="Pupitre: configuration and Ansible runs for services on many hosts" width="100%">
-</p>
-
-<p align="center">
   <a href="https://github.com/ProcurAuth/pupitre/actions/workflows/ci.yaml"><img src="https://github.com/ProcurAuth/pupitre/actions/workflows/ci.yaml/badge.svg" alt="CI"></a>
   <a href="https://github.com/ProcurAuth/pupitre/releases/latest"><img src="https://img.shields.io/github/v/release/ProcurAuth/pupitre?color=4338ca&label=release" alt="Latest release"></a>
   <a href="#licence"><img src="https://img.shields.io/badge/licence-MIT%20OR%20Apache--2.0-lightgrey" alt="Licence: MIT OR Apache-2.0"></a>
-  <img src="https://img.shields.io/badge/binary-linux%2C%20static%20musl-4338ca" alt="Static binary for Linux">
-  <img src="https://img.shields.io/badge/runs-Ansible%2C%20check%20then%20apply-0ea5e9" alt="Runs: Ansible, a check first and an apply second">
+  <img src="https://img.shields.io/badge/binary-linux%2C%20static%20glibc-4338ca" alt="Static binary for Linux">
+  <img src="https://img.shields.io/badge/runs-Ansible%2C%20check%20and%20apply-0ea5e9" alt="Runs: Ansible, check and apply">
   <img src="https://img.shields.io/badge/config-HCL%2C%20closed%20schema-34d399" alt="Configuration: one HCL file with a closed schema">
 </p>
 
 <p align="center">
   <a href="https://procurauth.github.io/pupitre/"><b>Website</b></a> ·
   <a href="#documentation">Docs</a> ·
-  <a href="https://procurauth.github.io/pupitre/access.html">Access</a> ·
-  <a href="https://procurauth.github.io/pupitre/configuration.html">Configuration</a> ·
+  <a href="docs/GETTING-STARTED.md">Guide</a> ·
+  <a href="docs/CONFIGURATION.md">Configuration</a> ·
   <a href="SECURITY.md">Security</a> ·
   <a href="https://github.com/ProcurAuth/pupitre/releases/latest">Downloads</a>
 </p>
 
 # Pupitre
 
-Pupitre is a web console for the configuration of services on many hosts. It keeps the values of each service in layers: the environment, the unit and the host. It starts Ansible runs, a check first and an apply second. It also starts named commands that a person launches by hand.
+Pupitre is a web console for one Ansible folder. A person edits the values of the folder in the page. A person also starts a Check or an Apply of one playbook on the selected hosts of one inventory, from the same page.
 
-It is for teams that deploy services with Ansible and want one small server to edit the values and to start the runs. It has one static binary and one configuration file. A folder or a PostgreSQL database keeps the documents. **The console runs only the playbooks and the commands that the configuration file lists. No document of the store names a program.**
+Pupitre reads the Ansible folder as it is. It adds no format of its own. A folder that works with `ansible-playbook` keeps its layout: inventories, `group_vars`, `host_vars`, playbooks, roles and `ansible.cfg`.
 
-<p align="center">
-  <img src="docs/assets/img/hero.webp" alt="The page of a unit in the light theme: each key with its value and the layer that gives it, the hosts, and the run buttons" width="100%">
-</p>
+**The page signs each SSH login of a run. The server never holds a private SSH key in clear text.** The page keeps the key in memory for one run. The server sees only the public key and the signatures. The page MUST stay open while a run uses SSH.
+
+Pupitre has one static binary and one configuration file. It has no scheduler and no user management. No run starts by itself.
 
 ## How it works
 
-Pupitre is one static binary. It has the page inside. A person edits the values of a unit in the page. The store keeps each version. A check run builds an immutable snapshot of the values, hashes it and runs `ansible-playbook --check --diff`. An apply run needs a check run of the same snapshot hash with the status `passed`.
+A person opens the page and picks a pair: one inventory and one playbook. The page shows four tabs for the pair.
+
+| Tab | What it shows |
+| --- | --- |
+| Run | The Run variables of the playbook, the Ansible options, the command that a run will start, and the live output of a run. |
+| Details | The files that the pair reads, with the line of each value, and the steps of the playbook with the variables that each step reads. |
+| History | The finished runs of the pair, with their variables, their options and their output. Each run is a read-only record. |
+| Hosts | A table of the variables of each selected host. Each cell names the file and the layer that give the value. |
+
+A value goes to its file when the user leaves the field. There is no Save button. The edit changes one value and keeps the comments and the format of the file.
+
+Check and Apply are two buttons. They have no order: an Apply needs no Check before it. A Check runs `ansible-playbook --check --diff`. An Apply asks for a confirmation first. A run that uses SSH asks for the key in a popup.
 
 ```mermaid
 flowchart LR
-    B([Browser]) --> E[Edge or proxy<br/>signs the identity token]
+    B([Browser page<br/>holds the SSH key]) --> E[Edge or proxy]
     E --> P
     subgraph S[pupitre: one static binary]
         direction TB
-        P[HTTP server] --> G{{Access guard, PEP}}
-        G --> C[Catalog<br/>documents in memory]
-        C --> ST[Store]
-        G --> R[Runner node<br/>snapshot and guard]
+        P[HTTP server and PEP] --> ST[Store]
+        P --> R[Runner node]
+        R --> SB[Sandbox: ansible-playbook]
+        R --> BR[Broker and signer]
     end
-    G <-. question and decision .-> D{PDP}
-    ST --> F[(Folder or PostgreSQL)]
-    R --> H([Hosts over SSH])
+    P <-. question and decision .-> D{PDP}
+    ST --> F[(Folder and SQLite,<br/>or PostgreSQL)]
+    BR -- signature request --> B
+    BR --> H([Hosts over SSH])
 ```
 
-<p align="center">
-  <img src="docs/assets/architecture.svg" alt="Architecture of Pupitre: the browser, the edge, the single binary with the HTTP server, the access guard, the catalog, the store and the runner, and the managed hosts" width="100%">
-</p>
+For each SSH login, the broker of the run asks the signer for a signature. The signer asks the page through a relay. The page signs and sends the signature back. The hosts see a normal SSH client.
 
-A document is JSON with a closed schema. The server writes it in one canonical form and keeps its history. Pupitre has no scheduler. No run starts by itself.
+## What Pupitre does
 
 | Area | What Pupitre does |
 | --- | --- |
-| Values | Four layers: the schema default, the environment, the unit and the host. Each value has a type and a range from the schema. |
-| Schemas | A schema is a file that the configuration names. It lists the keys of a unit. A person who edits values cannot add a key. |
-| Runs | A check run builds a snapshot, hashes it and runs `ansible-playbook` with check and diff. An apply run needs a passed check of the same hash. |
-| Commands | Named actions of the configuration file, with typed parameters. A person launches them by hand, on chosen hosts. |
-| Secrets | Write-only values with a fingerprint. The runner gives them to a playbook as files on a `tmpfs`, and it scrubs the output. |
-| Stores | A folder (`files`) with a lock and a history, or PostgreSQL. The commands `export` and `copy-store` move documents. The command `import` makes documents from an Ansible inventory. |
+| Folder | Pupitre reads inventories, `group_vars`, `host_vars`, playbooks, roles, templates and `ansible.cfg`. It edits one value at a time and keeps a history of each file. |
+| Safe subset | Pupitre refuses the files that use forms outside a closed subset of Ansible. A refused file blocks Check and Apply for the pairs that use it. The Rules page lists the rules. |
+| Runs | A run copies the files that it reads, runs `ansible-playbook` in a sandbox, and stores the output and the events. One lock for each host stops two Applies on one host. |
+| Command | The page shows the exact command, with one `-e` block that holds the Run variables. The server starts the same arguments. |
+| SSH | The broker of the run opens each SSH connection. The page signs each login. The broker checks the host keys against a file of pinned keys and offers the post-quantum key exchange first. |
+| Keys | The page can keep a key in the browser, or on the server, encrypted with a passphrase. The passphrase never leaves the page. |
+| Vault | The page asks for the vault password at each run that needs it. It sends the password sealed to the runner node. The server never keeps it in clear. |
+| Plan | The server computes the steps, the targeted hosts and the source of each value from the files and from ansible-core. The plan is information. Ansible decides what a run does. |
 | Access | The mode `authzen` checks an identity token and asks a PDP. The mode `open` needs a proxy that signs users in. |
 | Configuration | One HCL file. A closed schema. A mistake stops the start. `print-config` shows each value and its source. |
 | Operation | JSON logs, Prometheus metrics, an OTLP exporter of traces and a second port for the probes. |
-| Page | Plain JavaScript, HTML and CSS. No framework, no build step and no request to another origin. Light and dark themes. |
+| Page | Plain JavaScript, HTML and CSS. No framework, no build step and no request to another origin. |
 
-## Example
+## The two profiles
 
-A unit `relay` in the environment `production` gets its values from four layers. The last layer that gives a value wins.
+The configuration file chooses the storage profile. The access mode is a separate choice. Each of the four pairs is valid.
 
-| Key | Schema default | Environment | Unit | Host `host-b` | Value on `host-b` |
-| --- | --- | --- | --- | --- | --- |
-| `limits.max_clients` | 100 | 200 | 300 | 500 | 500 (host) |
-| `log.level` | `"info"` | `"info"` | | | `"info"` (environment) |
-| `timeouts.connect` | `"5s"` | | `"10s"` | | `"10s"` (unit) |
+| | Profile `volume` | Profile `postgres` |
+| --- | --- | --- |
+| Files | The folder on disk | Rows of PostgreSQL |
+| Run state | A SQLite file | PostgreSQL |
+| Instances | One | Two or more behind a proxy |
+| Runner node | The one instance | The instance that holds the runner lease |
+| Move a folder | Use the folder directly | `import-volume` and `export-volume` |
 
-<p align="center">
-  <img src="docs/assets/layers.svg" alt="The four layers of a value: the schema default, the environment, the unit and the host. The last layer that gives a value wins." width="100%">
-</p>
+The profile `volume` fits one machine and a Git checkout. The profile `postgres` fits a deployment with high availability. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) tells how each profile works.
 
-A command is a named action of the configuration file, with typed parameters:
+## Install
 
-```hcl
-command "restart-relay" {
-  label    = "Restart the relay"
-  playbook = "restart-relay"
-  target   = "unit"
-  check    = false
-
-  param "grace" {
-    label        = "Grace period"
-    type         = "duration"
-    required     = true
-    min_duration = "1s"
-    max_duration = "5m"
-  }
-}
-```
-
-The runner starts only the playbook that this block names. The parameters go in a variable file, never on a command line. The command has `check = false`, so the page asks the person to confirm before it runs.
-
-A run goes in two steps. The check run shows the difference on each host. The apply run starts only when the check run passed on the same snapshot.
-
-<p align="center">
-  <img src="docs/assets/run-flow.svg" alt="The run flow: a request, the queue, the lease, the snapshot and the check run, then the guard and the apply run" width="100%">
-</p>
-
-In the mode `authzen`, Pupitre is a PEP of [ProcurAuth](https://github.com/ProcurAuth/procurauth). The resource tree is service, environment, unit and host. A grant on an environment covers its units and hosts.
-
-<p align="center">
-  <img src="docs/assets/access-model.svg" alt="The resource tree, the question that Pupitre sends to the PDP and the actions" width="100%">
-</p>
-
-The PDP answers `true` or `false`, with an optional ceiling `max_hosts` that lowers the number of hosts of a run. An answer of `false` gives `403`. A PDP that does not answer gives `503`, never a grant. [docs/ACCESS.md](docs/ACCESS.md) has the rules.
-
-## See it
-
-The page has one screen for each task.
-
-| Screen | What it shows |
-| --- | --- |
-| Environments | The environments that the person can see, with a search |
-| Unit | The values of a unit with their layers, the hosts, the history and the run buttons |
-| Run a unit | The hosts, the check, the result of the check, then the apply |
-| Commands | The commands that the person can launch, and a form from the parameters |
-| Run | The record of a run, one row for each host, the events, the output and the cancel button |
-
-| | |
-| --- | --- |
-| <img src="docs/assets/img/unit-dark.webp" alt="The page of a unit in the dark theme" width="100%"> | <img src="docs/assets/img/run-check.webp" alt="The record of a check run: one row for each host, the events and the output" width="100%"> |
-| The unit page in the dark theme. The page has a light theme and a dark theme. | A check run, with its events and its output. |
-| <img src="docs/assets/img/run-apply.webp" alt="The page that starts a check: the hosts, and a message" width="100%"> | <img src="docs/assets/img/command.webp" alt="The form of a named command with its parameters" width="100%"> |
-| The first step of a check, with the choice of hosts. | A named command, with typed parameters. |
-| <img src="docs/assets/img/history.webp" alt="The history of a unit: the versions and the difference of two versions" width="100%"> | <img src="docs/assets/img/secrets.webp" alt="The secrets of an environment: the name and the fingerprint, never the value" width="100%"> |
-| The history of a document, with the difference of two versions. | The secrets of an environment. The page never shows a value. |
-
-The pictures use synthetic data.
-
-## Quick start
-
-Download Pupitre and check the archive. The file `SHA256SUMS` lists the checksum. The commands then print a complete configuration file. The guide [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) has the ten-minute test. It needs `ansible-playbook` of ansible-core 2.19 or later and one test host that accepts an SSH key.
+Pupitre ships as a static binary for Linux on amd64. A release has the amd64 archive and the file `SHA256SUMS`. The release workflow builds an arm64 archive too when its input `arm64` is `true`. **No container image exists.** Pupitre never publishes one.
 
 ```sh
-git clone --depth 1 https://github.com/ProcurAuth/pupitre.git
-curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/download/v0.1.0/pupitre_0.1.0_linux_amd64.tar.gz
-curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/download/v0.1.0/SHA256SUMS
+VERSION=0.1.1
+curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/pupitre_${VERSION}_linux_amd64.tar.gz"
+curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf pupitre_0.1.0_linux_amd64.tar.gz
-pupitre_0.1.0_linux_amd64/pupitre print-reference --format hcl --profile local
+tar -xzf "pupitre_${VERSION}_linux_amd64.tar.gz"
+"pupitre_${VERSION}_linux_amd64/pupitre" --version
 ```
 
-The last command prints a complete configuration file of the profile `local`. The folder `pupitre/examples/local` has the example schemas and playbooks. [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) explains each step: the keys, `check-config`, `migrate`, `import`, `serve` and the first runs. To build the binary from the source, read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+The last command prints `pupitre 0.1.1` and the licence. The binary needs no library.
+
+The runner node needs these programs and features:
+
+- Linux 6.12 or later with Landlock of ABI 6. A kernel that cannot enforce it stops the start.
+- `ansible-playbook` of ansible-core 2.19 or 2.20. With the sandbox `landlock`, ansible-core 2.21 stops the start. With `runner.sandbox = "none"`, ansible-core 2.21 runs, but a `runner.work_dir` longer than 29 bytes can make each run fail (7.8).
+- The `ssh` client of OpenSSH 8.9 or later.
+- A file of pinned host keys: one line for each host name of the inventory.
+
+The command `pupitre print-reference --format hcl --profile volume` prints a complete configuration file. The folder [examples/volume](examples/volume) has this file and a small Ansible folder. [docs/GETTING-STARTED.md](docs/GETTING-STARTED.md) goes from zero to the first Check.
+
+To build the binary from the source, read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
+## Post-quantum SSH
+
+The broker offers the key exchange `mlkem768x25519-sha256` first. It joins ML-KEM-768 and X25519, so a recorded session stays secret against a future quantum computer. The key `runner.ssh_kex_policy` has two values:
+
+- `prefer` offers this method first, then the classical methods. A host without the method gets a classical session.
+- `require` offers only this method. A host without it fails with the reason `kex`.
+
+The limits are real. OpenSSH has the method from version 9.9. A host with an older OpenSSH stays classical with `prefer` and fails with `require`. The stock `sshd` of Debian 12 and of Ubuntu 24.04 is such a host. The user authentication and the host keys stay classical. The History tab shows the method of each host of a run.
 
 ## The ProcurAuth family
 
@@ -170,7 +140,7 @@ Pupitre is a program of the [ProcurAuth](https://github.com/ProcurAuth) organisa
 | **portal** | Backend, edge and PDP | [ProcurAuth/portal](https://github.com/ProcurAuth/portal) | [procurauth.github.io/portal](https://procurauth.github.io/portal/) |
 | **Stowr** | PEP: a browser for S3, Google Cloud Storage and folders | [ProcurAuth/stowr](https://github.com/ProcurAuth/stowr) | [procurauth.github.io/stowr](https://procurauth.github.io/stowr/) |
 | **Hune** | PEP: dashboards over ClickHouse, PostgreSQL and MongoDB | [ProcurAuth/hune](https://github.com/ProcurAuth/hune) | [procurauth.github.io/hune](https://procurauth.github.io/hune/) |
-| **Pupitre** | PEP: configuration of services and Ansible runs | [ProcurAuth/pupitre](https://github.com/ProcurAuth/pupitre) | [procurauth.github.io/pupitre](https://procurauth.github.io/pupitre/) |
+| **Pupitre** | PEP: Check and Apply of an Ansible folder | [ProcurAuth/pupitre](https://github.com/ProcurAuth/pupitre) | [procurauth.github.io/pupitre](https://procurauth.github.io/pupitre/) |
 | **ClickHouse Dash** | PEP and MCP server: a query console for ClickHouse | Outside this organisation | [Implementations page](https://procurauth.github.io/procurauth/implementations.html#programs) |
 
 To add a program to this list, open an issue in the [specification repository](https://github.com/ProcurAuth/procurauth/issues).
@@ -179,13 +149,13 @@ To add a program to this list, open an issue in the [specification repository](h
 
 | Page | Content |
 | --- | --- |
-| [Getting started](docs/GETTING-STARTED.md) | The ten-minute test, step by step. |
+| [Getting started](docs/GETTING-STARTED.md) | The profile `volume`, from zero to the first Check. |
 | [Configuration](docs/CONFIGURATION.md) and [reference](docs/configuration-reference.md) | The rules, the blocks, the keys. The reference comes from the code. |
-| [Architecture](docs/ARCHITECTURE.md) | The documents, the layers, the stores, the runner and the guard of an apply. |
-| [Access](docs/ACCESS.md) | The modes `open` and `authzen`, the resource tree, the actions and the errors. |
+| [Architecture](docs/ARCHITECTURE.md) | The folder, the two profiles, the runner, the broker and the page. |
+| [Access](docs/ACCESS.md) | The modes `open` and `authzen`. |
 | [Security model](docs/SECURITY-MODEL.md) | What Pupitre protects, and how. |
-| [Operations](docs/OPERATIONS.md) | Run, network, health, logs, backup, upgrade and troubleshooting. |
-| [Specification](docs/SPECIFICATION.md) | The eight parts: overview, model, access, runner, API, configuration, security and delivery. |
+| [Operations](docs/OPERATIONS.md) | Start, logs, metrics, the stores, the runner node, upgrade and troubleshooting. |
+| [Specification](docs/SPECIFICATION.md) | The twelve parts of the specification. |
 | [Development](docs/DEVELOPMENT.md) | The checks, the tests, the dependencies and the release. |
 | [Changelog](CHANGELOG.md) | The changes of each version. |
 
@@ -198,7 +168,7 @@ The scripts use Docker. Nothing is installed on the host. The toolchain is fixed
 ```sh
 scripts/cargo.sh fmt --all -- --check
 scripts/cargo.sh clippy --workspace --all-targets --all-features --locked -- -D warnings
-scripts/cargo.sh test --workspace --locked
+scripts/cargo.sh test --workspace --all-features --locked
 scripts/static.sh
 python3 -I scripts/check-docs.py
 ```

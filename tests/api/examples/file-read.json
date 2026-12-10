@@ -1,0 +1,23 @@
+{
+  "path": "inventories/production/group_vars/all.yml",
+  "class": "group_vars",
+  "text": "---\nansible_user: deploy\n",
+  "etag": "<64 hex>",
+  "refused": false,
+  "problems": [],
+  "vars_view": {
+    "host": "web-01",
+    "items": [
+      {
+        "name": "ansible_user",
+        "line": 2,
+        "type": "text",
+        "value": "deploy",
+        "hidden": false,
+        "wins": true,
+        "layer": "group_vars_all",
+        "shadowed_by": null
+      }
+    ]
+  }
+}

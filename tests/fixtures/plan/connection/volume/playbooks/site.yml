@@ -1,0 +1,57 @@
+---
+- name: "pa"
+  hosts: "h-hostvar:h-groupvar:h-playuser:h-mixed"
+  gather_facts: false
+  remote_user: play-user
+  tasks:
+    - name: "connection pa"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pb"
+  hosts: "h-local-var:h-local-play"
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: "connection pb"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pc"
+  hosts: "h-mixed:h-local-play"
+  gather_facts: false
+  connection: local
+  tasks:
+    - name: "connection pc"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pd"
+  hosts: "h-wins"
+  gather_facts: false
+  connection: local
+  remote_user: play-d
+  tasks:
+    - name: "connection pd"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pe"
+  hosts: "h-cfguser"
+  gather_facts: false
+  tasks:
+    - name: "connection pe"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pf"
+  hosts: "h-conflict"
+  gather_facts: false
+  remote_user: user-f
+  tasks:
+    - name: "connection pf"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"
+- name: "pg"
+  hosts: "h-conflict"
+  gather_facts: false
+  remote_user: user-g
+  tasks:
+    - name: "connection pg"
+      ansible.builtin.debug:
+        msg: "{{ ansible_connection | default('?') }}|{{ ansible_user | default('') }}|{{ ansible_port | default('') }}"

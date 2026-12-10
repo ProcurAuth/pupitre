@@ -1,62 +1,72 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The actions of the action document (3.9) and the ceiling `max_hosts` (3.10).
+//! The six actions of 3.9, the four types of the resource tree (3.7) and the ceiling of 3.11.
 
-use crate::node::NodeType;
-
-/// The name of the action that opens the service to a subject (P 8.3, 3.20). It is never in
-/// the action document.
-pub const ACCESS_ACTION: &str = "access";
-
-/// The name of the one ceiling (3.10).
+/// The name of the one ceiling (3.11).
 pub const MAX_HOSTS: &str = "max_hosts";
+
+/// The type of a node of the resource tree (3.7).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NodeType {
+    /// The service.
+    Service,
+    /// The volume: the one Ansible folder of the instance.
+    Volume,
+    /// One inventory of the volume.
+    Inventory,
+    /// One playbook under one inventory: a pair (1.6).
+    Playbook,
+}
+
+impl NodeType {
+    /// The name of the type, as the action document writes it (3.12).
+    pub fn name(self) -> &'static str {
+        match self {
+            NodeType::Service => "service",
+            NodeType::Volume => "volume",
+            NodeType::Inventory => "inventory",
+            NodeType::Playbook => "playbook",
+        }
+    }
+
+    /// The type of a name, or `None`.
+    pub fn from_name(name: &str) -> Option<NodeType> {
+        [NodeType::Service, NodeType::Volume, NodeType::Inventory, NodeType::Playbook]
+            .into_iter()
+            .find(|t| t.name() == name)
+    }
+}
 
 /// An action of 3.9.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Action {
-    /// `config.read`
-    ConfigRead,
-    /// `config.write`
-    ConfigWrite,
-    /// `secret.write`
-    SecretWrite,
-    /// `inventory.write`
-    InventoryWrite,
-    /// `run.read`
-    RunRead,
+    /// `file.read`
+    FileRead,
+    /// `file.write`
+    FileWrite,
     /// `run.check`
     RunCheck,
     /// `run.apply`
     RunApply,
-    /// `command.run`
-    CommandRun,
+    /// `key.read`
+    KeyRead,
+    /// `key.write`
+    KeyWrite,
 }
 
-const ALL_TYPES: &[NodeType] = &[NodeType::Service, NodeType::Environment, NodeType::Unit, NodeType::Host];
-
 impl Action {
-    /// The eight actions, in the order of 3.9 and of the action document.
-    pub const ALL: [Action; 8] = [
-        Action::ConfigRead,
-        Action::ConfigWrite,
-        Action::SecretWrite,
-        Action::InventoryWrite,
-        Action::RunRead,
-        Action::RunCheck,
-        Action::RunApply,
-        Action::CommandRun,
-    ];
+    /// The six actions, in the order of 3.9 and of the action document (3.12).
+    pub const ALL: [Action; 6] =
+        [Action::FileRead, Action::FileWrite, Action::RunCheck, Action::RunApply, Action::KeyRead, Action::KeyWrite];
 
     /// The name of the action.
     pub fn name(self) -> &'static str {
         match self {
-            Action::ConfigRead => "config.read",
-            Action::ConfigWrite => "config.write",
-            Action::SecretWrite => "secret.write",
-            Action::InventoryWrite => "inventory.write",
-            Action::RunRead => "run.read",
+            Action::FileRead => "file.read",
+            Action::FileWrite => "file.write",
             Action::RunCheck => "run.check",
             Action::RunApply => "run.apply",
-            Action::CommandRun => "command.run",
+            Action::KeyRead => "key.read",
+            Action::KeyWrite => "key.write",
         }
     }
 
@@ -65,45 +75,45 @@ impl Action {
         Action::ALL.into_iter().find(|a| a.name() == name)
     }
 
-    /// The `resource_types` of the action (3.9).
+    /// The `resource_types` of the action: the type of its node and the types above it (3.9).
     pub fn resource_types(self) -> &'static [NodeType] {
         match self {
-            Action::SecretWrite => &[NodeType::Service, NodeType::Environment, NodeType::Unit],
-            Action::InventoryWrite => &[NodeType::Service, NodeType::Environment],
-            _ => ALL_TYPES,
+            Action::FileRead | Action::FileWrite => &[NodeType::Service, NodeType::Volume, NodeType::Inventory],
+            Action::RunCheck | Action::RunApply => {
+                &[NodeType::Service, NodeType::Volume, NodeType::Inventory, NodeType::Playbook]
+            }
+            Action::KeyRead | Action::KeyWrite => &[NodeType::Service],
         }
     }
 
-    /// The ceilings that the action lists (3.10).
+    /// The ceilings that the action lists (3.11).
     pub fn ceilings(self) -> &'static [&'static str] {
         match self {
-            Action::RunCheck | Action::RunApply | Action::CommandRun => &[MAX_HOSTS],
+            Action::RunCheck | Action::RunApply => &[MAX_HOSTS],
             _ => &[],
         }
     }
 
-    /// True for the actions that need `runner.enabled = true` (3.3).
+    /// True for the actions that exist only with `runner.enabled = true` (3.3).
     pub fn needs_runner(self) -> bool {
-        matches!(self, Action::RunRead | Action::RunCheck | Action::RunApply | Action::CommandRun)
+        !matches!(self, Action::FileRead | Action::FileWrite)
     }
 
-    /// The description of the action document (3.11).
+    /// True for the actions that exist only with `runner.server_key_store = true` (3.3).
+    pub fn needs_key_store(self) -> bool {
+        matches!(self, Action::KeyRead | Action::KeyWrite)
+    }
+
+    /// The description of the action in the action document (3.12).
     pub fn description(self) -> &'static str {
         match self {
-            Action::ConfigRead => "Read the documents, the effective values and the history. Never a secret value.",
-            Action::ConfigWrite => "Write the values of the layer of the node.",
-            Action::SecretWrite => "Set and delete the secrets of the node. No action reads a secret.",
-            Action::InventoryWrite => "Create, change and delete environments, hosts and units.",
-            Action::RunRead => "Read the runs, their events and their output.",
-            Action::RunCheck => "Start a check run or a status run.",
-            Action::RunApply => "Start an apply run after a check run that passed.",
-            Action::CommandRun => "Start a command of the configuration file.",
+            Action::FileRead => "Read the files, the plans, the options and the runs. Never a secret value.",
+            Action::FileWrite => "Write, edit and create files.",
+            Action::RunCheck => "Start a Check of a pair. Stop a Check.",
+            Action::RunApply => "Start an Apply of a pair. Stop an Apply.",
+            Action::KeyRead => "List the stored keys of the server. Read one encrypted blob.",
+            Action::KeyWrite => "Store a key on the server. Delete a stored key.",
         }
-    }
-
-    /// The published actions for a value of `runner.enabled` (3.3, P 5.2a).
-    pub fn published(runner_enabled: bool) -> Vec<Action> {
-        Action::ALL.into_iter().filter(|a| runner_enabled || !a.needs_runner()).collect()
     }
 }
 
@@ -112,17 +122,35 @@ mod tests {
     use super::*;
 
     #[test]
-    fn names_round_trip() {
-        for action in Action::ALL {
-            assert_eq!(Action::from_name(action.name()), Some(action));
+    fn p3_9_the_six_actions_have_their_names_and_types() {
+        let names: Vec<&str> = Action::ALL.iter().map(|a| a.name()).collect();
+        assert_eq!(names, ["file.read", "file.write", "run.check", "run.apply", "key.read", "key.write"]);
+        for a in Action::ALL {
+            assert_eq!(Action::from_name(a.name()), Some(a));
         }
-        assert_eq!(Action::from_name(ACCESS_ACTION), None);
+        assert_eq!(Action::from_name("run.read"), None);
+        let types = |a: Action| a.resource_types().iter().map(|t| t.name()).collect::<Vec<_>>();
+        assert_eq!(types(Action::FileRead), ["service", "volume", "inventory"]);
+        assert_eq!(types(Action::RunApply), ["service", "volume", "inventory", "playbook"]);
+        assert_eq!(types(Action::KeyWrite), ["service"]);
     }
 
     #[test]
-    fn publication_follows_the_runner() {
-        assert_eq!(Action::published(true).len(), 8);
-        let off: Vec<&str> = Action::published(false).iter().map(|a| a.name()).collect();
-        assert_eq!(off, vec!["config.read", "config.write", "secret.write", "inventory.write"]);
+    fn p3_11_only_the_run_actions_list_the_ceiling() {
+        for a in Action::ALL {
+            let has = !a.ceilings().is_empty();
+            assert_eq!(has, matches!(a, Action::RunCheck | Action::RunApply), "{}", a.name());
+        }
+        assert_eq!(Action::RunCheck.ceilings(), [MAX_HOSTS]);
+    }
+
+    #[test]
+    fn p3_3_the_publication_rules_follow_the_configuration() {
+        assert!(!Action::FileWrite.needs_runner());
+        assert!(Action::RunCheck.needs_runner());
+        assert!(Action::KeyRead.needs_runner() && Action::KeyRead.needs_key_store());
+        assert!(!Action::RunApply.needs_key_store());
+        assert_eq!(NodeType::from_name("playbook"), Some(NodeType::Playbook));
+        assert_eq!(NodeType::from_name("unit"), None);
     }
 }

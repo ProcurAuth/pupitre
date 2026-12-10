@@ -1,0 +1,5 @@
+---
+proxy_service_site: us-1
+proxy_service_server_name: proxy-us-01
+proxy_service_upstream_endpoint: "http://203.0.113.14:9093"
+proxy_service_alts_retry_count: 3

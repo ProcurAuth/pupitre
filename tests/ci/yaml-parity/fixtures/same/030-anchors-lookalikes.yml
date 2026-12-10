@@ -1,0 +1,7 @@
+a: "&x"
+b: "*x"
+c: x&y
+d: x*y
+e: 'a &b'
+f: a & b
+g: a * b

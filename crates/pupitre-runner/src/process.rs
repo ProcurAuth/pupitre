@@ -21,6 +21,10 @@ pub struct SpawnSpec {
     pub cwd: PathBuf,
     /// The file of the standard output and the standard error, opened with `O_APPEND`.
     pub output: PathBuf,
+    /// True when the program starts its own session: the step 1 of `sandbox-exec` (4.18a). The
+    /// spawn then makes no process group, because `setsid` fails for a group leader. False: the
+    /// spawn makes a new process group whose id is the pid.
+    pub own_session: bool,
 }
 
 /// The identity of a child that survives a restart (4.19, 4.29).
@@ -190,10 +194,12 @@ impl ProcessControl for SystemProcess {
             .stdin(Stdio::null())
             .stdout(Stdio::from(out))
             .stderr(Stdio::from(err))
-            // A new process group whose id is the pid (4.19).
-            .process_group(0)
             // A stop of Pupitre leaves the child alone (4.19).
             .kill_on_drop(false);
+        if !spec.own_session {
+            // A new process group whose id is the pid (4.19).
+            command.process_group(0);
+        }
         let child = command.spawn().map_err(|e| ProcessError(format!("start the program: {e}")))?;
         let pid = child.id().ok_or_else(|| ProcessError("the child ended before its pid was read".to_string()))?;
         let (_, start_time) =
@@ -223,8 +229,15 @@ impl ProcessControl for SystemProcess {
             StopSignal::Term => rustix::process::Signal::TERM,
             StopSignal::Kill => rustix::process::Signal::KILL,
         };
-        rustix::process::kill_process_group(pid_of(identity.pid)?, sig)
-            .map_err(|e| ProcessError(format!("send a signal to the process group {}: {e}", identity.pid)))
+        let pid = pid_of(identity.pid)?;
+        match rustix::process::kill_process_group(pid, sig) {
+            Ok(()) => Ok(()),
+            // A child that starts its own session has no group of its own before its step 1
+            // (4.18a): the signal goes to the child.
+            Err(rustix::io::Errno::SRCH) => rustix::process::kill_process(pid, sig)
+                .map_err(|e| ProcessError(format!("send a signal to the process {}: {e}", identity.pid))),
+            Err(e) => Err(ProcessError(format!("send a signal to the process group {}: {e}", identity.pid))),
+        }
     }
 }
 

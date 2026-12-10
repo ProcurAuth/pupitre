@@ -1,0 +1,58 @@
+---
+- name: Layers of the host
+  hosts: all
+  gather_facts: false
+  roles:
+    - role: app
+  tasks:
+    - name: probe v_chain
+      ansible.builtin.debug:
+        msg: "{{ v_chain | default('__UNDEF__') | to_json }}"
+    - name: probe v_all_inline
+      ansible.builtin.debug:
+        msg: "{{ v_all_inline | default('__UNDEF__') | to_json }}"
+    - name: probe v_inline_group_order
+      ansible.builtin.debug:
+        msg: "{{ v_inline_group_order | default('__UNDEF__') | to_json }}"
+    - name: probe v_prio
+      ansible.builtin.debug:
+        msg: "{{ v_prio | default('__UNDEF__') | to_json }}"
+    - name: probe v_depth
+      ansible.builtin.debug:
+        msg: "{{ v_depth | default('__UNDEF__') | to_json }}"
+    - name: probe v_host_inline
+      ansible.builtin.debug:
+        msg: "{{ v_host_inline | default('__UNDEF__') | to_json }}"
+    - name: probe v_gv_all
+      ansible.builtin.debug:
+        msg: "{{ v_gv_all | default('__UNDEF__') | to_json }}"
+    - name: probe v_gv_web
+      ansible.builtin.debug:
+        msg: "{{ v_gv_web | default('__UNDEF__') | to_json }}"
+    - name: probe v_obj
+      ansible.builtin.debug:
+        msg: "{{ v_obj | default('__UNDEF__') | to_json }}"
+    - name: probe v_east_files
+      ansible.builtin.debug:
+        msg: "{{ v_east_files | default('__UNDEF__') | to_json }}"
+    - name: probe v_files
+      ansible.builtin.debug:
+        msg: "{{ v_files | default('__UNDEF__') | to_json }}"
+    - name: probe v_flag
+      ansible.builtin.debug:
+        msg: "{{ v_flag | default('__UNDEF__') | to_json }}"
+    - name: probe v_num
+      ansible.builtin.debug:
+        msg: "{{ v_num | default('__UNDEF__') | to_json }}"
+    - name: probe v_role_only
+      ansible.builtin.debug:
+        msg: "{{ v_role_only | default('__UNDEF__') | to_json }}"
+    - name: probe v_role_over_gv
+      ansible.builtin.debug:
+        msg: "{{ v_role_over_gv | default('__UNDEF__') | to_json }}"
+    - name: probe v_role_over_host
+      ansible.builtin.debug:
+        msg: "{{ v_role_over_host | default('__UNDEF__') | to_json }}"
+    - name: probe v_undefined
+      ansible.builtin.debug:
+        msg: "{{ v_undefined | default('__UNDEF__') | to_json }}"

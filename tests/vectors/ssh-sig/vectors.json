@@ -1,0 +1,142 @@
+{
+  "note": "SSH signature vectors (11.9). Each valid row has the public key, the data and the SSH signature blob, so the Rust signer verifies them with ring (4.23). The keys were made for this file only and are not kept. Each refused row is checked against the run in `run` with the key `run_key_public_key`: the page refuses it with the code in `expected` (11.9).",
+  "run": {
+    "hosts": [
+      "web-01",
+      "db-01"
+    ],
+    "users": [
+      {
+        "host": "web-01",
+        "user": "deploy"
+      },
+      {
+        "host": "db-01",
+        "user": "admin"
+      }
+    ],
+    "run_key_public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJPijFwJ1n24q7RPsOrCMwaT4O+MAAqvFkMCpuqK8sLE",
+    "run_key_type": "ed25519"
+  },
+  "valid": [
+    {
+      "name": "ed25519 ssh-ed25519",
+      "key_type": "ed25519",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJPijFwJ1n24q7RPsOrCMwaT4O+MAAqvFkMCpuqK8sLE",
+      "algorithm": "ssh-ed25519",
+      "data_b64": "AAAAIEFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgk+KMXAnWfbirtE+w6sIzBpPg74wACq8WQwKm6orywsQ=",
+      "signature_b64": "AAAAC3NzaC1lZDI1NTE5AAAAQHfKfxt48jvcDt2resTDHjoV/JPaRYov433uFnaku8r2nvK8QZHBfUHYv+dJwcfE/Ltg4EBovxdoclUK8ogqMAo="
+    },
+    {
+      "name": "ecdsa-p256 ecdsa-sha2-nistp256",
+      "key_type": "ecdsa-p256",
+      "public_key": "ecdsa-sha2-nistp256 AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAAAIbmlzdHAyNTYAAABBBDWENdrWx+C4kxkYTAANUYKsedNm6IUNqpLABZgsLGiXdUimg6Xn6WEhXDC658Bft9YCc6oOnjutKokCYY1myEg=",
+      "algorithm": "ecdsa-sha2-nistp256",
+      "data_b64": "AAAAIEFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAABNlY2RzYS1zaGEyLW5pc3RwMjU2AAAAaAAAABNlY2RzYS1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQQ1hDXa1sfguJMZGEwADVGCrHnTZuiFDaqSwAWYLCxol3VIpoOl5+lhIVwwuufAX7fWAnOqDp47rSqJAmGNZshI",
+      "signature_b64": "AAAAE2VjZHNhLXNoYTItbmlzdHAyNTYAAABKAAAAIQDgsFqKNLcURw/ev6Uw3eHFcvbqvNTyLgshVUgJPpT3JwAAACEAom8+GTxIyvsNcHWBSWm/DGQWKA6x5Pr4eR0sYC6G6Bw="
+    },
+    {
+      "name": "ecdsa-p384 ecdsa-sha2-nistp384",
+      "key_type": "ecdsa-p384",
+      "public_key": "ecdsa-sha2-nistp384 AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAAAIbmlzdHAzODQAAABhBE+Q+ibAi6R3e/NXaA/blkwT05DTmhj8xQQO+rZO/F4RCuwDs31ilq1qr0gFNKjWpByj4qfUCILG1FNh4yEdBbwgFoVxYLkf/XVfX1wac6AvBFr7/STa+b6QjwDtxXDsNA==",
+      "algorithm": "ecdsa-sha2-nistp384",
+      "data_b64": "AAAAIEFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAABNlY2RzYS1zaGEyLW5pc3RwMzg0AAAAiAAAABNlY2RzYS1zaGEyLW5pc3RwMzg0AAAACG5pc3RwMzg0AAAAYQRPkPomwIukd3vzV2gP25ZME9OQ05oY/MUEDvq2TvxeEQrsA7N9Ypataq9IBTSo1qQco+Kn1AiCxtRTYeMhHQW8IBaFcWC5H/11X19cGnOgLwRa+/0k2vm+kI8A7cVw7DQ=",
+      "signature_b64": "AAAAE2VjZHNhLXNoYTItbmlzdHAzODQAAABpAAAAMG28UdYnE9u/ECCtR2r3rw5WI6H/mroTJ6YY+/Zgmy6EHmyXNO+28KjcitWjAafyPAAAADEAz475DVdc56T2aO3qhjKM7lReVZP9xeQgaqhsnd1hbCav1yRhtbfAk/AX9d2YYzv1"
+    },
+    {
+      "name": "rsa-2048 rsa-sha2-256",
+      "key_type": "rsa",
+      "public_key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC28T3sAOVVs9X3KcC9kLYoGZI/fm+i65ezxO1eM1cwDCWvQqf3F3B+V6BadF9KjsDVONJ/uerTsW0nGAJ2nQ21hUdbbKETZdksUu2KBJjEFn/TlVz27TWf7bEueXxlK4uO/kJF8EK/7f5NfcTt26jupUUX5Hcpp4xzfN0FKy061RGrmuH9AG7ajqh7RSWkcKrkCQoKsRIWBpqpjoCWW+3hX4nzTb11E+ybQZPV1AKYQXI+b87pbBhdQhmA/BECM6RG3TAyRTQ7FJKSMq5vtHTRRdRCqs5W05nh0mr62LPrfo2yotYOS/nC4NDEOYRey6/LsEo8Ja5HEzJkoVYFN/Vj",
+      "algorithm": "rsa-sha2-256",
+      "data_b64": "AAAAIEFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAxyc2Etc2hhMi0yNTYAAAEXAAAAB3NzaC1yc2EAAAADAQABAAABAQC28T3sAOVVs9X3KcC9kLYoGZI/fm+i65ezxO1eM1cwDCWvQqf3F3B+V6BadF9KjsDVONJ/uerTsW0nGAJ2nQ21hUdbbKETZdksUu2KBJjEFn/TlVz27TWf7bEueXxlK4uO/kJF8EK/7f5NfcTt26jupUUX5Hcpp4xzfN0FKy061RGrmuH9AG7ajqh7RSWkcKrkCQoKsRIWBpqpjoCWW+3hX4nzTb11E+ybQZPV1AKYQXI+b87pbBhdQhmA/BECM6RG3TAyRTQ7FJKSMq5vtHTRRdRCqs5W05nh0mr62LPrfo2yotYOS/nC4NDEOYRey6/LsEo8Ja5HEzJkoVYFN/Vj",
+      "signature_b64": "AAAADHJzYS1zaGEyLTI1NgAAAQCf+sANPWGBNCGJn7u12/vEfUSgvPYCUQAiH4nyGXKGghZXWkCgguugFNVs25ZQDk5T6xi8rY+iVn8kG/UAHzl14Q1dHeH2hI5touyCp8RG0ypVA32moLFCA7FjP3xj9rqoRvFYSDG6sceaYWBTHdswRJokQ9p+4HX8ZGytiuqu8YcAOeDyl3LlZSW7+Yd3z9Xm96YZhCR2V1Qi0m+LeOdJDxvJd3VXGIOp9075rXv0sGsqnXrf0+LV4xZL3NAmaaHkOm4ihokKvvuCoLibrwOP9AAKFL+gcKZFyYpKE4vfFbexloIFcN/bqECna06OcZe8YUWjMNohKaSNZ6hXkA5n"
+    },
+    {
+      "name": "rsa-2048 rsa-sha2-512",
+      "key_type": "rsa",
+      "public_key": "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQC28T3sAOVVs9X3KcC9kLYoGZI/fm+i65ezxO1eM1cwDCWvQqf3F3B+V6BadF9KjsDVONJ/uerTsW0nGAJ2nQ21hUdbbKETZdksUu2KBJjEFn/TlVz27TWf7bEueXxlK4uO/kJF8EK/7f5NfcTt26jupUUX5Hcpp4xzfN0FKy061RGrmuH9AG7ajqh7RSWkcKrkCQoKsRIWBpqpjoCWW+3hX4nzTb11E+ybQZPV1AKYQXI+b87pbBhdQhmA/BECM6RG3TAyRTQ7FJKSMq5vtHTRRdRCqs5W05nh0mr62LPrfo2yotYOS/nC4NDEOYRey6/LsEo8Ja5HEzJkoVYFN/Vj",
+      "algorithm": "rsa-sha2-512",
+      "data_b64": "AAAAIEJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAxyc2Etc2hhMi01MTIAAAEXAAAAB3NzaC1yc2EAAAADAQABAAABAQC28T3sAOVVs9X3KcC9kLYoGZI/fm+i65ezxO1eM1cwDCWvQqf3F3B+V6BadF9KjsDVONJ/uerTsW0nGAJ2nQ21hUdbbKETZdksUu2KBJjEFn/TlVz27TWf7bEueXxlK4uO/kJF8EK/7f5NfcTt26jupUUX5Hcpp4xzfN0FKy061RGrmuH9AG7ajqh7RSWkcKrkCQoKsRIWBpqpjoCWW+3hX4nzTb11E+ybQZPV1AKYQXI+b87pbBhdQhmA/BECM6RG3TAyRTQ7FJKSMq5vtHTRRdRCqs5W05nh0mr62LPrfo2yotYOS/nC4NDEOYRey6/LsEo8Ja5HEzJkoVYFN/Vj",
+      "signature_b64": "AAAADHJzYS1zaGEyLTUxMgAAAQC2WaGIlHqpXG9MmKGclC0btUvYmBxzmJ7AK8X5m6Zup9Z6RhjZtL69JaUOlIj7sYa+jGJzDDPAxO0jS0/Ff4VNbj+4GhniOKtSLR6+ReahACqq7b897syQ87e3uePccMYej2mTY8mL3FdpVMIGUlc31QHJRP0jiAzUhrhnDCzQIr5AOcIO+tvkXVMHELSr5xYir3k17ao+OaJjszZVJ5LDm9EJOCa5ocjc7n2yDUXqO7wfYY1DGeutQQqEzm7UYGck4l2nZnten3kbuZ/reo4UhY59SWkZJnZml0dB1OXhlULgj6LAI7KpKa/io7C8snf32/wmde8snfSm+dyhwvTp"
+    }
+  ],
+  "refused": [
+    {
+      "name": "not_userauth: H of 16 bytes",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAEAAAAAAAAAAAAAAAAAAAAAAyAAAABmRlcGxveQAAAA5zc2gtY29ubmVjdGlvbgAAAAlwdWJsaWNrZXkBAAAAC3NzaC1lZDI1NTE5AAAAMwAAAAtzc2gtZWQyNTUxOQAAACCT4oxcCdZ9uKu0T7DqwjMGk+DvjAAKrxZDAqbqivLCxA==",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "not_userauth: message number 51",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMwAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgk+KMXAnWfbirtE+w6sIzBpPg74wACq8WQwKm6orywsQ=",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "not_userauth: service ssh-userauth",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAMc3NoLXVzZXJhdXRoAAAACXB1YmxpY2tleQEAAAALc3NoLWVkMjU1MTkAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIJPijFwJ1n24q7RPsOrCMwaT4O+MAAqvFkMCpuqK8sLE",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "not_userauth: method password",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAIcGFzc3dvcmQBAAAAC3NzaC1lZDI1NTE5AAAAMwAAAAtzc2gtZWQyNTUxOQAAACCT4oxcCdZ9uKu0T7DqwjMGk+DvjAAKrxZDAqbqivLCxA==",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "not_userauth: boolean false",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AAAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgk+KMXAnWfbirtE+w6sIzBpPg74wACq8WQwKm6orywsQ=",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "not_userauth: one extra byte",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgk+KMXAnWfbirtE+w6sIzBpPg74wACq8WQwKm6orywsQA",
+      "expected": "not_userauth"
+    },
+    {
+      "name": "wrong_user: root",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAARyb290AAAADnNzaC1jb25uZWN0aW9uAAAACXB1YmxpY2tleQEAAAALc3NoLWVkMjU1MTkAAAAzAAAAC3NzaC1lZDI1NTE5AAAAIJPijFwJ1n24q7RPsOrCMwaT4O+MAAqvFkMCpuqK8sLE",
+      "expected": "wrong_user"
+    },
+    {
+      "name": "wrong_user: the user of the other host",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAVhZG1pbgAAAA5zc2gtY29ubmVjdGlvbgAAAAlwdWJsaWNrZXkBAAAAC3NzaC1lZDI1NTE5AAAAMwAAAAtzc2gtZWQyNTUxOQAAACCT4oxcCdZ9uKu0T7DqwjMGk+DvjAAKrxZDAqbqivLCxA==",
+      "expected": "wrong_user"
+    },
+    {
+      "name": "wrong_key: another public key",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgwJp9yG56GTn5gmsZlFJk/H26jcQIwIgUz+KcJyBqshE=",
+      "expected": "wrong_key"
+    },
+    {
+      "name": "wrong_key: ssh-rsa",
+      "host": "web-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAdzc2gtcnNhAAAAMwAAAAtzc2gtZWQyNTUxOQAAACCT4oxcCdZ9uKu0T7DqwjMGk+DvjAAKrxZDAqbqivLCxA==",
+      "expected": "wrong_key"
+    },
+    {
+      "name": "host_not_approved: a host that is not selected",
+      "host": "other-01",
+      "n": 1,
+      "data_b64": "AAAAIAcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHMgAAAAZkZXBsb3kAAAAOc3NoLWNvbm5lY3Rpb24AAAAJcHVibGlja2V5AQAAAAtzc2gtZWQyNTUxOQAAADMAAAALc3NoLWVkMjU1MTkAAAAgk+KMXAnWfbirtE+w6sIzBpPg74wACq8WQwKm6orywsQ=",
+      "expected": "host_not_approved"
+    }
+  ]
+}

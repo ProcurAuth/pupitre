@@ -1,0 +1,5 @@
+---
+ntp_server: pool.example.test
+token: !vault |
+  $ANSIBLE_VAULT;1.1;AES256
+  3139313233343536

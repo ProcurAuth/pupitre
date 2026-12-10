@@ -1,109 +1,125 @@
-// The text of an error for the person (5.22): the page shows the action of a refusal and never a detail of the PDP.
-// The texts are English ASD-STE100. The server gives a fixed message for each code; this module adds what the person can do.
+// Errors in the page (12.20). `planFor` turns an error of the API into the action of the table of 12.20. `reportError` does the action.
+// The page shows the message of the error and its code. It never shows a detail of the PDP (3.21).
 
-import { clear, el, icon, notify } from "./ui.js";
-import { ApiError, isAbort } from "./api.js";
+import { LOCAL_CODES, isAbort, onNetwork } from "./api.js";
+import { el } from "./kit.js";
+import { errorToast } from "./toast.js";
 
-const REASONS = {
-  exit_code: "The playbook ended with an error.",
-  render_failed: "The render playbook failed. No host got a connection.",
-  invalid_values: "A stored value does not pass its check.",
-  secret_unreadable: "A secret cannot be read.",
-  snapshot_failed: "The snapshot cannot be written.",
-  snapshot_changed: "A value changed after the check. Start a new check.",
-  check_too_old: "The check is too old. Start a new check.",
-  spawn_failed: "The program cannot start.",
-  timeout: "The run took too long and the runner stopped it.",
-  process_gone: "The runner cannot find the process of the run.",
-  node_changed: "Another runner node held the run.",
-  lost_exit: "The process ended and left no result.",
-  host_failed: "At least one host failed.",
-};
+export const OFFLINE_TEXT = "The server is not reachable.";
 
-export const reasonText = (reason) => REASONS[reason] || (reason ? `Reason: ${reason}.` : "");
+// The codes that show a toast and nothing else.
+const TOAST_ONLY = new Set([
+  "bad_request", "invalid_options_request", "uri_too_long", "headers_too_large", "unsupported_media_type", "method_not_allowed",
+  "request_timeout", "payload_too_large", "precondition_required", "internal_error", "misdirected_request", "cross_site_request",
+  "approval_cannot_wait", "apply_disabled", "unauthenticated",
+]);
+// The codes that the owner of the screen shows in its own place (the lines of 12.9, the error under a field, the list under an editor).
+const INLINE = new Set(["conflict", "already_exists", "host_busy", "runner_busy", "file_refused", "invalid_run_request", "invalid_key", "invalid_file"]);
+const TRY_AGAIN = new Set(["server_busy", "pdp_unavailable", "store_unavailable", "runner_unavailable"]);
 
-// The text of an error: one sentence that says what happened and, when the person can act, what to do.
-export function errorText(error) {
-  if (!(error instanceof ApiError)) return "The page has a defect. Reload the page.";
+// A fixed text for a code whose body has no message (approval_cannot_wait has none, 5.4).
+const FALLBACK = { approval_cannot_wait: "The action needs an approval, and Pupitre cannot wait for it." };
+
+const withCode = (message, code) => `${message} (${code})`;
+
+const messageOf = (error) => error.message || FALLBACK[error.code] || `The request failed with the status ${error.status}.`;
+
+// The plan for an error:
+//   toast      the text of the toast, or null
+//   notFound   true: show the Not found view
+//   inline     true: the owner of the screen shows the error in its place (no toast)
+//   reload     true: read the run again (run_finished)
+//   stopRelay  true: stop the relay loop and show the text of another page (wrong_channel)
+//   sealAgain  true: seal again one time (seal_key_changed, first refusal)
+//   readOnly   true: the field is read-only (edit_unsupported)
+//   keepOpen   true: the popup stays open (ceiling_exceeded)
+// `context.load` is true for a load. `context.secondRefusal` is true for the second seal_key_changed.
+export function planFor(error, context = {}) {
+  const plan = { code: error.code, toast: null, notFound: false, inline: false, reload: false, stopRelay: false, sealAgain: false, readOnly: false, keepOpen: false, toastLink: null };
+  const code = error.code;
   const extra = error.extra || {};
-  switch (error.code) {
-    case "forbidden":
-      return extra.action ? `You do not have the right to do this. The missing action is ${extra.action}.` : "You do not have the right to do this.";
-    case "approval_cannot_wait":
-      return "This action needs an approval, and the page cannot wait for an approval.";
-    case "ceiling_exceeded":
-      return `The run has too many hosts. The limit is ${extra.limit === undefined ? "lower" : extra.limit} hosts.`;
-    case "apply_disabled":
-      return "Apply and commands are off in this mode.";
-    case "unauthenticated":
-      return "You are not signed in, or your session ended. Reload the page.";
-    case "not_found":
-      return "The item does not exist.";
-    case "network_error":
-      return "Pupitre does not answer. Check the connection and try again.";
-    case "pdp_unavailable":
-      return "The access decision service does not answer. Try again later.";
-    case "store_unavailable":
-      return "The store does not answer. Try again later.";
-    case "store_over_limit":
-      return "The store holds more documents than a limit of the configuration. Delete documents, or ask the operator.";
-    case "server_busy":
-      return "The server is busy. Try again in a moment.";
-    case "run_queue_full":
-      return "The queue of runs is full. Try again in a moment.";
-    case "conflict":
-      return "The document changed after you read it.";
-    case "already_exists":
-      return "An item with this id exists.";
-    case "in_use":
-      return "Other items use this item. Remove the links first.";
-    case "not_empty":
-      return "This item holds other items. Remove them first.";
-    case "check_required":
-      return "The apply needs a check that passed. Start a new check.";
-    case "check_used":
-      return "An apply already used this check. Start a new check.";
-    case "check_too_old":
-      return "The check is too old. Start a new check.";
-    case "run_finished":
-      return "The run is already finished.";
-    case "payload_too_large":
-      return "The document is too big.";
-    case "limit_exceeded":
-      return "A limit of the store stops this write.";
-    default:
-      return error.message || "The request failed.";
+  const message = messageOf(error);
+  if (isAbort(error) || code === LOCAL_CODES.network) return plan; // the offline line shows the lost network
+  if (TOAST_ONLY.has(code)) {
+    plan.toast = withCode(message, code);
+  } else if (code === "forbidden") {
+    plan.toast = withCode(extra.action ? `${message} Action: ${extra.action}.` : message, code);
+  } else if (code === "ceiling_exceeded") {
+    plan.toast = withCode(`${message} Ceiling: ${extra.ceiling}. Limit: ${extra.limit}.`, code);
+    plan.keepOpen = true;
+  } else if (code === "wrong_channel") {
+    plan.stopRelay = true;
+  } else if (code === "not_found") {
+    if (context.load) plan.notFound = true;
+    else plan.toast = withCode(message, code);
+  } else if (INLINE.has(code)) {
+    plan.inline = true;
+  } else if (code === "seal_key_changed") {
+    if (context.secondRefusal) plan.toast = withCode(message, code);
+    else plan.sealAgain = true;
+  } else if (code === "run_finished") {
+    plan.reload = true;
+  } else if (code === "edit_unsupported") {
+    plan.readOnly = true;
+    plan.toast = withCode(`${message} Reason: ${extra.reason}.`, code);
+    plan.toastLink = { text: "Open the file in Details" };
+  } else if (code === "limit_exceeded" || code === "store_over_limit") {
+    plan.toast = withCode(`${message} Limit: ${extra.limit}.`, code);
+  } else if (code === "plan_failed") {
+    plan.toast = withCode(`${message} Reason: ${extra.reason}.`, code);
+  } else if (TRY_AGAIN.has(code)) {
+    plan.toast = withCode(`${message} Try again.`, code);
+  } else {
+    plan.toast = withCode(message, code);
   }
+  return plan;
 }
 
-// A list of the items of `errors` of a 422 or a 409: path and message, with the layer when it exists.
-export function errorList(items) {
-  const list = el("ul", { class: "error-list" });
-  for (const item of items || []) {
-    const path = item.path === "" || item.path === undefined ? null : el("code", { text: item.path });
-    list.append(el("li", {}, path, path ? " " : null, item.layer ? `(${item.layer}) ` : null, item.message || ""));
+// Do the plan: show the toast. The caller does the other parts (the Not found view, the field, the line of 12.9) from the plan.
+// `options.link.onClick` gives the action of the toast link of edit_unsupported.
+export function reportError(error, context = {}, options = {}) {
+  const plan = planFor(error, context);
+  if (plan.toast) {
+    const link = plan.toastLink && options.link ? { ...plan.toastLink, ...options.link } : null;
+    errorToast(plan.toast, link ? { link } : undefined);
   }
-  return list;
+  return plan;
 }
 
-// Shows an error as a notice. An abort shows nothing.
-export function notifyError(error, key = null) {
-  if (isAbort(error)) return null;
-  return notify({ level: "error", key, text: errorText(error) });
+// --- the line at the top of the page ----------------------------------------------------------------------------------------------
+
+let line = null;
+
+// Show one line at the top of the page, or remove it with null. `role` is "alert" for an error, else "status".
+export function setTopLine(text, role = "status") {
+  if (text === null) {
+    if (line) {
+      line.remove();
+      line = null;
+    }
+    return null;
+  }
+  if (!line) {
+    line = el("div", "topline", { role });
+    document.body.insertBefore(line, document.body.firstChild);
+  }
+  line.setAttribute("role", role);
+  line.textContent = text;
+  return line;
 }
 
-// A box with the text of an error and its list of items. It replaces the content of `box`.
-export function fillErrorBox(box, error) {
-  clear(box);
-  box.hidden = false;
-  box.append(el("p", { class: "errors__title", text: errorText(error) }));
-  const items = error && error.extra ? error.extra.errors : null;
-  if (Array.isArray(items) && items.length) box.append(errorList(items));
-  return box;
+// The line `The server is not reachable.` shows while the network is lost and goes when an answer comes (12.20).
+export function installOfflineLine() {
+  return onNetwork((online) => {
+    if (online) {
+      if (line && line.textContent === OFFLINE_TEXT) setTopLine(null);
+    } else {
+      setTopLine(OFFLINE_TEXT);
+    }
+  });
 }
 
-// A callout (an inline notice). `tone`: info, success, warning or error.
-export function callout(tone, text, ...children) {
-  const glyph = tone === "error" ? "error" : tone === "warning" ? "warning" : tone === "success" ? "success" : "info";
-  return el("div", { class: `callout callout--${tone}`, role: tone === "error" ? "alert" : "status" }, icon(glyph, 16), el("span", { class: "callout__text", text }), ...children);
+// The Not found view (12.19): the line `Not found.` and a link to the root of the page. The header stays; the caller mounts it.
+export function notFoundView() {
+  return el("div", "nf", { "data-view": "not-found" }, el("div", "nf__text", "Not found."), el("a", "nf__link", { href: "./" }, "Back to the start"));
 }

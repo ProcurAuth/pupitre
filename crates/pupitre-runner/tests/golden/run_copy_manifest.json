@@ -1,0 +1,17 @@
+{
+  "files": {
+    "inventories/production/hosts.yml": {
+      "sha256": "097712934ce539c0e3b9d1e953cb455fdd3af59efe32bf7ca4e51bd5a64a5bf8",
+      "size": 37
+    },
+    "playbooks/site.yml": {
+      "sha256": "22cda2efeae903be182ed028f39dc7ccbb7030ba92f15d0f51dcd234e6e34559",
+      "size": 25
+    },
+    "roles/app/tasks/main.yml": {
+      "sha256": "fb49defe45238c07fbf1a43e389672ddf55022362ff9c13b52f9e9980040856b",
+      "size": 50
+    }
+  },
+  "format": 1
+}

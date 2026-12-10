@@ -1,0 +1,8 @@
+---
+- name: render mailer config
+  hosts: mailers
+  gather_facts: false
+  vars:
+    mailer_config_template: mailer.toml.j2
+  roles:
+    - mailer_service

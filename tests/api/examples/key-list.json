@@ -1,0 +1,12 @@
+{
+  "items": [
+    {
+      "name": "deploy-key",
+      "type": "ed25519",
+      "fingerprint": "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+      "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+      "created_at": "2026-12-09T08:00:00.000Z",
+      "size": 312
+    }
+  ]
+}

@@ -1,0 +1,7 @@
+{
+  "content_type": "text/javascript; charset=utf-8",
+  "headers": {
+    "Cache-Control": "private, max-age=31536000, immutable"
+  },
+  "body": "import { boot } from \"./boot.js\";\nboot();\n"
+}

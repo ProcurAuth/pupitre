@@ -1,0 +1,5 @@
+---
+v_chain: role-default
+v_role_only: role-default
+v_role_over_gv: role-default
+v_role_over_host: role-default

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! Parser of the HCL subset of 6.3: blocks, labelled blocks, attributes and literal values.
 //!
-//! The parser keeps the line of each block and each attribute. It does not refuse an
-//! expression at parse time: it keeps it as `Literal::Other`, so that the check of the key
-//! gives the error "write a literal value" with the key path (6.3).
+//! The parser keeps the line and the column of each block and each attribute. It does not
+//! refuse an expression at parse time: it keeps it as `Literal::Other`, so that the check of the
+//! key gives the error "write a literal value" with the key path (6.3). `parse_with_comments`
+//! also gives the comments with their places.
 
 use crate::error::ConfigError;
 use crate::value::{block_display, json_string};
 
-/// The deepest nesting of brackets, braces and parentheses (6.25).
+/// The deepest nesting of brackets, braces and parentheses (6.28).
 pub const MAX_NESTING: usize = 32;
 
 /// A value as the file gives it.
@@ -57,6 +58,8 @@ pub struct Attr {
     pub value: Literal,
     /// The line of the name, from 1.
     pub line: u32,
+    /// The column of the name, from 1, in characters.
+    pub column: u32,
 }
 
 /// A block, with its labels and its body.
@@ -68,6 +71,8 @@ pub struct BlockNode {
     pub labels: Vec<String>,
     /// The line of the block type, from 1.
     pub line: u32,
+    /// The column of the block type, from 1, in characters.
+    pub column: u32,
     /// The attributes and the blocks inside.
     pub body: Body,
 }
@@ -79,6 +84,32 @@ pub struct Body {
     pub attrs: Vec<Attr>,
     /// The blocks in file order.
     pub blocks: Vec<BlockNode>,
+}
+
+/// The form of a comment.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CommentForm {
+    /// `# text`
+    Hash,
+    /// `// text`
+    Slashes,
+    /// `/* text */`
+    Block,
+}
+
+/// A comment of the text, with its place.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Comment {
+    /// The line of the first character of the comment, from 1.
+    pub line: u32,
+    /// The column of the first character of the comment, from 1, in characters.
+    pub column: u32,
+    /// The form.
+    pub form: CommentForm,
+    /// The text after `#` or `//` to the line end, or the text between `/*` and `*/`.
+    pub text: String,
+    /// True when only spaces and tabs come before the comment on its line.
+    pub alone: bool,
 }
 
 /// Characters that a literal never needs outside quotes (6.3).
@@ -103,13 +134,23 @@ struct Parser {
     block_depth: usize,
     /// Depth of the open lists.
     list_depth: usize,
+    /// The comments, in text order.
+    comments: Vec<Comment>,
 }
 
 type PResult<T> = Result<T, ConfigError>;
 
 impl Parser {
     fn new(text: &str) -> Self {
-        Parser { chars: text.chars().collect(), pos: 0, line: 1, col: 1, block_depth: 0, list_depth: 0 }
+        Parser {
+            chars: text.chars().collect(),
+            pos: 0,
+            line: 1,
+            col: 1,
+            block_depth: 0,
+            list_depth: 0,
+            comments: Vec::new(),
+        }
     }
 
     fn mark(&self) -> (usize, u32, u32) {
@@ -147,6 +188,7 @@ impl Parser {
             "the configuration file is not valid HCL at line {}, column {}: {}",
             self.line, self.col, detail
         ))
+        .with_position(self.line, self.col)
     }
 
     fn unexpected(&self) -> ConfigError {
@@ -166,11 +208,13 @@ impl Parser {
                 Some('\n') if newlines => {
                     self.bump();
                 }
-                Some('#') => self.skip_line_comment(),
-                Some('/') if self.peek_at(1) == Some('/') => self.skip_line_comment(),
+                Some('#') => self.line_comment(CommentForm::Hash, 1),
+                Some('/') if self.peek_at(1) == Some('/') => self.line_comment(CommentForm::Slashes, 2),
                 Some('/') if self.peek_at(1) == Some('*') => {
+                    let (line, column, alone) = (self.line, self.col, self.alone_on_line());
                     self.bump();
                     self.bump();
+                    let mut text = String::new();
                     loop {
                         match self.peek() {
                             None => return Err(self.error("a comment that starts with /* has no end")),
@@ -179,24 +223,39 @@ impl Parser {
                                 self.bump();
                                 break;
                             }
-                            Some(_) => {
+                            Some(c) => {
+                                text.push(c);
                                 self.bump();
                             }
                         }
                     }
+                    self.comments.push(Comment { line, column, form: CommentForm::Block, text, alone });
                 }
                 _ => return Ok(()),
             }
         }
     }
 
-    fn skip_line_comment(&mut self) {
+    /// True when only spaces and tabs come before the current place on its line.
+    fn alone_on_line(&self) -> bool {
+        self.chars[..self.pos].iter().rev().take_while(|c| **c != '\n').all(|c| *c == ' ' || *c == '\t')
+    }
+
+    /// Read a comment of one line. `marker` is the count of characters of `#` or `//`.
+    fn line_comment(&mut self, form: CommentForm, marker: usize) {
+        let (line, column, alone) = (self.line, self.col, self.alone_on_line());
+        for _ in 0..marker {
+            self.bump();
+        }
+        let mut text = String::new();
         while let Some(c) = self.peek() {
             if c == '\n' {
                 break;
             }
+            text.push(c);
             self.bump();
         }
+        self.comments.push(Comment { line, column, form, text, alone });
     }
 
     fn read_ident(&mut self) -> String {
@@ -217,6 +276,8 @@ impl Parser {
     fn parse_body(&mut self, depth: usize, stack: &mut Vec<String>) -> PResult<Body> {
         let top = depth == 0;
         let mut body = Body::default();
+        // The line of each attribute name of the body: a duplicate costs one lookup, not a walk of the body.
+        let mut seen: std::collections::HashMap<String, u32> = std::collections::HashMap::new();
         loop {
             self.skip_trivia(true)?;
             match self.peek() {
@@ -227,14 +288,20 @@ impl Parser {
                     self.bump();
                     return Ok(body);
                 }
-                Some(c) if is_ident_start(c) => self.parse_item(depth, stack, &mut body)?,
+                Some(c) if is_ident_start(c) => self.parse_item(depth, stack, &mut body, &mut seen)?,
                 Some(_) => return Err(self.unexpected()),
             }
         }
     }
 
-    fn parse_item(&mut self, depth: usize, stack: &mut Vec<String>, body: &mut Body) -> PResult<()> {
-        let line = self.line;
+    fn parse_item(
+        &mut self,
+        depth: usize,
+        stack: &mut Vec<String>,
+        body: &mut Body,
+        seen: &mut std::collections::HashMap<String, u32>,
+    ) -> PResult<()> {
+        let (line, column) = (self.line, self.col);
         let name = self.read_ident();
         self.skip_trivia(false)?;
         match self.peek() {
@@ -242,15 +309,17 @@ impl Parser {
                 self.bump();
                 let value = self.parse_value(false)?;
                 self.end_of_statement()?;
-                if let Some(first) = body.attrs.iter().find(|a| a.name == name) {
+                if let Some(first) = seen.get(&name) {
                     let key = if stack.is_empty() { name.clone() } else { format!("{}.{}", stack.join("."), name) };
                     return Err(ConfigError::at(
                         key,
-                        format!("duplicate attribute; the first one is at line {}", first.line),
+                        format!("duplicate attribute; the first one is at line {first}"),
                         line,
-                    ));
+                    )
+                    .with_position(line, column));
                 }
-                body.attrs.push(Attr { name, value, line });
+                seen.insert(name.clone(), line);
+                body.attrs.push(Attr { name, value, line, column });
                 Ok(())
             }
             Some('"' | '{') => {
@@ -276,7 +345,7 @@ impl Parser {
                 self.block_depth = depth;
                 stack.pop();
                 self.end_of_statement()?;
-                body.blocks.push(BlockNode { name, labels, line, body: inner });
+                body.blocks.push(BlockNode { name, labels, line, column, body: inner });
                 Ok(())
             }
             _ => Err(self.error("expected `=`, a label or `{` after a name")),
@@ -312,20 +381,26 @@ impl Parser {
                         Some('n') => out.push('\n'),
                         Some('r') => out.push('\r'),
                         Some('t') => out.push('\t'),
-                        Some('u') => {
+                        Some(escape @ ('u' | 'U')) => {
+                            let (digits, name) =
+                                if escape == 'u' { (4, "\\u needs four") } else { (8, "\\U needs eight") };
                             let mut code = 0u32;
-                            for _ in 0..4 {
+                            for _ in 0..digits {
                                 match self.peek().and_then(|c| c.to_digit(16)) {
                                     Some(d) => {
-                                        code = code * 16 + d;
+                                        code = code.saturating_mul(16).saturating_add(d);
                                         self.bump();
                                     }
-                                    None => return Err(self.error("the escape \\u needs four hexadecimal digits")),
+                                    None => {
+                                        return Err(self.error(&format!("the escape {name} hexadecimal digits")));
+                                    }
                                 }
                             }
                             match char::from_u32(code) {
                                 Some(c) => out.push(c),
-                                None => return Err(self.error("the escape \\u is not a valid character")),
+                                None => {
+                                    return Err(self.error(&format!("the escape \\{escape} is not a valid character")))
+                                }
                             }
                         }
                         _ => return Err(self.error("unknown escape in a text")),
@@ -584,9 +659,15 @@ fn classify_other(text: &str) -> Literal {
 /// Parse a file. The error is a syntax error or a duplicate attribute: the check stops at
 /// once with this one error (6.3).
 pub fn parse(text: &str) -> Result<Body, ConfigError> {
+    parse_with_comments(text).map(|(body, _)| body)
+}
+
+/// Parse a text, and give its comments too. The errors are the errors of `parse`.
+pub fn parse_with_comments(text: &str) -> Result<(Body, Vec<Comment>), ConfigError> {
     let mut parser = Parser::new(text);
     let mut stack = Vec::new();
-    parser.parse_body(0, &mut stack)
+    let body = parser.parse_body(0, &mut stack)?;
+    Ok((body, parser.comments))
 }
 
 #[cfg(test)]
@@ -742,6 +823,64 @@ mod tests {
     fn one_line_block_parses() {
         let body = parse("a { x = 1 }\n").unwrap();
         assert_eq!(body.blocks[0].body.attrs.len(), 1);
+    }
+
+    #[test]
+    fn attributes_and_blocks_have_a_column() {
+        let body = parse("a {\n    x = 1\n  b {\n  y = 2 }\n}\n").unwrap();
+        let a = &body.blocks[0];
+        assert_eq!((a.line, a.column), (1, 1));
+        assert_eq!((a.body.attrs[0].line, a.body.attrs[0].column), (2, 5));
+        let b = &a.body.blocks[0];
+        assert_eq!((b.line, b.column), (3, 3));
+        assert_eq!((b.body.attrs[0].line, b.body.attrs[0].column), (4, 3));
+    }
+
+    #[test]
+    fn comments_have_their_place_form_and_text() {
+        let src = "# top\na {\n  // two\n  x = 1 # end\n  /* b\nc */ y = 2\n}\n";
+        let (_, comments) = parse_with_comments(src).unwrap();
+        let got: Vec<_> = comments.iter().map(|c| (c.line, c.column, c.form, c.text.as_str(), c.alone)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (1, 1, CommentForm::Hash, " top", true),
+                (3, 3, CommentForm::Slashes, " two", true),
+                (4, 9, CommentForm::Hash, " end", false),
+                (5, 3, CommentForm::Block, " b\nc ", true),
+            ]
+        );
+        assert!(parse_with_comments("a = [\n  # in a list\n  1,\n]\n").unwrap().1[0].alone);
+    }
+
+    #[test]
+    fn a_syntax_error_and_a_duplicate_attribute_have_a_position() {
+        let e = parse("a {\n  x = \n}\n").unwrap_err();
+        assert_eq!(e.position, Some((2, 7)));
+        assert_eq!(e.line, None);
+        let e = parse("a {\n  x = 1\n    x = 2\n}\n").unwrap_err();
+        assert_eq!((e.line, e.position), (Some(3), Some((3, 5))));
+        assert_eq!(e.to_string(), "a.x: duplicate attribute; the first one is at line 2 (line 3)");
+    }
+
+    /// A body of many attributes parses in linear time: the duplicate check is one lookup for
+    /// each attribute. A walk of the body for each attribute took minutes for this text.
+    #[test]
+    fn many_attributes_parse_in_linear_time() {
+        let mut text: String = (0..200_000).map(|i| format!("k{i} = 1\n")).collect();
+        let start = std::time::Instant::now();
+        assert_eq!(parse(&text).unwrap().attrs.len(), 200_000);
+        text.push_str("k7 = 2\n");
+        let e = parse(&text).unwrap_err();
+        assert_eq!(e.to_string(), "k7: duplicate attribute; the first one is at line 8 (line 200001)");
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "{:?}", start.elapsed());
+    }
+
+    #[test]
+    fn the_escape_of_eight_digits() {
+        assert_eq!(block_value(r#""\U000E0001\u0024{""#), Literal::Str("\u{E0001}${".to_string()));
+        assert!(parse("a {\n x = \"\\U0000D800\"\n}\n").unwrap_err().message.contains("not a valid character"));
+        assert!(parse("a {\n x = \"\\U12\"\n}\n").unwrap_err().message.contains("eight hexadecimal digits"));
     }
 
     #[test]

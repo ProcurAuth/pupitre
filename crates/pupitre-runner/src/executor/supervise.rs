@@ -1,91 +1,119 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The life of one run on the runner node.
+//! The life of one run on the runner node: the start (4.8, in `start.rs`), the follow of the child
+//! (4.27), the end and its reasons (4.28), Stop (4.29), the timeout (4.30) and the adoption (4.31,
+//! in `adopt.rs`). One task of the loop runs one `Supervisor`.
 //!
-//! This module builds the snapshot and checks the guard (4.9 to 4.16, 4.24). It starts the
-//! phases and the child (4.17 to 4.19, 4.25) and runs the pump (4.20 to 4.22). It handles cancel
-//! and timeout (4.27, 4.28) and the end of the run (4.23). It also follows a child that lives
-//! after a restart of Pupitre (4.29).
+//! Each write of the state of a run carries the fence of the lease term of the claim (2.21). A write
+//! that the store refuses with `Lost` or `Conflict` stops the child at once (4.7): the supervisor then
+//! writes no more to the record, and it cleans the processes and the folders of this machine.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use pupitre_core::doc::{DocKey, DocKind, Document};
-use pupitre_core::ids::{HostId, KeyPath};
-use pupitre_core::json::{self, Json};
-use pupitre_core::manifest::SnapshotHash;
-use pupitre_core::node::SecretScope;
-use pupitre_core::run::{HostStats, RunKind, RunMode, RunReason, RunRecord, RunStatus, RunnerFacts};
+use pupitre_core::log_event::LogEvent;
+use pupitre_core::manifest::RunHash;
+use pupitre_core::run::{HostStats, KexMethod, RunReason, RunRecord, RunStatus};
 use pupitre_core::time::UtcMillis;
-use pupitre_store::Store;
-use pupitre_store::secret::SecretValue;
-use pupitre_store::types::{LeaseName, StoreError, StoredDoc};
+use pupitre_store::store::RunStore;
+use pupitre_store::types::StoreError;
 use tokio::time::Instant;
 
-use crate::child::{Phase, RunFolders, child_environment, command_args};
-use crate::executor::adopt::AdoptInfo;
-use crate::executor::guard::check_apply_guard;
-use crate::executor::log::{self, Level};
-use crate::executor::pump::{Progress, Pump, PumpLimits, Resume, scan_stats};
-use crate::executor::shared::{ActiveRun, Shared};
-use crate::process::{Child, Exit, Probe, ProcessControl, ProcessIdentity, SpawnSpec, StopSignal};
+use super::parts::{Failure, Helpers, RunParts};
+use super::pidfile;
+use super::pump::{Progress, Pump, PumpLimits, Resume, scan_stats};
+use super::shared::{ActiveRun, Shared};
+use crate::cgroup::{self, CgroupError};
+use crate::child::RunFolders;
+use crate::events::stats_line_bound;
+use crate::process::{Child, Exit, Probe, ProcessControl, ProcessIdentity, StopSignal};
+use crate::relay::kex;
 use crate::scrub::Scrubber;
-use crate::snapshot::{SnapshotError, SnapshotInput, build_snapshot, disk};
+use crate::settings::{HelperSettings, Settings};
+use crate::vault::VaultPassword;
+
+/// The exit codes of `sandbox-exec` (4.20): 125 for a step of the sandbox that fails, 126 and 127 for a
+/// program that does not start. No exit code of `ansible-playbook` has these values.
+const EXIT_SANDBOX: u8 = crate::child::sandbox::EXIT_STEP_FAILED;
+const EXIT_NOT_STARTED: u8 = 126;
+const EXIT_NOT_FOUND: u8 = 127;
+
+/// The record gets the member `kex` at most one time each this period while it changes, and at the end
+/// of the run (4.22 "The method of each host").
+pub(crate) const KEX_WRITE_PERIOD: Duration = Duration::from_secs(1);
+
+/// What the supervisor of an adopted run needs (4.31). Its `Debug` form hides the values (7.9).
+#[derive(Clone)]
+pub(crate) struct Adopted {
+    /// The child that lives.
+    pub identity: ProcessIdentity,
+    /// The place of the pump at the last flush.
+    pub progress: Option<Progress>,
+    /// The vault password for the scrubber, from `<private>/vault-pass`.
+    pub scrub_values: Vec<VaultPassword>,
+}
+
+impl std::fmt::Debug for Adopted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Adopted")
+            .field("identity", &self.identity)
+            .field("progress", &self.progress)
+            .field("scrub_values", &format_args!("<{} hidden>", self.scrub_values.len()))
+            .finish()
+    }
+}
 
 /// How a supervisor starts.
 pub(crate) enum Start {
-    /// A run that this process just took from the queue.
+    /// A run with the status `starting` (4.8).
     Fresh,
-    /// A run whose child lives after a restart of Pupitre (4.29).
-    Adopted(AdoptInfo),
+    /// A run that a restart left, with its child alive (4.31).
+    Adopted(Adopted),
 }
 
-/// The supervisor ends with no change of the record: the runner stops, or the record is gone.
-struct Stop;
-
-/// The end of a run (4.23).
-#[derive(Debug, Clone)]
+/// The final state of a run, to write in the record (4.28).
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Outcome {
-    status: RunStatus,
-    reason: Option<RunReason>,
-    exit_code: Option<u64>,
-    stats: Option<BTreeMap<HostId, HostStats>>,
+    pub status: RunStatus,
+    pub reason: Option<RunReason>,
+    pub exit_code: Option<i64>,
+    pub stats: Option<BTreeMap<String, HostStats>>,
+    /// The lines for the output of the run, with no line end.
+    pub lines: Vec<String>,
+    /// The bounds of 4.27: `output_truncated` and `events_truncated`.
+    pub marks: (bool, bool),
 }
 
 impl Outcome {
-    fn new(status: RunStatus, reason: Option<RunReason>) -> Outcome {
-        Outcome { status, reason, exit_code: None, stats: None }
+    pub(crate) fn new(status: RunStatus, reason: Option<RunReason>) -> Outcome {
+        Outcome { status, reason, exit_code: None, stats: None, lines: Vec::new(), marks: (false, false) }
     }
 
-    fn failed(reason: RunReason) -> Outcome {
+    pub(crate) fn failed(reason: RunReason) -> Outcome {
         Outcome::new(RunStatus::Failed, Some(reason))
     }
-}
 
-/// A failure before the child starts: the reason, and the lines for the output.
-struct Failure {
-    reason: RunReason,
-    lines: Vec<String>,
-}
-
-impl Failure {
-    fn new(reason: RunReason, line: impl Into<String>) -> Failure {
-        Failure { reason, lines: vec![line.into()] }
+    pub(crate) fn of_failure(failure: Failure) -> Outcome {
+        Outcome { lines: failure.lines, ..Outcome::failed(failure.reason) }
     }
 }
 
-/// What the run needs after the build.
-struct Prepared {
-    main_playbook: std::path::PathBuf,
-    render_playbook: Option<std::path::PathBuf>,
-    has_params: bool,
-    scrub_values: Vec<Vec<u8>>,
+/// The end of the life of a run on this node.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Ending {
+    /// Write this state to the record.
+    Finished(Outcome),
+    /// The record has to stay as it is: the lease is lost, or the record changed under the run. The
+    /// supervisor cleans this machine only.
+    Gone,
+    /// The node stops: the child and the files stay alone for the adoption after the restart (4.21).
+    Detached,
 }
 
-/// The child that a phase follows.
-enum Handle<C> {
+/// The child that a supervisor follows.
+pub(crate) enum Handle<C> {
     Own(C),
     Adopted(ProcessIdentity),
 }
@@ -93,7 +121,7 @@ enum Handle<C> {
 /// The end of a child.
 enum Ended {
     Exit(Exit),
-    /// The child of an adopted run is gone: its exit code is not readable (4.29).
+    /// The child of an adopted run is gone: its exit code is not readable (4.31).
     Unknown,
 }
 
@@ -109,14 +137,11 @@ impl<C: Child> Handle<C> {
         match self {
             Handle::Own(child) => match child.wait().await {
                 Ok(exit) => Ended::Exit(exit),
-                Err(e) => {
-                    log::store_error("wait for the child", &e);
-                    Ended::Unknown
-                }
+                Err(_) => Ended::Unknown,
             },
             Handle::Adopted(identity) => loop {
-                // The check of 4.29: the same pid with the same start time.
-                if process.probe(identity) == crate::process::Probe::Gone {
+                // The check of 4.31: the same pid with the same start time.
+                if process.probe(identity) == Probe::Gone {
                     return Ended::Unknown;
                 }
                 tokio::time::sleep(period).await;
@@ -125,60 +150,51 @@ impl<C: Child> Handle<C> {
     }
 }
 
-/// The end of the follow of one phase.
+/// The end of the follow of a child.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum End {
     Exited(Exit),
     Unknown,
     Canceled,
     TimedOut,
-    LeaseLost,
+    SignerLost,
+    /// A task used a module outside `playbooks.modules` (4.25).
+    Refused,
+    /// The lease is lost, or the store refused a write with `Conflict`: no more writes.
+    Gone,
+    /// The node stops.
+    Detached,
 }
 
-enum Next {
-    Continue,
-    Finish(Outcome),
+/// A fenced write that the store refused for good: `Lost`, `Conflict`, or a record that changed or
+/// went away (4.7).
+#[derive(Debug)]
+pub(crate) struct Refused;
+
+pub(crate) struct Supervisor<P: ProcessControl, X: RunParts> {
+    pub sh: Arc<Shared<P, X>>,
+    pub active: Arc<ActiveRun>,
+    pub run: RunRecord,
+    pub folders: RunFolders,
+    /// The status that the store holds for the next write (`starting`, then `running`).
+    pub status: RunStatus,
+    pub deadline: Instant,
+    pub helpers: Option<X::Helpers>,
+    /// The methods of the key exchanges that the record does not hold yet (4.22): one writer, this one.
+    pub kex_pending: BTreeMap<String, KexMethod>,
+    /// The time of the last write of `kex`.
+    pub kex_written: Option<Instant>,
+    /// The sealed inputs were not taken: the end deletes them (4.29).
+    pub inputs_pending: bool,
 }
 
-pub(crate) async fn supervise<S, P>(sh: Arc<Shared<S, P>>, active: Arc<ActiveRun>, run: RunRecord, start: Start)
-where
-    S: Store + 'static,
-    P: ProcessControl + 'static,
-    P::Child: 'static,
-{
-    let folders = RunFolders::of(&sh.settings, &run.id.to_string());
-    let timeout = sh.settings.run_timeout;
-    let spent = run.started_at.map_or(0, |t| UtcMillis::now().since(t));
-    let remaining = timeout.saturating_sub(Duration::from_millis(spent));
-    // The run leaves the list of active runs when the task ends, also after a panic.
-    let _forget = Forget { sh: sh.clone(), id: run.id };
-    let mut sup = Supervisor {
-        sh: sh.clone(),
-        active,
-        run: run.clone(),
-        folders,
-        deadline: Instant::now() + remaining,
-        hash: None,
-    };
-    // An error means that the supervisor stops with no change of the record: the run stays as it is.
-    if sup.execute(start).await.is_err() && !sh.is_stopping() {
-        // The record is gone, it has another status, or the store refused a write. No supervisor
-        // follows the run any more, so no timeout and no cancel reach its child. Stop the child
-        // and remove the private folder (4.13) before the environment is free (4.7): else a new
-        // run could start next to the child.
-        sup.abandon().await;
-        let name = LeaseName::Environment(run.environment.clone());
-        let _ = sh.store.release_lease(&name, &sh.holder(&run.id)).await;
-        sh.wake.wake();
-    }
-}
-
-/// Remove a run from the active runs when its task ends.
-struct Forget<S: Store, P: ProcessControl> {
-    sh: Arc<Shared<S, P>>,
+/// Remove a run from the active runs when its task ends, also after a panic.
+struct Forget<P: ProcessControl, X: RunParts> {
+    sh: Arc<Shared<P, X>>,
     id: pupitre_core::ids::RunId,
 }
 
-impl<S: Store, P: ProcessControl> Drop for Forget<S, P> {
+impl<P: ProcessControl, X: RunParts> Drop for Forget<P, X> {
     fn drop(&mut self) {
         if let Ok(mut map) = self.sh.active.lock() {
             map.remove(&self.id);
@@ -186,367 +202,191 @@ impl<S: Store, P: ProcessControl> Drop for Forget<S, P> {
     }
 }
 
-struct Supervisor<S: Store, P: ProcessControl> {
-    sh: Arc<Shared<S, P>>,
-    active: Arc<ActiveRun>,
-    run: RunRecord,
-    folders: RunFolders,
-    deadline: Instant,
-    hash: Option<SnapshotHash>,
-}
-
-fn limits_of(settings: &crate::settings::RunnerSettings) -> PumpLimits {
-    PumpLimits {
-        max_log_bytes: settings.max_log_bytes,
-        max_events: settings.max_events,
-        max_event_bytes: usize::try_from(settings.max_event_bytes).unwrap_or(usize::MAX),
-    }
-}
-
-impl<S, P> Supervisor<S, P>
+/// Start the task of one run. A supervisor can call the adoption (4.31), and the adoption starts a supervisor: this
+/// plain function ends the cycle of the two futures.
+pub(crate) fn spawn_supervisor<P, X>(sh: Arc<Shared<P, X>>, active: Arc<ActiveRun>, run: RunRecord, start: Start)
 where
-    S: Store + 'static,
     P: ProcessControl + 'static,
     P::Child: 'static,
+    X: RunParts,
 {
-    async fn execute(&mut self, start: Start) -> Result<(), Stop> {
-        let (prepared, phases, adopted, mut pump) = match start {
-            Start::Fresh => {
-                let prepared = match self.prepare().await? {
-                    Ok(p) => p,
-                    Err(failure) => return self.finish_failure(failure).await,
-                };
-                let render = prepared.render_playbook.is_some() && self.run.mode == RunMode::Check;
-                let phases = if render { vec![Phase::Render, Phase::Main] } else { vec![Phase::Main] };
-                let scrub = Scrubber::new(prepared.scrub_values.iter().map(Vec::as_slice));
-                let pump = Pump::fresh(
-                    self.sh.store.clone(),
+    tokio::spawn(supervise(sh, active, run, start));
+}
+
+/// The task of one run: its supervisor, from the claim or the adoption to the end.
+pub(crate) async fn supervise<P, X>(sh: Arc<Shared<P, X>>, active: Arc<ActiveRun>, run: RunRecord, start: Start)
+where
+    P: ProcessControl + 'static,
+    P::Child: 'static,
+    X: RunParts,
+{
+    let _forget = Forget { sh: sh.clone(), id: run.id };
+    let folders = RunFolders::of(&sh.settings, &run.id.to_string());
+    let status = run.status;
+    let mut sup = Supervisor {
+        sh: sh.clone(),
+        active,
+        run,
+        folders,
+        status,
+        deadline: Instant::now() + sh.settings.run_timeout,
+        helpers: None,
+        kex_pending: BTreeMap::new(),
+        kex_written: None,
+        inputs_pending: false,
+    };
+    let ending = match start {
+        Start::Fresh => sup.fresh().await,
+        Start::Adopted(adopted) => sup.adopted(adopted).await,
+    };
+    sup.end(ending).await;
+}
+
+pub(crate) fn pump_limits<P: ProcessControl, X: RunParts>(sh: &Shared<P, X>) -> PumpLimits {
+    PumpLimits {
+        modules: Arc::new(sh.options.modules.clone()),
+        max_log_bytes: sh.settings.max_log_bytes,
+        max_events: sh.settings.max_events,
+        max_event_bytes: usize::try_from(sh.settings.max_event_bytes).unwrap_or(usize::MAX),
+        max_stats_bytes: usize::try_from(stats_line_bound(sh.settings.max_hosts)).unwrap_or(usize::MAX),
+    }
+}
+
+impl<P, X> Supervisor<P, X>
+where
+    P: ProcessControl + 'static,
+    P::Child: 'static,
+    X: RunParts,
+{
+    /// A fresh run (4.8), then its child to the end.
+    async fn fresh(&mut self) -> Ending {
+        let ready = match self.start_steps().await {
+            Ok(ready) => ready,
+            Err(ending) => return ending,
+        };
+        let scrub = Scrubber::with_unprintable(
+            ready.vault.iter().map(VaultPassword::as_bytes),
+            self.sh.options.unprintable.as_deref(),
+        );
+        let mut pump = Pump::fresh(
+            self.sh.stores.runs.clone(),
+            self.active.fence.clone(),
+            self.run.id,
+            &self.folders.run,
+            scrub,
+            pump_limits(&self.sh),
+            ready.stored_output,
+        );
+        self.helpers = ready.helpers;
+        self.follow_run(Handle::Own(ready.child), &mut pump).await
+    }
+
+    /// An adopted run (4.31): its pump starts again from the offsets that the store holds.
+    async fn adopted(&mut self, adopted: Adopted) -> Ending {
+        let left = self.sh.settings.run_timeout;
+        let spent = self.run.started_at.map_or(0, |t| UtcMillis::now().since(t));
+        self.deadline = Instant::now() + left.saturating_sub(Duration::from_millis(spent));
+        self.active.set_identity(Some(adopted.identity.clone()));
+        if self.status == RunStatus::Starting {
+            // A restart between the start of the child and the write of `running`: say it now. The run hash is final
+            // at step 4 of 4.8 (4.17), so it comes from the manifest of the run folder.
+            let hash =
+                std::fs::read(self.folders.manifest()).ok().map(|bytes| pupitre_core::manifest::hash_of_bytes(&bytes));
+            if self.mark_running(hash).await.is_err() {
+                return Ending::Gone;
+            }
+        }
+        let scrub = Scrubber::with_unprintable(
+            adopted.scrub_values.iter().map(VaultPassword::as_bytes),
+            self.sh.options.unprintable.as_deref(),
+        );
+        let marks = (self.run.output_truncated.unwrap_or(false), self.run.events_truncated.unwrap_or(false));
+        let resumed = self
+            .sh
+            .call("read_output", || {
+                Pump::resume(
+                    self.sh.stores.runs.clone(),
+                    self.active.fence.clone(),
                     self.run.id,
                     &self.folders.run,
-                    scrub,
-                    limits_of(&self.sh.settings),
-                    phases[0],
-                );
-                (prepared, phases, None, pump)
-            }
-            Start::Adopted(info) => {
-                self.hash = self.run.snapshot;
-                let Some(main) = self.sh.caps.playbooks.get(&self.run.playbook).map(|p| p.path.clone()) else {
-                    // The catalog does not hold the playbook any more: the child is not ours to follow.
-                    let _ = self.sh.process.signal(&info.identity, StopSignal::Term);
-                    return self
-                        .finish_outcome(Outcome::new(RunStatus::Lost, Some(RunReason::ProcessGone)), None)
-                        .await;
-                };
-                let prepared = Prepared {
-                    main_playbook: main,
-                    render_playbook: None,
-                    has_params: self.run.kind == RunKind::Command,
-                    scrub_values: info.scrub_values.clone(),
-                };
-                let phases =
-                    if info.phase == Phase::Render { vec![Phase::Render, Phase::Main] } else { vec![Phase::Main] };
-                let scrub = Scrubber::new(prepared.scrub_values.iter().map(Vec::as_slice));
-                let marks = (self.run.output_truncated, self.run.events_truncated);
-                let pump = match self
-                    .sh
-                    .call("read_output", || {
-                        Pump::resume(
-                            self.sh.store.clone(),
-                            self.run.id,
-                            &self.folders.run,
-                            scrub.clone(),
-                            limits_of(&self.sh.settings),
-                            Resume { progress: info.progress, phase: info.phase, marks },
-                        )
-                    })
-                    .await
-                {
-                    Some(Ok(p)) => p,
-                    Some(Err(e)) => {
-                        log::store_error("adopt", &e);
-                        return Err(Stop);
-                    }
-                    None => return Err(Stop),
-                };
-                (prepared, phases, Some(info.identity), pump)
-            }
-        };
-        let outcome = self.run_phases(&prepared, &phases, adopted, &mut pump).await?;
-        self.finish_outcome(outcome, Some(&pump)).await
-    }
-
-    /// Stop the child of the run, when one runs, and remove the private folder of the run. The
-    /// supervisor calls it when it stops with no record to write and the runner does not stop.
-    async fn abandon(&self) {
-        if let Some(identity) = self.active.identity() {
-            log::store_error("the record of the run cannot change: stop its child", &self.run.id);
-            stop_unfollowed_child(&self.sh, &identity).await;
-            self.active.set_identity(None);
-        }
-        let secrets = self.folders.secrets.clone();
-        if let Err(e) = tokio::task::spawn_blocking(move || disk::remove_tree(&secrets)).await.unwrap_or(Ok(())) {
-            log::store_error("remove the secrets folder", &e);
-        }
-    }
-
-    // The snapshot and the guard (4.9 to 4.16, 4.24).
-
-    async fn prepare(&mut self) -> Result<Result<Prepared, Failure>, Stop> {
-        let sh = self.sh.clone();
-        let run = self.run.clone();
-        for _ in 0..3 {
-            let docs = match sh.call("read_environment", || sh.store.read_environment(&run.environment)).await {
-                None => return Err(Stop),
-                Some(Ok(d)) => d,
-                Some(Err(e)) => {
-                    return Ok(Err(Failure::new(RunReason::SnapshotFailed, format!("read the environment: {e}"))));
-                }
-            };
-            let scopes = scopes_of(&docs, &run);
-            let before = match self.fingerprints(&scopes).await? {
-                Ok(f) => f,
-                Err(failure) => return Ok(Err(failure)),
-            };
-            let secrets = match sh.call("read_secrets", || sh.store.read_secrets(&scopes)).await {
-                None => return Err(Stop),
-                Some(Ok(s)) => s,
-                Some(Err(StoreError::SecretUnreadable)) => {
-                    return Ok(Err(Failure::new(RunReason::SecretUnreadable, "a secret value does not decrypt")));
-                }
-                Some(Err(e)) => {
-                    return Ok(Err(Failure::new(RunReason::SnapshotFailed, format!("read the secrets: {e}"))));
-                }
-            };
-            let after = match self.fingerprints(&scopes).await? {
-                Ok(f) => f,
-                Err(failure) => return Ok(Err(failure)),
-            };
-            if before != after {
-                // A secret changed between the two reads: read again.
-                continue;
-            }
-            let scrub_values: Vec<Vec<u8>> = secrets.iter().map(|(_, _, v)| v.expose().to_vec()).collect();
-            let built = self.build(docs, secrets, before).await;
-            let built = match built {
-                Ok(b) => b,
-                Err(SnapshotError::InvalidValues(errors)) => {
-                    let mut lines = vec!["the values of the run are not valid".to_string()];
-                    lines.extend(errors.iter().map(|e| match e.layer {
-                        Some(layer) => format!("{e} (layer {layer})"),
-                        None => e.to_string(),
-                    }));
-                    return Ok(Err(Failure { reason: RunReason::InvalidValues, lines }));
-                }
-                Err(SnapshotError::Io(text)) => {
-                    return Ok(Err(Failure::new(
-                        RunReason::SnapshotFailed,
-                        format!("the snapshot cannot be built: {text}"),
-                    )));
-                }
-            };
-            self.hash = Some(built.hash);
-            let guard = self.guard(&built.hash).await?;
-            if let Err(failure) = guard {
-                return Ok(Err(failure));
-            }
-            let main = built.manifest.playbooks.values().find(|p| p.id == run.playbook);
-            let Some(main) = main else {
-                return Ok(Err(Failure::new(RunReason::SnapshotFailed, "the snapshot has no main playbook")));
-            };
-            return Ok(Ok(Prepared {
-                main_playbook: main.path.clone().into(),
-                render_playbook: built.manifest.playbooks.get("render").map(|p| p.path.clone().into()),
-                has_params: built.has_params,
-                scrub_values,
-            }));
-        }
-        Ok(Err(Failure::new(RunReason::SnapshotFailed, "a secret changed three times while the snapshot was built")))
-    }
-
-    /// The fingerprints of the secrets of the scopes (2.26).
-    async fn fingerprints(
-        &self,
-        scopes: &[SecretScope],
-    ) -> Result<Result<BTreeMap<(SecretScope, KeyPath), String>, Failure>, Stop> {
-        let sh = &self.sh;
-        let mut out = BTreeMap::new();
-        for scope in scopes {
-            match sh.call("list_secrets", || sh.store.list_secrets(scope)).await {
-                None => return Err(Stop),
-                Some(Ok(list)) => {
-                    for meta in list {
-                        out.insert((meta.scope, meta.name), meta.fingerprint);
-                    }
-                }
-                Some(Err(e)) => {
-                    return Ok(Err(Failure::new(RunReason::SnapshotFailed, format!("list the secrets: {e}"))));
-                }
-            }
-        }
-        Ok(Ok(out))
-    }
-
-    async fn build(
-        &self,
-        docs: Vec<StoredDoc>,
-        secrets: Vec<(SecretScope, KeyPath, SecretValue)>,
-        fingerprints: BTreeMap<(SecretScope, KeyPath), String>,
-    ) -> Result<crate::snapshot::BuiltSnapshot, SnapshotError> {
-        let run = self.run.clone();
-        let caps = self.sh.caps.clone();
-        let settings = self.sh.settings.clone();
-        let folders = self.folders.clone();
-        let joined = tokio::task::spawn_blocking(move || {
-            let input = SnapshotInput {
-                run: &run,
-                documents: &docs,
-                capabilities: &caps,
-                secrets: &secrets,
-                settings: &settings,
-                fingerprints: &fingerprints,
-            };
-            build_snapshot(&input, &folders)
-        })
-        .await;
-        joined.unwrap_or_else(|e| Err(SnapshotError::Io(format!("the build stopped: {e}"))))
-    }
-
-    /// The guard of an apply at the start (4.24).
-    async fn guard(&self, hash: &SnapshotHash) -> Result<Result<(), Failure>, Stop> {
-        let Some(check_id) = self.run.check_run else { return Ok(Ok(())) };
-        let sh = &self.sh;
-        let check = match sh.call("get_run", || sh.store.get_run(&check_id)).await {
-            None => return Err(Stop),
-            Some(Ok(c)) => c,
-            Some(Err(StoreError::NotFound)) => {
-                return Ok(Err(Failure::new(RunReason::SnapshotChanged, "the check run does not exist")));
-            }
+                    scrub.clone(),
+                    pump_limits(&self.sh),
+                    Resume { progress: adopted.progress, marks },
+                )
+            })
+            .await;
+        let mut pump = match resumed {
+            Some(Ok(pump)) => pump,
             Some(Err(e)) => {
-                return Ok(Err(Failure::new(RunReason::SnapshotFailed, format!("read the check run: {e}"))));
+                self.sh.log().store_error("adopt", &e);
+                return Ending::Gone;
             }
+            None => return Ending::Gone,
         };
-        Ok(check_apply_guard(&self.run, &check, hash, UtcMillis::now(), sh.settings.check_max_age).map_err(|reason| {
-            let text = match reason {
-                RunReason::CheckTooOld => "the check run is older than runner.check_max_age",
-                _ => "the snapshot of the apply is not the snapshot of its check",
-            };
-            Failure::new(reason, text)
-        }))
+        self.follow_run(Handle::Adopted(adopted.identity), &mut pump).await
     }
 
-    // The phases and the child (4.17 to 4.19, 4.25).
-
-    async fn run_phases(
-        &mut self,
-        prepared: &Prepared,
-        phases: &[Phase],
-        adopted: Option<ProcessIdentity>,
-        pump: &mut Pump<S>,
-    ) -> Result<Outcome, Stop> {
-        let mut adopted = adopted;
-        for phase in phases {
-            let handle = match adopted.take() {
-                Some(identity) => Handle::Adopted(identity),
-                None => {
-                    if self.active.cancel_requested.load(std::sync::atomic::Ordering::SeqCst) {
-                        return Ok(Outcome::new(RunStatus::Canceled, None));
-                    }
-                    if self.active.lease_lost.load(std::sync::atomic::Ordering::SeqCst) {
-                        return Ok(Outcome::new(RunStatus::Lost, Some(RunReason::NodeChanged)));
-                    }
-                    pump.set_phase(*phase);
-                    match self.start_phase(prepared, *phase).await? {
-                        Ok(h) => h,
-                        Err(failure) => {
-                            self.append_lines(&failure.lines).await?;
-                            return Ok(Outcome::failed(failure.reason));
-                        }
-                    }
-                }
-            };
-            let end = self.follow(handle, pump).await?;
-            self.active.set_identity(None);
-            self.drain(pump).await?;
-            match self.decide(*phase, end, pump).await {
-                Next::Continue => {}
-                Next::Finish(mut outcome) => {
-                    if outcome.stats.is_none() && *phase == Phase::Main {
-                        outcome.stats = pump.stats().cloned();
-                    }
-                    return Ok(outcome);
-                }
-            }
+    /// Follow the child, add the rest of the output and the events, and decide the end.
+    async fn follow_run(&mut self, handle: Handle<P::Child>, pump: &mut Pump) -> Ending {
+        let end = self.follow(handle, pump).await;
+        match end {
+            End::Gone => return Ending::Gone,
+            End::Detached => return Ending::Detached,
+            _ => {}
         }
-        // Not reached: the last phase is `Main`, and `decide` finishes it.
-        Ok(Outcome::failed(RunReason::ExitCode))
-    }
-
-    async fn start_phase(
-        &mut self,
-        prepared: &Prepared,
-        phase: Phase,
-    ) -> Result<Result<Handle<P::Child>, Failure>, Stop> {
-        let sh = self.sh.clone();
-        let playbook = match phase {
-            Phase::Render => prepared.render_playbook.clone().unwrap_or_default(),
-            Phase::Main => prepared.main_playbook.clone(),
-        };
-        // The render phase runs in the mode `apply` (4.25). Only the main phase of a check
-        // adds `--check --diff`.
-        let check = phase == Phase::Main && self.run.mode == RunMode::Check;
-        let spec = SpawnSpec {
-            program: sh.settings.ansible_playbook.clone(),
-            args: command_args(&self.folders, &playbook, check, prepared.has_params),
-            env: child_environment(&sh.settings, &self.folders, phase),
-            cwd: self.folders.run.clone(),
-            output: self.folders.run.join("output.log"),
-        };
-        let child = match sh.process.spawn(&spec) {
-            Ok(c) => c,
-            Err(e) => return Ok(Err(Failure::new(RunReason::SpawnFailed, format!("the program cannot start: {e}")))),
-        };
-        let identity = child.identity().clone();
-        self.active.set_identity(Some(identity.clone()));
-        let pid_file = Json::object([
-            ("boot_id", Json::str(identity.boot_id.clone())),
-            ("phase", Json::str(phase.name())),
-            ("pid", Json::Int(u64::from(identity.pid))),
-            ("start_time", Json::Int(identity.start_time)),
-        ]);
-        if let Err(e) = disk::write_file(&self.folders.run.join("pid"), &json::to_canonical(&pid_file), 0o600) {
-            // Without the file, a restart cannot adopt the run (4.29): the run still goes on.
-            log::store_error("write the file pid", &e);
+        // The child is gone: its output and its events are complete up to their lengths now (4.27). A process that
+        // stays after the child cannot keep the run `running` with more bytes.
+        pump.child_ended();
+        if self.drain(pump).await.is_err() {
+            return Ending::Gone;
         }
-        let facts = RunnerFacts {
-            node: sh.node_id.clone(),
-            pid: u64::from(identity.pid),
-            start_time: identity.start_time,
-            boot_id: identity.boot_id.clone(),
+        // An adopted child with no readable exit code and no `stats` in the pump: the file tells (4.28, 4.31). The read goes
+        // through `spawn_blocking` and stops at the length that `child_ended` noted.
+        let scanned = if matches!(end, End::Unknown) && pump.stats().is_none() {
+            self.scan_adopted_stats(pump).await
+        } else {
+            None
         };
-        let hash = self.hash;
-        self.update_record(move |r| {
-            r.runner = Some(facts.clone());
-            r.snapshot = hash;
-        })
-        .await?;
-        Ok(Ok(Handle::Own(child)))
+        let mut outcome = self.decide(end, pump, scanned);
+        // The marks of the bounds (4.27) join the final write.
+        outcome.marks = (pump.output_truncated(), pump.events_truncated());
+        Ending::Finished(outcome)
     }
 
-    /// Follow a child until its end, a cancel, the timeout or the loss of the lease. The pump
-    /// ticks while the child runs (4.22).
-    async fn follow(&mut self, handle: Handle<P::Child>, pump: &mut Pump<S>) -> Result<End, Stop> {
-        let mut handle = handle;
+    /// Follow a child until its end, a Stop, the timeout, the loss of the page or the loss of the
+    /// lease. The pump ticks while the child runs (4.27).
+    async fn follow(&mut self, handle: Handle<P::Child>, pump: &mut Pump) -> End {
+        let mut helpers = self.helpers.take();
+        let end = self.follow_loop(handle, pump, &mut helpers).await;
+        self.helpers = helpers;
+        end
+    }
+
+    async fn follow_loop(
+        &mut self,
+        mut handle: Handle<P::Child>,
+        pump: &mut Pump,
+        helpers: &mut Option<X::Helpers>,
+    ) -> End {
         let sh = self.sh.clone();
         let active = self.active.clone();
         let identity = handle.identity();
+        let run_id = self.run.id;
         let timing = sh.options.timing;
         let wait = handle.wait(&sh.process, timing.probe);
         tokio::pin!(wait);
         let mut ticker = tokio::time::interval(timing.pump);
         ticker.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
-        let mut marks = (self.run.output_truncated, self.run.events_truncated);
-        let end = loop {
+        let mut marks = (self.run.output_truncated.unwrap_or(false), self.run.events_truncated.unwrap_or(false));
+        loop {
+            if active.is_lost() {
+                stop_child(&sh, &run_id, &identity, wait.as_mut()).await;
+                break End::Gone;
+            }
+            if active.is_canceled() {
+                stop_child(&sh, &run_id, &identity, wait.as_mut()).await;
+                break End::Canceled;
+            }
             tokio::select! {
                 ended = &mut wait => {
                     break match ended {
@@ -554,97 +394,65 @@ where
                         Ended::Unknown => End::Unknown,
                     };
                 }
-                () = active.cancel.notified() => {
-                    stop_child(&sh, &identity, wait.as_mut()).await;
-                    break End::Canceled;
-                }
+                () = sh.stop.wait() => break End::Detached,
+                () = active.cancel.notified() => {}
+                () = active.lost.notified() => {}
                 () = tokio::time::sleep_until(self.deadline) => {
-                    stop_child(&sh, &identity, wait.as_mut()).await;
+                    stop_child(&sh, &run_id, &identity, wait.as_mut()).await;
                     break End::TimedOut;
                 }
-                () = active.lost.notified() => {
-                    stop_child(&sh, &identity, wait.as_mut()).await;
-                    break End::LeaseLost;
+                () = async {
+                    match helpers.as_mut() {
+                        Some(h) => h.signer_lost().await,
+                        None => std::future::pending::<()>().await,
+                    }
+                } => {
+                    stop_child(&sh, &run_id, &identity, wait.as_mut()).await;
+                    break End::SignerLost;
                 }
                 _ = ticker.tick() => {
-                    if let Err(e) = pump.tick().await {
-                        log::store_error("add output or events", &e);
+                    match pump.tick().await {
+                        Ok(()) => {}
+                        Err(e @ (StoreError::Lost | StoreError::Conflict { .. } | StoreError::NotFound)) => {
+                            // The store refused a fenced write: stop the child at once (4.7).
+                            if e == StoreError::Lost {
+                                super::lease::lose(&sh, active.fence.generation);
+                            }
+                            active.mark_lost();
+                        }
+                        Err(e) => sh.log().store_error("add output or events", &e),
+                    }
+                    // 4.22: the methods of the key exchanges go to the record at most one time each second.
+                    if let Some(h) = helpers.as_mut() {
+                        kex::merge_all(&mut self.kex_pending, &h.take_kex());
+                    }
+                    if !self.kex_pending.is_empty()
+                        && self.kex_written.is_none_or(|at| at.elapsed() >= KEX_WRITE_PERIOD)
+                        && self.write_kex().await.is_err()
+                    {
+                        active.mark_lost();
+                    }
+                    // 4.25: a module outside `playbooks.modules` stops the run at once.
+                    if pump.refused_module().is_some() {
+                        stop_child(&sh, &run_id, &identity, wait.as_mut()).await;
+                        break End::Refused;
                     }
                     let now = (pump.output_truncated(), pump.events_truncated());
                     if now != marks {
                         marks = now;
-                        self.update_record(move |r| {
-                            r.output_truncated |= now.0;
-                            r.events_truncated |= now.1;
-                        })
-                        .await?;
-                    }
-                }
-            }
-        };
-        Ok(end)
-    }
-
-    /// Add all that remains of the output and the events (4.22).
-    async fn drain(&mut self, pump: &mut Pump<S>) -> Result<(), Stop> {
-        loop {
-            match pump.drain().await {
-                Ok(()) => return Ok(()),
-                Err(e) => {
-                    log::store_error("add output or events", &e);
-                    if self.sh.is_stopping() {
-                        return Err(Stop);
-                    }
-                    tokio::time::sleep(self.sh.settings.poll_interval).await;
-                }
-            }
-        }
-    }
-
-    /// The status of a run after a phase (4.23).
-    async fn decide(&self, phase: Phase, end: End, pump: &Pump<S>) -> Next {
-        let fail_reason = if phase == Phase::Render { RunReason::RenderFailed } else { RunReason::ExitCode };
-        match end {
-            End::Canceled => Next::Finish(Outcome::new(RunStatus::Canceled, None)),
-            End::TimedOut => Next::Finish(Outcome::failed(RunReason::Timeout)),
-            End::LeaseLost => Next::Finish(Outcome::new(RunStatus::Lost, Some(RunReason::NodeChanged))),
-            End::Exited(Exit::Code(0)) => match phase {
-                Phase::Render => Next::Continue,
-                Phase::Main => {
-                    let mut o = Outcome::new(RunStatus::Passed, None);
-                    o.exit_code = Some(0);
-                    Next::Finish(o)
-                }
-            },
-            End::Exited(Exit::Code(code)) => {
-                let mut o = Outcome::failed(fail_reason);
-                o.exit_code = Some(u64::from(code));
-                Next::Finish(o)
-            }
-            End::Exited(Exit::Signal(_)) => Next::Finish(Outcome::failed(fail_reason)),
-            End::Unknown => {
-                // The exit code of an adopted child is not readable: the event `stats` tells (4.23).
-                let path = self.folders.run.join("events.jsonl");
-                let from = pump.phase_events_start();
-                let max = usize::try_from(self.sh.settings.max_event_bytes).unwrap_or(usize::MAX);
-                let stats = tokio::task::spawn_blocking(move || scan_stats(&path, from, max)).await.ok().flatten();
-                match stats {
-                    None => Next::Finish(Outcome::failed(RunReason::LostExit)),
-                    Some(stats) => {
-                        let bad = stats.values().any(|s| s.failed > 0 || s.unreachable > 0);
-                        match (phase, bad) {
-                            (Phase::Render, false) => Next::Continue,
-                            (Phase::Render, true) => Next::Finish(Outcome::failed(RunReason::RenderFailed)),
-                            (Phase::Main, false) => {
-                                let mut o = Outcome::new(RunStatus::Passed, None);
-                                o.stats = Some(stats);
-                                Next::Finish(o)
-                            }
-                            (Phase::Main, true) => {
-                                let mut o = Outcome::failed(RunReason::HostFailed);
-                                o.stats = Some(stats);
-                                Next::Finish(o)
-                            }
+                        let status = self.status;
+                        let write = self
+                            .update_record(status, move |r| {
+                                if now.0 {
+                                    r.output_truncated = Some(true);
+                                }
+                                if now.1 {
+                                    r.events_truncated = Some(true);
+                                }
+                            })
+                            .await;
+                        if write.is_err() {
+                            active.mark_lost();
                         }
                     }
                 }
@@ -652,203 +460,435 @@ where
         }
     }
 
-    // The record (4.38) and the end (4.23).
-
-    /// Change the record of the run: read it again, change it, and write it with a compare
-    /// and set of the status `running` (2.27). A transient error starts the call again.
-    async fn update_record<F>(&self, change: F) -> Result<RunRecord, Stop>
-    where
-        F: Fn(&mut RunRecord),
-    {
-        let sh = &self.sh;
-        let id = self.run.id;
-        let result = sh
-            .call("update_run", || async {
-                let mut record = sh.store.get_run(&id).await?;
-                change(&mut record);
-                sh.store.update_run(RunStatus::Running, &record).await?;
-                Ok(record)
-            })
-            .await;
-        match result {
-            Some(Ok(record)) => Ok(record),
-            // The record is gone or it is not `running`: nothing more to write.
-            Some(Err(_)) | None => Err(Stop),
+    /// Add all that remains of the output and the events (4.27).
+    async fn drain(&mut self, pump: &mut Pump) -> Result<(), Refused> {
+        loop {
+            match pump.drain().await {
+                Ok(()) => return Ok(()),
+                Err(StoreError::Lost | StoreError::Conflict { .. } | StoreError::NotFound) => return Err(Refused),
+                Err(e) => {
+                    self.sh.log().store_error("add output or events", &e);
+                    if self.sh.is_stopping() {
+                        return Err(Refused);
+                    }
+                    tokio::time::sleep(self.sh.options.timing.poll).await;
+                }
+            }
         }
     }
 
-    /// Add lines of text to the output of a run that did not start a child.
-    async fn append_lines(&self, lines: &[String]) -> Result<(), Stop> {
+    /// The last event `stats` of `events.jsonl`, read from the start up to the length that the pump noted at the end of
+    /// the child (4.31). The blocking read runs on a thread of the blocking pool.
+    async fn scan_adopted_stats(&self, pump: &Pump) -> Option<BTreeMap<String, HostStats>> {
+        let path = self.folders.run.join("events.jsonl");
+        let max_event = usize::try_from(self.sh.settings.max_event_bytes).unwrap_or(usize::MAX);
+        let max_stats = usize::try_from(stats_line_bound(self.sh.settings.max_hosts)).unwrap_or(usize::MAX);
+        let end = pump.events_end().unwrap_or(0);
+        tokio::task::spawn_blocking(move || scan_stats(&path, max_event, max_stats, end)).await.ok().flatten()
+    }
+
+    /// The state of a run after the end of its child (4.28). `scanned` is the event `stats` that the read of the file
+    /// found, for an adopted child.
+    fn decide(&self, end: End, pump: &Pump, scanned: Option<BTreeMap<String, HostStats>>) -> Outcome {
+        let mut outcome = self.decide_cause(end, pump, scanned);
+        if outcome.stats.is_none() {
+            outcome.stats = pump.stats().cloned();
+        }
+        // 4.25: a task with a module outside the list ends the run with `module_refused`, also when the
+        // child ended before the runner read the event. A Stop and the timeout come first.
+        if !matches!(end, End::Canceled | End::TimedOut)
+            && let Some(refusal) = pump.refused_module()
+        {
+            self.sh.log().emit(LogEvent::RunModuleRefused { run: self.run.id, action: refusal.action() });
+            let mut o = Outcome::failed(RunReason::ModuleRefused);
+            o.lines = vec![refusal.output_line()];
+            o.stats = outcome.stats;
+            return o;
+        }
+        outcome
+    }
+
+    fn decide_cause(&self, end: End, pump: &Pump, scanned: Option<BTreeMap<String, HostStats>>) -> Outcome {
+        match end {
+            End::Canceled => Outcome::new(RunStatus::Canceled, None),
+            End::TimedOut => Outcome::failed(RunReason::Timeout),
+            End::SignerLost => {
+                self.sh.log().emit(LogEvent::RunSignerLost {
+                    run: self.run.id,
+                    grace: super::log::duration_text(self.sh.settings.signer_lost_grace),
+                });
+                Outcome::new(RunStatus::Canceled, Some(RunReason::SignerLost))
+            }
+            End::Refused | End::Gone | End::Detached => Outcome::failed(RunReason::ModuleRefused),
+            End::Exited(Exit::Code(0)) => {
+                let mut o = Outcome::new(RunStatus::Passed, None);
+                o.exit_code = Some(0);
+                o
+            }
+            End::Exited(Exit::Code(code)) => {
+                let reason = match code {
+                    EXIT_SANDBOX => RunReason::SandboxFailed,
+                    EXIT_NOT_STARTED | EXIT_NOT_FOUND => RunReason::SpawnFailed,
+                    _ => RunReason::ExitCode,
+                };
+                let mut o = Outcome::failed(reason);
+                o.exit_code = Some(i64::from(code));
+                o
+            }
+            End::Exited(Exit::Signal(_)) => Outcome::failed(RunReason::ExitCode),
+            End::Unknown => {
+                // The exit code of an adopted child is not readable: the event `stats` tells (4.28).
+                let stats = pump.stats().cloned().or(scanned);
+                match stats {
+                    None => Outcome::failed(RunReason::LostExit),
+                    Some(stats) => {
+                        let bad = stats.values().any(|s| s.failed > 0 || s.unreachable > 0);
+                        let mut o = if bad {
+                            Outcome::failed(RunReason::HostFailed)
+                        } else {
+                            Outcome::new(RunStatus::Passed, None)
+                        };
+                        o.stats = Some(stats);
+                        o
+                    }
+                }
+            }
+        }
+    }
+
+    // The record (4.35) and the end (4.28).
+
+    /// Change the record of the run: read it again, change it, and write it with a compare and set of
+    /// the status and the fence (2.21, 2.22). A transient error starts the call again. A refusal of
+    /// the store for good gives `Refused`.
+    pub(crate) async fn update_record<F>(&mut self, expected: RunStatus, change: F) -> Result<RunRecord, Refused>
+    where
+        F: Fn(&mut RunRecord),
+    {
+        let sh = self.sh.clone();
+        let id = self.run.id;
+        let fence = self.active.fence.clone();
+        let result = sh
+            .call("update_run", || async {
+                let mut record = sh.runs().get_run(&id).await?;
+                change(&mut record);
+                sh.runs().update_run(expected, &record, Some(&fence)).await
+            })
+            .await;
+        match result {
+            Some(Ok(record)) => {
+                self.status = record.status;
+                self.run = record.clone();
+                Ok(record)
+            }
+            Some(Err(e)) => {
+                if e == StoreError::Lost {
+                    super::lease::lose(&sh, self.active.fence.generation);
+                } else {
+                    sh.log().store_error("update_run", &e);
+                }
+                self.active.mark_lost();
+                Err(Refused)
+            }
+            None => {
+                // The node stops, or the lease is lost (4.7). With a lost lease the supervisor stops the child.
+                if !sh.is_stopping() {
+                    self.active.mark_lost();
+                }
+                Err(Refused)
+            }
+        }
+    }
+
+    /// Write the methods of the key exchanges that wait into the member `kex` of the record (4.22, 4.35). A
+    /// host keeps its first method, and a classical method replaces a post-quantum one.
+    async fn write_kex(&mut self) -> Result<(), Refused> {
+        let pending = std::mem::take(&mut self.kex_pending);
+        let status = self.status;
+        let more = pending.clone();
+        let written = self
+            .update_record(status, move |r| {
+                kex::merge_all(r.kex.get_or_insert_with(BTreeMap::new), &more);
+            })
+            .await;
+        self.kex_written = Some(Instant::now());
+        if written.is_err() {
+            self.kex_pending = pending;
+        }
+        written.map(|_| ())
+    }
+
+    /// Write the status `running` (4.8): the start time, the run hash and the node.
+    pub(crate) async fn mark_running(&mut self, hash: Option<RunHash>) -> Result<(), Refused> {
+        let now = UtcMillis::now();
+        let node = self.sh.node_id.clone();
+        let text = hash.map(|h| h.to_string());
+        self.update_record(RunStatus::Starting, move |r| {
+            r.status = RunStatus::Running;
+            r.started_at = Some(now);
+            r.node = Some(node.clone());
+            if text.is_some() {
+                r.run_hash = text.clone();
+            }
+        })
+        .await?;
+        self.sh.log().emit(LogEvent::RunStarted {
+            run: self.run.id,
+            mode: self.run.mode,
+            node: self.sh.node_id.clone(),
+            hosts: self.run.hosts.len() as u64,
+        });
+        Ok(())
+    }
+
+    /// Add lines of text to the output of a run before its child or after its end. The answer is the
+    /// length of the output that the store holds after the write.
+    pub(crate) async fn append_lines(&self, lines: &[String]) -> Result<u64, Refused> {
         let sh = &self.sh;
+        let id = self.run.id;
+        let fence = self.active.fence.clone();
         let mut text = String::new();
         for line in lines {
             text.push_str("pupitre: ");
             text.push_str(line);
             text.push('\n');
         }
-        let id = self.run.id;
         let result = sh
             .call("append_output", || async {
-                let length = sh.store.read_output(&id, 0, 0).await?.length;
-                sh.store.append_output(&id, length, text.as_bytes()).await
+                let length = sh.runs().read_output(&id, 0, 0).await?.length;
+                if text.is_empty() {
+                    return Ok(length);
+                }
+                sh.runs().append_output(&id, length, text.as_bytes(), Some(&fence)).await
             })
             .await;
         match result {
-            None => Err(Stop),
-            Some(Ok(_)) => Ok(()),
+            Some(Ok(length)) => Ok(length),
+            Some(Err(StoreError::Lost)) => {
+                super::lease::lose(sh, self.active.fence.generation);
+                self.active.mark_lost();
+                Err(Refused)
+            }
             Some(Err(e)) => {
-                log::store_error("append_output", &e);
-                Ok(())
+                sh.log().store_error("append_output", &e);
+                Ok(sh.runs().read_output(&id, 0, 0).await.map_or(0, |c| c.length))
+            }
+            None => {
+                if !sh.is_stopping() {
+                    self.active.mark_lost();
+                }
+                Err(Refused)
             }
         }
     }
 
-    async fn finish_failure(&mut self, failure: Failure) -> Result<(), Stop> {
-        self.append_lines(&failure.lines).await?;
-        self.finish_outcome(Outcome::failed(failure.reason), None).await
+    /// Write the end of the run and clean (4.28, 4.33).
+    async fn end(&mut self, ending: Ending) {
+        if ending == Ending::Detached {
+            // The node stops: nothing changes, the children stay alone (4.21).
+            return;
+        }
+        // The last methods of the key exchanges join the final write (4.22). The helpers go with the processes.
+        if let Some(h) = self.helpers.as_mut() {
+            kex::merge_all(&mut self.kex_pending, &h.take_kex());
+        }
+        // The processes and the folders of this machine go first, whatever the ending.
+        self.stop_processes().await;
+        self.cleanup_machine().await;
+        let sh = self.sh.clone();
+        let gone = ending == Ending::Gone;
+        match ending {
+            Ending::Gone | Ending::Detached => {}
+            Ending::Finished(outcome) => {
+                if !outcome.lines.is_empty() && self.append_lines(&outcome.lines).await.is_err() {
+                    self.finish_cleanup().await;
+                    return;
+                }
+                if self.inputs_pending {
+                    let _ = sh.runs().delete_inputs(&self.run.id, Some(&self.active.fence)).await;
+                }
+                let now = UtcMillis::now();
+                let o = outcome.clone();
+                let pending = std::mem::take(&mut self.kex_pending);
+                let expected = self.status;
+                let written = self
+                    .update_record(expected, move |r| {
+                        r.status = o.status;
+                        r.reason = o.reason;
+                        r.exit_code = o.exit_code;
+                        r.finished_at = Some(now);
+                        if o.stats.is_some() {
+                            r.stats = o.stats.clone();
+                        }
+                        if o.marks.0 {
+                            r.output_truncated = Some(true);
+                        }
+                        if o.marks.1 {
+                            r.events_truncated = Some(true);
+                        }
+                        if !pending.is_empty() {
+                            kex::merge_all(r.kex.get_or_insert_with(BTreeMap::new), &pending);
+                        }
+                    })
+                    .await;
+                if let Ok(record) = written {
+                    sh.run_finished(&record);
+                }
+            }
+        }
+        self.finish_cleanup().await;
+        if gone {
+            self.check_again().await;
+        }
     }
 
-    /// Write the end of the run, release the lease, and clean (4.23, 4.31).
-    async fn finish_outcome(&mut self, outcome: Outcome, pump: Option<&Pump<S>>) -> Result<(), Stop> {
-        // The secrets folder goes first, whatever the status (4.13).
-        let secrets = self.folders.secrets.clone();
-        if let Err(e) = tokio::task::spawn_blocking(move || disk::remove_tree(&secrets)).await.unwrap_or(Ok(())) {
-            log::store_error("remove the secrets folder", &e);
-        }
-        let hash = self.hash;
-        let marks = pump.map(|p| (p.output_truncated(), p.events_truncated())).unwrap_or((false, false));
-        let o = outcome.clone();
-        let now = UtcMillis::now();
-        let record = self
-            .update_record(move |r| {
-                r.status = o.status;
-                r.reason = o.reason;
-                r.exit_code = o.exit_code;
-                r.finished_at = Some(now);
-                r.stats = o.stats.clone();
-                if r.snapshot.is_none() {
-                    r.snapshot = hash;
-                }
-                r.output_truncated |= marks.0;
-                r.events_truncated |= marks.1;
-            })
-            .await?;
+    /// 4.31 for a run that this supervisor left: the lease of this term is lost. When the node holds a lease of
+    /// a newer generation, the adoption of that term skipped this run, because it was active. Run the check now: the
+    /// child is stopped, so the run ends `lost`.
+    async fn check_again(&self) {
         let sh = self.sh.clone();
-        let name = LeaseName::Environment(self.run.environment.clone());
-        if let Err(e) = sh.store.release_lease(&name, &sh.holder(&self.run.id)).await {
-            log::store_error("release_lease", &e);
+        let Some(lease) = sh.current_lease() else { return };
+        if sh.is_stopping() || lease.fence.generation <= self.active.fence.generation {
+            return;
         }
+        match sh.runs().get_run(&self.run.id).await {
+            Ok(run) if matches!(run.status, RunStatus::Running | RunStatus::Starting) => {
+                super::adopt::adopt_one(&sh, &lease.fence, run).await;
+            }
+            Ok(_) | Err(StoreError::NotFound) => {}
+            Err(e) => sh.log().store_error("get_run", &e),
+        }
+    }
+
+    async fn finish_cleanup(&mut self) {
+        let sh = self.sh.clone();
         if let Ok(mut map) = sh.active.lock() {
             map.remove(&self.run.id);
         }
-        log_finished(&record);
-        // The next queued run can start at once.
+        // The next run can start at once, and the cleanup of 4.33 runs.
         sh.wake.wake();
-        crate::executor::cleanup::after_run(&sh).await;
-        Ok(())
+        super::cleanup::after_run(&sh).await;
+    }
+
+    /// Stop the broker, the signer and the child that this task still holds (4.29), and end the
+    /// cgroup of the run.
+    async fn stop_processes(&mut self) {
+        self.helpers = None;
+        let grace = self.sh.settings.cancel_grace;
+        stop_recorded(&self.sh.process, &self.folders, grace).await;
+        if let Some(identity) = self.active.identity() {
+            if self.sh.process.probe(&identity) == Probe::Alive {
+                stop_unfollowed_child(&self.sh, &self.run.id, &identity).await;
+            }
+            self.active.set_identity(None);
+        }
+        if let Err(e) = cgroup_step(&self.sh.settings, &self.run.id.to_string(), cgroup::finish).await {
+            self.sh.log().store_error("end the cgroup of the run", &e);
+        }
+    }
+
+    /// Remove the private folder of the run (4.18): it holds the vault password file (4.15).
+    async fn cleanup_machine(&self) {
+        let secrets = self.folders.secrets.clone();
+        if let Err(e) = tokio::task::spawn_blocking(move || crate::disk::remove_tree(&secrets)).await.unwrap_or(Ok(()))
+        {
+            self.sh.log().store_error("remove the private folder", &e);
+        }
     }
 }
 
-/// The log lines of the end of a run (6.27).
-pub(crate) fn log_finished(record: &RunRecord) {
-    let mut fields = vec![
-        ("run", Json::str(record.id.to_string())),
-        ("kind", Json::str(record.kind.name())),
-        ("mode", Json::str(record.mode.name())),
-        ("node", Json::str(record.node.path())),
-        ("hosts", Json::Arr(record.hosts.iter().map(|h| Json::str(h.as_str())).collect())),
-        ("status", Json::str(record.status.name())),
-        ("subject", Json::str(record.subject.as_str())),
-    ];
-    if let Some(r) = record.reason {
-        fields.push(("reason", Json::str(r.name())));
-    }
-    if let Some(h) = &record.snapshot {
-        fields.push(("snapshot", Json::str(h.to_string())));
-    }
-    log::emit(Level::Info, "run.finished", &fields);
-    if record.status == RunStatus::Lost {
-        let reason = record.reason.map_or("", RunReason::name);
-        log::emit(Level::Warn, "run.lost", &[("run", Json::str(record.id.to_string())), ("reason", Json::str(reason))]);
-    }
-}
-
-/// Stop a child (4.19, 4.27): `SIGTERM` to the process group, then `SIGKILL` after
+/// Stop a child (4.21, 4.29): `SIGTERM` to the process group, then `SIGKILL` after
 /// `runner.cancel_grace`.
-async fn stop_child<S, P, F>(sh: &Shared<S, P>, identity: &ProcessIdentity, mut wait: Pin<&mut F>)
-where
-    S: Store,
+async fn stop_child<P, X, F>(
+    sh: &Shared<P, X>,
+    run: &pupitre_core::ids::RunId,
+    identity: &ProcessIdentity,
+    mut wait: Pin<&mut F>,
+) where
     P: ProcessControl,
+    X: RunParts,
     F: Future<Output = Ended>,
 {
     if let Err(e) = sh.process.signal(identity, StopSignal::Term) {
-        log::store_error("send SIGTERM", &e);
+        sh.log().store_error("send SIGTERM", &e);
     }
     if tokio::time::timeout(sh.settings.cancel_grace, wait.as_mut()).await.is_err() {
+        // Each other process of the run ends too (4.21). The step comes first: with `none` it reads the
+        // tree of the child, and the tree is gone after `SIGKILL` to the child.
+        if let Err(e) = cgroup_stop(&sh.settings, run, identity).await {
+            sh.log().store_error("stop the processes of the run", &e);
+        }
         if let Err(e) = sh.process.signal(identity, StopSignal::Kill) {
-            log::store_error("send SIGKILL", &e);
+            sh.log().store_error("send SIGKILL", &e);
         }
         wait.await;
     }
 }
 
-/// Stop a child that no `wait` follows (4.19): `SIGTERM` to the process group, then `SIGKILL`
-/// after `runner.cancel_grace`. The probe tells when the child is gone.
-async fn stop_unfollowed_child<S: Store, P: ProcessControl>(sh: &Shared<S, P>, identity: &ProcessIdentity) {
+/// Stop a child that no `wait` follows (4.21): `SIGTERM` to the process group, then `SIGKILL` after
+/// `runner.cancel_grace`. The probe tells when the child is gone.
+pub(crate) async fn stop_unfollowed_child<P: ProcessControl, X: RunParts>(
+    sh: &Shared<P, X>,
+    run: &pupitre_core::ids::RunId,
+    identity: &ProcessIdentity,
+) {
     if let Err(e) = sh.process.signal(identity, StopSignal::Term) {
-        log::store_error("send SIGTERM", &e);
+        sh.log().store_error("send SIGTERM", &e);
     }
     let end = Instant::now() + sh.settings.cancel_grace;
     while Instant::now() < end && sh.process.probe(identity) == Probe::Alive {
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    if sh.process.probe(identity) == Probe::Alive
-        && let Err(e) = sh.process.signal(identity, StopSignal::Kill)
-    {
-        log::store_error("send SIGKILL", &e);
+    if sh.process.probe(identity) == Probe::Alive {
+        if let Err(e) = cgroup_stop(&sh.settings, run, identity).await {
+            sh.log().store_error("stop the processes of the run", &e);
+        }
+        if let Err(e) = sh.process.signal(identity, StopSignal::Kill) {
+            sh.log().store_error("send SIGKILL", &e);
+        }
     }
 }
 
-/// The scopes of the secrets that a run reads: the environment, and each unit that holds a
-/// host of the run (4.13). A document that is not valid is left to the snapshot builder.
-fn scopes_of(docs: &[StoredDoc], run: &RunRecord) -> Vec<SecretScope> {
-    let hosts: BTreeSet<&HostId> = run.hosts.iter().collect();
-    let mut scopes = vec![SecretScope::Environment(run.environment.clone())];
-    for stored in docs {
-        let DocKey::Unit(env, unit_id) = &stored.key else { continue };
-        if env != &run.environment {
-            continue;
-        }
-        if let Ok(Document::Unit(unit)) = Document::from_stored(DocKind::Unit, &stored.bytes, stored.bytes.len())
-            && unit.hosts.iter().any(|h| hosts.contains(h))
-        {
-            scopes.push(SecretScope::Unit(env.clone(), unit_id.clone()));
-        }
+/// Stop the broker and the signer of a run from their pid files, when their start times match
+/// (4.29, 4.31). The processes get `SIGTERM`, then `SIGKILL` after `grace`.
+pub(crate) async fn stop_recorded<P: ProcessControl>(process: &P, folders: &RunFolders, grace: Duration) {
+    let found: Vec<ProcessIdentity> = ["broker.pid", "signer.pid"]
+        .iter()
+        .filter_map(|name| pidfile::read(&folders.run.join(name)))
+        .filter(|id| process.probe(id) == Probe::Alive)
+        .collect();
+    for identity in &found {
+        let _ = process.signal(identity, StopSignal::Term);
     }
-    scopes.sort();
-    scopes.dedup();
-    scopes
+    let end = Instant::now() + grace;
+    while Instant::now() < end && found.iter().any(|id| process.probe(id) == Probe::Alive) {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    for identity in found.iter().filter(|id| process.probe(id) == Probe::Alive) {
+        let _ = process.signal(identity, StopSignal::Kill);
+    }
 }
 
-/// Read the values of a private folder of a run (4.13): the scrubber of an adopted run (4.29).
-pub(crate) fn read_private_values(folders: &RunFolders) -> Option<Vec<Vec<u8>>> {
-    fn walk(dir: &std::path::Path, out: &mut Vec<Vec<u8>>) -> std::io::Result<()> {
-        for entry in std::fs::read_dir(dir)? {
-            let entry = entry?;
-            if entry.file_type()?.is_dir() {
-                walk(&entry.path(), out)?;
-            } else {
-                out.push(std::fs::read(entry.path())?);
-            }
-        }
-        Ok(())
-    }
-    let mut out = Vec::new();
-    walk(&folders.secrets.join("values"), &mut out).ok()?;
-    Some(out)
+/// Run a step of the module `cgroup` off the threads of the loop: the steps write files and wait for
+/// the kernel.
+pub(crate) async fn cgroup_step<T, F>(settings: &Settings, run: &str, step: F) -> Result<T, CgroupError>
+where
+    T: Send + 'static,
+    F: FnOnce(&HelperSettings, &str) -> Result<T, CgroupError> + Send + 'static,
+{
+    let settings = settings.helper();
+    let id = run.to_string();
+    tokio::task::spawn_blocking(move || step(&settings, &id))
+        .await
+        .unwrap_or_else(|e| Err(CgroupError { cause: format!("the step ended with no result: {e}"), path: None }))
 }
 
-/// The place of the pump after a restart (4.29), from `progress.json`.
-pub(crate) fn read_progress(folders: &RunFolders) -> Option<Progress> {
-    Progress::read(&folders.run.join("progress.json"))
+/// The stop of each process of a run after the end of `runner.cancel_grace` (4.21).
+async fn cgroup_stop(
+    settings: &Settings,
+    run: &pupitre_core::ids::RunId,
+    child: &ProcessIdentity,
+) -> Result<(), CgroupError> {
+    let child = child.clone();
+    cgroup_step(settings, &run.to_string(), move |s, id| cgroup::stop(s, id, &child)).await
 }

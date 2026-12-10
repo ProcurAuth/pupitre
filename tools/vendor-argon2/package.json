@@ -1,0 +1,12 @@
+{
+  "name": "pupitre-vendor-argon2",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Build of the Argon2id code of @noble/hashes for the page of Pupitre.",
+  "license": "MIT OR Apache-2.0",
+  "type": "module",
+  "dependencies": {
+    "@noble/hashes": "2.5.0",
+    "esbuild": "0.28.2"
+  }
+}

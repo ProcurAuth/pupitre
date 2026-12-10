@@ -1,0 +1,2 @@
+---
+cron_log_dir: /var/log/cron-job

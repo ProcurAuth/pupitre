@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: MIT OR Apache-2.0
-# Build the static Linux binary with the musl target of the host architecture, inside Docker (8.3 to 8.6).
+# Build the static Linux binary with the gnu target of the host architecture, inside Docker (8.3 to 8.6).
+# The binary is a static glibc binary: `-C target-feature=+crt-static`, no dynamic loader, never musl.
 # The script accepts an x86_64 or aarch64 host. It stops on another architecture. It never crosses an architecture.
 # Use: scripts/static.sh                      build, check that the file is static, and run --version
 #      scripts/static.sh --archive VERSION    also build a second time in a clean target, compare the two files,
@@ -12,8 +13,8 @@ set -euo pipefail
 source "$(dirname "${BASH_SOURCE[0]}")/docker-env.sh"
 
 case "$(uname -m)" in
-    x86_64 | amd64) target=x86_64-unknown-linux-musl; arch=amd64 ;;
-    aarch64 | arm64) target=aarch64-unknown-linux-musl; arch=arm64 ;;
+    x86_64 | amd64) target=x86_64-unknown-linux-gnu; arch=amd64 ;;
+    aarch64 | arm64) target=aarch64-unknown-linux-gnu; arch=arm64 ;;
     *) echo "unsupported architecture: $(uname -m) (use x86_64 or aarch64)" >&2; exit 2 ;;
 esac
 
@@ -48,8 +49,8 @@ fi
 
 # The time of the last commit is the time of each file of the archive (reproducible builds, 8.5).
 epoch="$(git -C "$root" log -1 --format=%ct)"
-# The paths of the build machine do not go into the binary.
-rustflags="--remap-path-prefix=/work=/build/pupitre --remap-path-prefix=/cargo-home=/build/cargo"
+# The paths of the build machine do not go into the binary. `+crt-static` links glibc into the binary (libc.a).
+rustflags="--remap-path-prefix=/work=/build/pupitre --remap-path-prefix=/cargo-home=/build/cargo -C target-feature=+crt-static"
 
 build_in() {
     # $1: the target directory inside the volume.
@@ -69,6 +70,7 @@ build_in() {
 cargo build --release --locked --target $target -p pupitre
 cd $1/$target/release
 if ! file pupitre | grep -q 'static'; then echo 'not static: pupitre' >&2; exit 1; fi
+if readelf -lW pupitre | grep -q 'INTERP'; then echo 'dynamic loader (PT_INTERP): pupitre' >&2; exit 1; fi
 if ldd pupitre 2>&1 | grep -q '=>'; then echo 'dynamic: pupitre' >&2; exit 1; fi
 ./pupitre --version
 sha256sum pupitre"
@@ -94,6 +96,7 @@ mkdir -p "$root/dist"
 stage="$(mktemp -d)"
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/$name"
+chmod 0755 "$stage/$name"
 docker run --rm --user "$uid:$gid" --volume "$target_volume:/cargo-target:ro" --volume "$stage/$name:/out" \
     "$image" cp "/cargo-target/$target/release/pupitre" /out/pupitre
 cp "$root/LICENSE-MIT" "$root/LICENSE-APACHE" "$root/THIRD-PARTY-NOTICES.md" "$root/README.md" "$stage/$name/"

@@ -1,0 +1,9 @@
+---
+- name: rotate logs
+  hosts: all
+  gather_facts: false
+  vars:
+    # Days that a log file stays on the host.
+    log_keep_days: 14
+  roles:
+    - ops_common

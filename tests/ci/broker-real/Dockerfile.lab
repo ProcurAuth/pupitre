@@ -1,0 +1,6 @@
+# Lab image of the Real tests of the SSH broker (tests/ci/broker-real.sh): the OpenSSH server and the OpenSSH client of one
+# Alpine release, and Python for the script of the lab. The tests start their own `sshd` processes on 127.0.0.1.
+# The image holds no binary of Pupitre, no account and no key: the script makes the account `deploy` at the start of the
+# container and mounts the binaries. Never push this image.
+FROM alpine:3@sha256:69447917796609cfd4bc55d0e4989e311549510ca3c5ee4eb768e25dce5f78bc
+RUN apk add --no-cache openssh-server openssh-client openssh-keygen python3

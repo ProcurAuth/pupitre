@@ -1,0 +1,194 @@
+{
+ "ansible": "ansible [core 2.19.11]",
+ "checks": [
+  {
+   "name": "F1 header on the first line changes the delimiters (A15)",
+   "ok": true,
+   "detail": "2 {{ 1 + 1 }}\n"
+  },
+  {
+   "name": "F2 header on another line does nothing",
+   "ok": true,
+   "detail": "x\n#jinja2:variable_start_string:'[%', variable_end_string:'%]'\n[% 1 + 1 %] 2\n"
+  },
+  {
+   "name": "F3 a string that starts with the header is read with other delimiters (A15 on strings)",
+   "ok": true,
+   "detail": "2 {{ 1 + 1 }}\n"
+  },
+  {
+   "name": "F4 two strings next to each other are one string (A6 refuses the form)",
+   "ok": true,
+   "detail": "ab"
+  },
+  {
+   "name": "F5 the name lookup is a value that a template can call (A6 refuses the bare name)",
+   "ok": true,
+   "detail": "hi"
+  },
+  {
+   "name": "F6 the escape of Python is not decoded in a lookup name (the name stays unknown)",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "F7 a bare expression of when calls a lookup (the reader of 9.3 reads it)",
+   "ok": true,
+   "detail": "ran"
+  },
+  {
+   "name": "F8 var of debug is an expression (the reader of 9.3 reads it)",
+   "ok": true,
+   "detail": "{\"lookup('pipe', 'echo hi')\": \"hi\", \"failed\": false, \"changed\": false}"
+  },
+  {
+   "name": "F9 a raw block and a comment are not evaluated",
+   "ok": true,
+   "detail": "{{ 1 + 1 }}"
+  },
+  {
+   "name": "F10 a template include with an absolute name reads no file (10.6 and A8 need no rule for it)",
+   "ok": true,
+   "detail": null
+  },
+  {
+   "name": "Y1 variable_start_string of template changes the delimiters (A15 refuses the six arguments)",
+   "ok": true,
+   "detail": "2"
+  },
+  {
+   "name": "Y2 an include of Jinja reads another template, in a file and in a string (A7 refuses it)",
+   "ok": true,
+   "detail": [
+    "included",
+    "included"
+   ]
+  },
+  {
+   "name": "Y3 template renders a file of the runner node also with remote_src (A8 reads its src)",
+   "ok": true,
+   "detail": "rendered"
+  },
+  {
+   "name": "Y4 var of debug in the form k=v is an expression (A6 and A7 read it)",
+   "ok": true,
+   "detail": "{\"6*7\": 42, \"failed\": false, \"changed\": false}"
+  },
+  {
+   "name": "Y5 include_tasks loads _raw_params and not file (A8 refuses both in one task)",
+   "ok": true,
+   "detail": "raw"
+  },
+  {
+   "name": "Y6 args with a template gives the arguments of the module (A2 refuses it)",
+   "ok": true,
+   "detail": "a file of the runner node"
+  },
+  {
+   "name": "Y8 set_fact templates the name of a variable (A14 refuses a name with a template)",
+   "ok": true,
+   "detail": "set by a template"
+  },
+  {
+   "name": "Y9 a variable of the play wins over a host variable of the inventory (A14 refuses pupitre_ names)",
+   "ok": true,
+   "detail": "from the play"
+  },
+  {
+   "name": "a nested include_tasks below include_tasks runs the file in the folder of the include above (A8)",
+   "ok": true,
+   "detail": "nested"
+  },
+  {
+   "name": "a nested include_tasks below import_tasks runs the file in the folder of the import above (A8)",
+   "ok": true,
+   "detail": "nested"
+  },
+  {
+   "name": "with no file there, a nested include_tasks runs the file of the folder of the playbook",
+   "ok": true,
+   "detail": "root"
+  },
+  {
+   "name": "template, include_vars and copy in an included file read the file next to it first (A8)",
+   "ok": true,
+   "detail": [
+    "next to the file",
+    "next to the file",
+    "next to the file"
+   ]
+  },
+  {
+   "name": "the version of ansible-core is in the matrix of the probes of a name that starts with its folder",
+   "ok": true,
+   "detail": "2.19"
+  },
+  {
+   "name": "a name that starts with its folder, the files of each version in an included file: the file of each name",
+   "ok": true,
+   "detail": [
+    0,
+    {
+     "template": "files/templates/templates/t.j2",
+     "vars": "files/vars/vars/v.yml",
+     "copy": "files/files/files/c.txt"
+    }
+   ]
+  },
+  {
+   "name": "a name that starts with its folder, only the files of 2.19 and 2.20 in an included file: the file of each name",
+   "ok": true,
+   "detail": [
+    0,
+    {
+     "template": "files/templates/templates/t.j2",
+     "vars": "files/vars/vars/v.yml",
+     "copy": "files/files/files/c.txt"
+    }
+   ]
+  },
+  {
+   "name": "a name that starts with its folder, the place <folder>/<name> from the folder of the playbook: the file of each name",
+   "ok": true,
+   "detail": [
+    0,
+    {
+     "template": "templates/templates/t.j2",
+     "vars": "",
+     "copy": ""
+    }
+   ]
+  },
+  {
+   "name": "a name that starts with its folder, a task of playbook.yml: the file of each name",
+   "ok": true,
+   "detail": [
+    0,
+    {
+     "template": "templates/templates/t.j2",
+     "copy": "files/files/c.txt"
+    }
+   ]
+  },
+  {
+   "name": "AS1 ansible-core adds the argument check only before a role whose specification has the entry point, from meta/argument_specs.yml or meta/main.yml (4.20: no file of the code holds it, so A1 sees no task)",
+   "ok": true,
+   "detail": [
+    "spec : Validating arguments against arg spec 'main'",
+    "spec : ansible.builtin.debug",
+    "meta_only : Validating arguments against arg spec 'main'",
+    "meta_only : ansible.builtin.debug",
+    "ansible.builtin.include_role : entry",
+    "entry : ansible.builtin.debug",
+    "ansible.builtin.include_role : plain",
+    "plain : ansible.builtin.debug"
+   ]
+  },
+  {
+   "name": "AS2 the argument check evaluates the strings of the specification as templates (A6 and A7 read the files)",
+   "ok": true,
+   "detail": "\nPLAY [localhost] ***************************************************************\n\nTASK [spec : Validating arguments against arg spec 'main'] *********************\nok: [localhost]\n\nTASK [spec : ansible.builtin.debug] ********************************************\nok: [localhost] => {\n    \"msg\": \"spec\"\n}\n\nTASK [meta_only : Validating arguments against arg spec 'main'] ****************\nok: [localhost]\n\nTASK [meta_only : ansible.builtin.debug] ***************************************\nok: [localhost] => {\n    \"msg\": \"meta_only\"\n}\n\nTASK [ansible.builtin.include_role : entry] ************************************\nincluded: entry for localhost\n\nTASK [entry : ansible.builtin.debug] *******************************************\nok: [localhost] => {\n    \"msg\": \"other\"\n}\n\nTASK [ansible.builtin.include_role : plain] ************************************\nincluded: plain for localhost\n\nTASK [plain : ansible.builtin.debug] *******************************************\nok: [localhost] => {\n    \"msg\": \"plain\"\n}\n\nPLAY RECAP *********************************************************************\nlocalhost                  : ok=8    changed=0    unreachable=0    failed=0    skipped=0    rescued=0    ignored=0   \n\n"
+  }
+ ],
+ "returncode": 0
+}

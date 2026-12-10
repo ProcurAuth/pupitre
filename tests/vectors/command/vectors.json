@@ -1,0 +1,857 @@
+{
+  "note": "Shared vectors of the command line (4.16, 4.14). Each case gives the input of the run, the argv, the display form and the text of vars.json (absent when the run has no Run variable). The expected values come from Python json.dumps (ensure_ascii off) and from a POSIX shell parser, not from the code under test. The members of a nested object are in byte order, as the Json type of the server keeps them. The key private_dir is for the argv only: the display form never shows it. The list zero_host holds the display form of the page with no selected host (4.16): the server never builds it.",
+  "cases": [
+    {
+      "name": "check_no_vars",
+      "input": {
+        "mode": "check",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "--check",
+        "--diff",
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook --check --diff \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  playbooks/app/update.yml"
+    },
+    {
+      "name": "apply_no_vars",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  playbooks/app/update.yml"
+    },
+    {
+      "name": "apply_one_host",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01"
+        ],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01 \\\n  playbooks/app/update.yml"
+    },
+    {
+      "name": "check_four_types",
+      "input": {
+        "mode": "check",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_image",
+            "value": "registry.example.test/app"
+          },
+          {
+            "name": "app_build",
+            "value": true
+          },
+          {
+            "name": "app_settle_seconds",
+            "value": 90
+          },
+          {
+            "name": "app_features",
+            "value": [
+              "metrics",
+              "traces"
+            ]
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "--check",
+        "--diff",
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook --check --diff \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_image\": \"registry.example.test/app\",\n    \"app_build\": true,\n    \"app_settle_seconds\": 90,\n    \"app_features\": [\"metrics\", \"traces\"]\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_image\": \"registry.example.test/app\",\n    \"app_build\": true,\n    \"app_settle_seconds\": 90,\n    \"app_features\": [\"metrics\", \"traces\"]\n  }"
+    },
+    {
+      "name": "apply_false_and_zero",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_build",
+            "value": false
+          },
+          {
+            "name": "app_count",
+            "value": 0
+          },
+          {
+            "name": "app_delta",
+            "value": -12
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_build\": false,\n    \"app_count\": 0,\n    \"app_delta\": -12\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_build\": false,\n    \"app_count\": 0,\n    \"app_delta\": -12\n  }"
+    },
+    {
+      "name": "apply_large_integers",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "high",
+            "value": 9007199254740991
+          },
+          {
+            "name": "low",
+            "value": -9007199254740991
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"high\": 9007199254740991,\n    \"low\": -9007199254740991\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"high\": 9007199254740991,\n    \"low\": -9007199254740991\n  }"
+    },
+    {
+      "name": "apply_empty_list_and_object",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_features",
+            "value": []
+          },
+          {
+            "name": "app_labels",
+            "value": {}
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_features\": [],\n    \"app_labels\": {}\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_features\": [],\n    \"app_labels\": {}\n  }"
+    },
+    {
+      "name": "apply_nested_list_and_object",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_matrix",
+            "value": [
+              [
+                1,
+                2
+              ],
+              [
+                3,
+                4
+              ],
+              []
+            ]
+          },
+          {
+            "name": "app_limits",
+            "value": {
+              "cpu": 2,
+              "mem": "512m",
+              "tags": [
+                "a",
+                "b"
+              ],
+              "nested": {
+                "on": true
+              }
+            }
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_matrix\": [[1, 2], [3, 4], []],\n    \"app_limits\": {\"cpu\": 2, \"mem\": \"512m\", \"nested\": {\"on\": true}, \"tags\": [\"a\", \"b\"]}\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_matrix\": [[1, 2], [3, 4], []],\n    \"app_limits\": {\"cpu\": 2, \"mem\": \"512m\", \"nested\": {\"on\": true}, \"tags\": [\"a\", \"b\"]}\n  }"
+    },
+    {
+      "name": "apply_order_is_the_request_order",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "zeta",
+            "value": 1
+          },
+          {
+            "name": "alpha",
+            "value": 2
+          },
+          {
+            "name": "mid",
+            "value": 3
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"zeta\": 1,\n    \"alpha\": 2,\n    \"mid\": 3\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"zeta\": 1,\n    \"alpha\": 2,\n    \"mid\": 3\n  }"
+    },
+    {
+      "name": "apply_text_with_a_space",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_title",
+            "value": "hello world"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_title\": \"hello world\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_title\": \"hello world\"\n  }"
+    },
+    {
+      "name": "apply_text_with_single_quotes",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_title",
+            "value": "it's"
+          },
+          {
+            "name": "app_edge",
+            "value": "'start and end'"
+          },
+          {
+            "name": "app_only",
+            "value": "'"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_title\": \"it'\\''s\",\n    \"app_edge\": \"'\\''start and end'\\''\",\n    \"app_only\": \"'\\''\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_title\": \"it's\",\n    \"app_edge\": \"'start and end'\",\n    \"app_only\": \"'\"\n  }"
+    },
+    {
+      "name": "apply_text_with_dollar_and_backtick",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_path",
+            "value": "$HOME/bin"
+          },
+          {
+            "name": "app_cmd",
+            "value": "`id`"
+          },
+          {
+            "name": "app_sub",
+            "value": "$(id)"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_path\": \"$HOME/bin\",\n    \"app_cmd\": \"`id`\",\n    \"app_sub\": \"$(id)\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_path\": \"$HOME/bin\",\n    \"app_cmd\": \"`id`\",\n    \"app_sub\": \"$(id)\"\n  }"
+    },
+    {
+      "name": "apply_text_with_double_quote_and_backslash",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_json",
+            "value": "{\"a\": \"b\"}"
+          },
+          {
+            "name": "app_win",
+            "value": "C:\\temp\\x"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_json\": \"{\\\"a\\\": \\\"b\\\"}\",\n    \"app_win\": \"C:\\\\temp\\\\x\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_json\": \"{\\\"a\\\": \\\"b\\\"}\",\n    \"app_win\": \"C:\\\\temp\\\\x\"\n  }"
+    },
+    {
+      "name": "apply_text_with_newline_and_tab",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_motd",
+            "value": "line one\nline two\n"
+          },
+          {
+            "name": "app_cols",
+            "value": "a\tb\r\n"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_motd\": \"line one\\nline two\\n\",\n    \"app_cols\": \"a\\tb\\r\\n\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_motd\": \"line one\\nline two\\n\",\n    \"app_cols\": \"a\\tb\\r\\n\"\n  }"
+    },
+    {
+      "name": "apply_text_with_control_characters",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_ctl",
+            "value": "a\u0001b\u001fcd\be\ff"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_ctl\": \"a\\u0001b\\u001fcd\\be\\ff\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_ctl\": \"a\\u0001b\\u001fcd\\be\\ff\"\n  }"
+    },
+    {
+      "name": "apply_text_non_ascii",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_name",
+            "value": "café"
+          },
+          {
+            "name": "app_cjk",
+            "value": "日本語"
+          },
+          {
+            "name": "app_emoji",
+            "value": "ok 😀"
+          },
+          {
+            "name": "app_sep",
+            "value": "a b"
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_name\": \"café\",\n    \"app_cjk\": \"日本語\",\n    \"app_emoji\": \"ok 😀\",\n    \"app_sep\": \"a b\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_name\": \"café\",\n    \"app_cjk\": \"日本語\",\n    \"app_emoji\": \"ok 😀\",\n    \"app_sep\": \"a b\"\n  }"
+    },
+    {
+      "name": "apply_empty_text",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_empty",
+            "value": ""
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_empty\": \"\"\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_empty\": \"\"\n  }"
+    },
+    {
+      "name": "apply_text_in_a_list",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_args",
+            "value": [
+              "--name",
+              "a b",
+              "it's",
+              "$x"
+            ]
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_args\": [\"--name\", \"a b\", \"it'\\''s\", \"$x\"]\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_args\": [\"--name\", \"a b\", \"it's\", \"$x\"]\n  }"
+    },
+    {
+      "name": "check_all_path_characters",
+      "input": {
+        "mode": "check",
+        "inventory": "inventories/prod@eu+1=a/hosts_v2.yml",
+        "hosts": [
+          "web-01",
+          "web-02"
+        ],
+        "vars": [
+          {
+            "name": "app_a",
+            "value": 1
+          }
+        ],
+        "playbook": "playbooks/a.b-c_d/Main+x@y=z.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "--check",
+        "--diff",
+        "-i",
+        "inventories/prod@eu+1=a/hosts_v2.yml",
+        "--limit",
+        "web-01,web-02",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/a.b-c_d/Main+x@y=z.yml"
+      ],
+      "display": "ansible-playbook --check --diff \\\n  -i inventories/prod@eu+1=a/hosts_v2.yml \\\n  --limit web-01,web-02 \\\n  -e '{\n    \"app_a\": 1\n  }' \\\n  playbooks/a.b-c_d/Main+x@y=z.yml",
+      "vars_file": "{\n    \"app_a\": 1\n  }"
+    },
+    {
+      "name": "apply_host_names_with_dots",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-01.example.test",
+          "db_01",
+          "A1"
+        ],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-01.example.test,db_01,A1",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-01.example.test,db_01,A1 \\\n  playbooks/app/update.yml"
+    },
+    {
+      "name": "apply_long_host_list",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [
+          "web-001.example.test",
+          "web-002.example.test",
+          "web-003.example.test",
+          "web-004.example.test",
+          "web-005.example.test",
+          "web-006.example.test",
+          "web-007.example.test",
+          "web-008.example.test",
+          "web-009.example.test",
+          "web-010.example.test",
+          "web-011.example.test",
+          "web-012.example.test",
+          "web-013.example.test",
+          "web-014.example.test",
+          "web-015.example.test",
+          "web-016.example.test",
+          "web-017.example.test",
+          "web-018.example.test",
+          "web-019.example.test",
+          "web-020.example.test",
+          "web-021.example.test",
+          "web-022.example.test",
+          "web-023.example.test",
+          "web-024.example.test",
+          "web-025.example.test",
+          "web-026.example.test",
+          "web-027.example.test",
+          "web-028.example.test",
+          "web-029.example.test",
+          "web-030.example.test",
+          "web-031.example.test",
+          "web-032.example.test",
+          "web-033.example.test",
+          "web-034.example.test",
+          "web-035.example.test",
+          "web-036.example.test",
+          "web-037.example.test",
+          "web-038.example.test",
+          "web-039.example.test",
+          "web-040.example.test",
+          "web-041.example.test",
+          "web-042.example.test",
+          "web-043.example.test",
+          "web-044.example.test",
+          "web-045.example.test",
+          "web-046.example.test",
+          "web-047.example.test",
+          "web-048.example.test",
+          "web-049.example.test",
+          "web-050.example.test",
+          "web-051.example.test",
+          "web-052.example.test",
+          "web-053.example.test",
+          "web-054.example.test",
+          "web-055.example.test",
+          "web-056.example.test",
+          "web-057.example.test",
+          "web-058.example.test",
+          "web-059.example.test",
+          "web-060.example.test",
+          "hxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        ],
+        "vars": [
+          {
+            "name": "app_build",
+            "value": true
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "argv": [
+        "-i",
+        "inventories/production/hosts.yml",
+        "--limit",
+        "web-001.example.test,web-002.example.test,web-003.example.test,web-004.example.test,web-005.example.test,web-006.example.test,web-007.example.test,web-008.example.test,web-009.example.test,web-010.example.test,web-011.example.test,web-012.example.test,web-013.example.test,web-014.example.test,web-015.example.test,web-016.example.test,web-017.example.test,web-018.example.test,web-019.example.test,web-020.example.test,web-021.example.test,web-022.example.test,web-023.example.test,web-024.example.test,web-025.example.test,web-026.example.test,web-027.example.test,web-028.example.test,web-029.example.test,web-030.example.test,web-031.example.test,web-032.example.test,web-033.example.test,web-034.example.test,web-035.example.test,web-036.example.test,web-037.example.test,web-038.example.test,web-039.example.test,web-040.example.test,web-041.example.test,web-042.example.test,web-043.example.test,web-044.example.test,web-045.example.test,web-046.example.test,web-047.example.test,web-048.example.test,web-049.example.test,web-050.example.test,web-051.example.test,web-052.example.test,web-053.example.test,web-054.example.test,web-055.example.test,web-056.example.test,web-057.example.test,web-058.example.test,web-059.example.test,web-060.example.test,hxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "--extra-vars",
+        "@/run/pupitre/private/vars.json",
+        "--extra-vars",
+        "@/run/pupitre/private/pupitre.json",
+        "playbooks/app/update.yml"
+      ],
+      "display": "ansible-playbook \\\n  -i inventories/production/hosts.yml \\\n  --limit web-001.example.test,web-002.example.test,web-003.example.test,web-004.example.test,web-005.example.test,web-006.example.test,web-007.example.test,web-008.example.test,web-009.example.test,web-010.example.test,web-011.example.test,web-012.example.test,web-013.example.test,web-014.example.test,web-015.example.test,web-016.example.test,web-017.example.test,web-018.example.test,web-019.example.test,web-020.example.test,web-021.example.test,web-022.example.test,web-023.example.test,web-024.example.test,web-025.example.test,web-026.example.test,web-027.example.test,web-028.example.test,web-029.example.test,web-030.example.test,web-031.example.test,web-032.example.test,web-033.example.test,web-034.example.test,web-035.example.test,web-036.example.test,web-037.example.test,web-038.example.test,web-039.example.test,web-040.example.test,web-041.example.test,web-042.example.test,web-043.example.test,web-044.example.test,web-045.example.test,web-046.example.test,web-047.example.test,web-048.example.test,web-049.example.test,web-050.example.test,web-051.example.test,web-052.example.test,web-053.example.test,web-054.example.test,web-055.example.test,web-056.example.test,web-057.example.test,web-058.example.test,web-059.example.test,web-060.example.test,hxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \\\n  -e '{\n    \"app_build\": true\n  }' \\\n  playbooks/app/update.yml",
+      "vars_file": "{\n    \"app_build\": true\n  }"
+    }
+  ],
+  "zero_host": [
+    {
+      "name": "zero_apply_with_a_value",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [],
+        "vars": [
+          {
+            "name": "app_build",
+            "value": true
+          }
+        ],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "display": "# ansible-playbook \\\n#   -i inventories/production/hosts.yml \\\n#   select at least one host\n#   -e '{\n#     \"app_build\": true\n#   }' \\\n#   playbooks/app/update.yml"
+    },
+    {
+      "name": "zero_check_no_vars",
+      "input": {
+        "mode": "check",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "display": "# ansible-playbook --check --diff \\\n#   -i inventories/production/hosts.yml \\\n#   select at least one host\n#   playbooks/app/update.yml"
+    },
+    {
+      "name": "zero_apply_no_vars",
+      "input": {
+        "mode": "apply",
+        "inventory": "inventories/production/hosts.yml",
+        "hosts": [],
+        "vars": [],
+        "playbook": "playbooks/app/update.yml",
+        "private_dir": "/run/pupitre/private"
+      },
+      "display": "# ansible-playbook \\\n#   -i inventories/production/hosts.yml \\\n#   select at least one host\n#   playbooks/app/update.yml"
+    }
+  ]
+}

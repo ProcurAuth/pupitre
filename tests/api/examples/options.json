@@ -1,0 +1,32 @@
+{
+  "options": [
+    {
+      "section": "defaults",
+      "key": "forks",
+      "type": "integer",
+      "choices": null,
+      "default": "5",
+      "meaning": "Maximum number of forks Ansible will use to execute tasks on target hosts.",
+      "value": "5",
+      "set": true,
+      "source": "file",
+      "file": "ansible.cfg",
+      "line": 4,
+      "forced": false,
+      "why": null,
+      "permitted": true,
+      "in_effect": true
+    }
+  ],
+  "connection": [
+    {
+      "host": "web-01",
+      "user": "deploy",
+      "user_source": {
+        "file": "inventories/production/group_vars/all.yml",
+        "line": 2
+      },
+      "key": "the key of the run"
+    }
+  ]
+}

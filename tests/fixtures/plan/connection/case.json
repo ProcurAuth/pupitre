@@ -1,0 +1,17 @@
+{
+  "inventory": "inventories/production/hosts.yml",
+  "playbook": "playbooks/site.yml",
+  "selected": [
+    "h-hostvar",
+    "h-groupvar",
+    "h-playuser",
+    "h-cfguser",
+    "h-mixed",
+    "h-conflict",
+    "h-local-var",
+    "h-local-play",
+    "h-wins"
+  ],
+  "values": {},
+  "extra": {}
+}

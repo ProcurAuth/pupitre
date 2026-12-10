@@ -1,18 +1,18 @@
 # Pupitre specification, part 6: configuration
 
-This part uses ASD-STE100 Simplified Technical English. Part 1 gives the rules of the document. The paragraphs 6.1 to 6.25 keep the numbers of the engine paragraphs of Hune. So the comments of the crate `hclconf` cite them.
+This part uses ASD-STE100 Simplified Technical English. Part 1 gives the rules of the document.
 
 ## 6. Configuration
 
 ### 6.1 One file, one source
 
-Pupitre reads its configuration from one HCL file. Each command that needs a configuration takes `--config <path>` (short form `-c`). The path is absolute. There is no default path. `version`, `help` and `print-reference` read no configuration. `copy-store` takes `--from` and `--to` (6.24).
+Pupitre reads its configuration from one HCL file. Each command that needs a configuration takes `--config <path>` (short form `-c`). The path is absolute. There is no default path. `version`, `help` and `print-reference` read no configuration.
 
 The file is the only source of the configuration. Pupitre reads an environment variable only when an attribute of the file names it with `_env` (6.5). It reads a file other than the configuration file only when a key names it. It reads the file one time, at start, into one typed structure. A change of the file has an effect only after a restart.
 
 The engine is the crate `hclconf` of the workspace, with its `PROVENANCE` file. It has three built-in behaviours:
 
-1. A duration has exactly one integer and one unit (6.4).
+1. A duration has exactly one whole number and one time suffix (6.4).
 2. A block can depend on a mode key, as an attribute can.
 3. A boolean key can be a mode key.
 
@@ -21,39 +21,39 @@ The engine is the crate `hclconf` of the workspace, with its `PROVENANCE` file. 
 | Rule | What Pupitre does |
 |---|---|
 | 1. Closed schema | An unknown block, an unknown attribute, a duplicate attribute, a duplicate block and a duplicate label stop the start. |
-| 2. Fail-fast | Each configuration error stops the program before it opens a port. The message names the key, the expected type or range, and the value (6.14). |
+| 2. Fail-fast | Each configuration error stops the program before it opens a port. The message names the key, the expected type or range, and the value (6.16). |
 | 3. No coercion | Pupitre never changes a value. The text `"5"` is not the integer `5`. A value out of range stops the start. |
 | 4. Typed once | Only the module `crates/pupitre/src/config/` uses `hclconf`. It builds one typed `Config`. The rest of the code reads only this structure. |
-| 5. Single source | `main` captures and clears the environment first (6.23). Only `crates/hclconf/src/env.rs` reads the environment. No dependency reads `OTEL_*`, a proxy variable or a CA store variable. The child of a run gets an explicit environment (4.18). |
+| 5. Single source | `main` captures and clears the environment first (6.25). Only `crates/hclconf/src/env.rs` reads the environment. No dependency reads `OTEL_*`, a proxy variable or a CA store variable. The child of a run gets an explicit environment (4.19). |
 | 6. `_env` and `_file` | Exactly one form for each key. A secret accepts only `_env` and `_file` (6.5). |
-| 7. Documented defaults | The keys whose description in the reference gives a default can be absent. Each other key that applies is necessary. The reference document comes from the table of keys (6.21). |
-| 8. Effective configuration | `print-config` prints the value and the source of each key, with the secrets hidden. `serve` writes the same lines in its start log (6.20, 6.22). |
-| 9. Contradictions | Two keys that contradict each other stop the start (6.14). |
+| 7. Documented defaults | A key with a default can be absent. Each other key that applies is necessary. The reference document comes from the table of keys (6.7, 6.23). |
+| 8. Effective configuration | `print-config` prints the value and the source of each key, with the secrets hidden. `serve` writes the same lines in its start log (6.22, 6.24). |
+| 9. Contradictions | Two keys that contradict each other stop the start (6.16). |
 
-A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples: `server.listen`, `storage.backend`, `access.mode`, `runner.enabled`, `runner.max_hosts` and `runner.check_max_age`. A key that only bounds a resource can have a default.
+A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples: `server.listen`, `storage.volume.path`, `access.mode`, `runner.enabled` and `runner.max_hosts`. A key that only bounds a resource can have a default.
 
 ### 6.3 Syntax of the file
 
 The file is a subset of HCL:
 
-- Blocks, labelled blocks (`playbook "deploy-relay" { }`) and attributes (`name = value`). A labelled block can hold one level of labelled blocks: `command "<id>" { param "<name>" { } }`.
+- Blocks, one labelled block and attributes (`name = value`). The labelled block is `volume "web" { }` in the block `storage`. It holds attributes only.
 - Values are literals only: a text in double quotes, a whole number, `true`, `false`, or a list in brackets.
-- A text has the escapes `\"`, `\\`, `\n`, `\r`, `\t` and `\uXXXX`. A text ends on its line.
+- A text has the escapes `\"`, `\\`, `\n`, `\r`, `\t`, `\uXXXX` and `\UXXXXXXXX`. A text ends on its line.
 - Comments start with `#` or `//`, or sit between `/*` and `*/`.
 - The engine refuses expressions, operators, functions, variables, templates, heredocs, objects and `null`.
 
-A syntax error and a duplicate attribute stop the check at once. Each other error is in the list, in the order of the file (6.25).
+A syntax error and a duplicate attribute stop the check at once. Each other error is in the list, in the order of the file (6.28).
 
 ### 6.4 Values
 
 | Kind | Syntax | Examples | Refused |
 |---|---|---|---|
-| Duration | A text with one whole number and one unit: `ms`, `s`, `m` or `h`. No sign, no fraction, no space, no zero at the start except `0`. | `"500ms"`, `"30s"`, `"5m"`, `"2h"` | `"1m30s"`, `"1.5s"`, `"30"`, `30`, `"1d"` |
-| Size | A whole number of bytes, with no unit | `1048576` | `"1MiB"`, `"1048576"` |
+| Duration | A text with one whole number and one time suffix: `ms`, `s`, `m` or `h`. No sign, no fraction, no space, no zero at the start except `0`. | `"500ms"`, `"30s"`, `"5m"`, `"2h"` | `"1m30s"`, `"1.5s"`, `"30"`, `30`, `"1d"` |
+| Size | A whole number of bytes, with no suffix | `1048576` | `"1MiB"`, `"1048576"` |
 | Integer | A whole number in decimal, with no sign, no zero at the start, no fraction and no exponent | `16`, `0` | `16.0`, `"16"`, `+16`, `016` |
 | Boolean | `true` or `false` | `true` | `"true"`, `1`, `yes` |
 | Text | A text in double quotes | `"deploy"` | `deploy` |
-| List | Texts in brackets with commas | `["soft", "hard"]` | |
+| List | Texts or whole numbers in brackets with commas | `["soft", "hard"]`, `[22, 2222]` | |
 
 `access.identity.max_age` and `access.identity.clock_skew` are whole numbers of seconds: `"1500ms"` stops the start.
 
@@ -71,63 +71,220 @@ The rules:
 - A secret accepts only E and F. A secret in clear text stops the start, also together with another form. The error never shows the value.
 - A variable that is not set, or that is empty, stops the start. A value that starts or ends with a space or a line end stops the start. A value that is not UTF-8 stops the start.
 - A file that Pupitre cannot read stops the start. An empty file, a content that is not UTF-8, a content of more than 65,536 bytes, or a byte order mark also stops the start.
-- A variable name has `A-Z`, `a-z`, `0-9` and `_`, and does not start with a digit. The names `SSL_CERT_FILE` and `SSL_CERT_DIR` stop the start (6.23).
+- A variable name has `A-Z`, `a-z`, `0-9` and `_`, and does not start with a digit. The names `SSL_CERT_FILE` and `SSL_CERT_DIR` stop the start (6.25).
 - The error gives the attribute and the variable or the path, never the value.
 
-| Key | Forms | Secret |
-|---|---|---|
-| `storage.secret_key` | E, F | yes |
-| `storage.postgres.user` | V, E, F | no |
-| `storage.postgres.password` | E, F | yes |
-| `access.identity.public_keys` | V, E, F | no |
-| `access.pdp.url` | V, E, F | no |
-| `access.pdp.token` | E, F | yes |
-| `telemetry.otlp_endpoint` | V, E, F | no |
-
-Each other key accepts only the form V.
+The column Forms of 6.8 to 6.14 gives the forms of each key. A key that has only the form V accepts no `_env` and no `_file`.
 
 ### 6.6 Paths
 
-- A path has 1 to 4,096 bytes and no NUL byte. It is absolute.
-- Each path of a key is canonical: no `.` or `..` segment, no repeated `/` and no `/` at the end. Stage 2 checks it (6.13).
-- A CA file, a schema file and a `_file` value are regular files. Pupitre opens their last part with `O_NOFOLLOW`.
+- A path has 1 to 4,096 bytes and no NUL byte.
+- Each path of a key is absolute and canonical: no `.` or `..` segment, no repeated `/` and no `/` at the end. Stage 2 checks it (6.15).
+- A relative path of a key (`storage.volume.inventories_dir`, `storage.volume.playbooks_dir` and each item of `storage.volume.excluded_dirs`) has no `/` at the start. It has no `.` segment, no `..` segment, no empty segment and no `/` at the end. It names a place below the root of the volume.
+- A CA file and a `_file` value are regular files. Pupitre opens their last part with `O_NOFOLLOW`.
 
 ### 6.7 The table of keys
 
-The table of keys is `crates/pupitre/src/config/keys.rs`. Each key has a path, a type with its range, its forms, the rule of the modes, a reference value and a description. The engine checks the file against it (stage 1), and `print-reference` writes the reference files from it (6.21).
+The table of keys is `crates/pupitre/src/config/keys.rs`. Each key has a path, a type with its range, its forms, the rule of the modes, a reference value and a description. The engine checks the file against it (stage 1), and `print-reference` writes the reference files from it (6.23).
 
-- A key that applies is necessary, except a key whose description gives a default. A key that does not apply is forbidden. So a key of a mode is necessary in that mode, and the file must not give it in another mode.
+- A key that applies is necessary, except a key that has a default. A key that does not apply is forbidden. So a key of a mode is necessary in that mode, and the file MUST NOT give it in another mode.
 - The default of a key applies only when the key applies. `print-config` shows it with the source `default`.
-- The document `docs/configuration-reference.md` lists each block and each key, with the columns Type and range, Secret, Forms, Necessary when, Forbidden when, Reference value and Description. It is part of this specification. A test of the crate `pupitre` compares it with the output of `print-reference --format markdown`.
+- The document `docs/configuration-reference.md` lists each block and each key. It comes from the table of keys, and a test of the crate `pupitre` compares it with the output of `print-reference --format markdown`.
+- A test of the crate `pupitre` compares each row of 6.8 to 6.14 with the table of keys.
+- Sections 6.8 to 6.14 give the keys by block. Each table has the header `| Key | Type and range | Default | Forms | Profile | Meaning |`. The reference document gives the same keys, ranges, defaults and forms.
+
+The columns of the tables have these rules:
+
+- **Default.** The value that applies when the key is absent. The value `none` means that the key has no default.
+- **Forms.** V, E and F of 6.5. A secret key has the forms E and F only.
+- **Profile.** `both` is the profile `volume` and the profile `postgres`. The other values name one profile (6.10, 6.18, 6.19).
+- **Last column.** One short line, with the section that uses the key. It also names the condition that makes a key necessary or forbidden.
+
+A range of a size is in bytes. A range of a duration uses the suffixes of 6.4.
 
 ### 6.8 The block `server`
 
-The block holds the two listeners (5.1), the base path (5.2), the list of the host names (7.4) and the limits (7.10). The reference document gives each key.
+The block holds the two listeners (5.1), the base path (5.2), the host names (7.4) and the limits of the HTTP server (7.10).
 
-`server.allowed_hosts` is a closed list of the values of `Host` that the main listener serves (7.4). It is optional when `server.listen` is a loopback address, and necessary for any other address.
+`server.allowed_hosts` is a closed list of the values of `Host` that the main listener serves (7.4). It is optional when `server.listen` is a loopback address, and necessary for any other address. The default list is `localhost`, `127.0.0.1`, `[::1]` and the address of `server.listen`. It applies only to a loopback address.
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `server.listen` | IP address and port, canonical form | none | V | both | The main listener (5.1). |
+| `server.ops_listen` | IP address and port, canonical form; the port is not the port of `server.listen` | none | V | both | The ops listener (5.27). |
+| `server.base_path` | text of 1 to 128 bytes, no control character; `/`, or a path that starts and ends with `/` | none | V | both | The prefix of the routes of the main listener (5.2). |
+| `server.allowed_hosts` | list of 1 to 32 texts of 1 to 261 bytes, no space, no control character | loopback list | V | both | The `Host` values that the main listener serves; a request with another `Host` gets the code `misdirected_request` (5.4, 7.4). Necessary when `server.listen` is not a loopback address. |
+| `server.max_connections` | integer 16 to 65536 | `1024` | V | both | The most open connections of the main listener (7.10). |
+| `server.idle_timeout` | duration `1s` to `10m` | `75s` | V | both | Pupitre closes a kept connection that is idle for this time (7.10). |
+| `server.shutdown_grace` | duration `5s` to `10m` | `30s` | V | both | The longest graceful stop (7.10). |
+| `server.header_read_timeout` | duration `1s` to `1m` | `10s` | V | both | The longest read of the request line and the headers (7.10). |
+| `server.body_read_timeout` | duration `1s` to `5m` | `30s` | V | both | The longest read of a body (7.10). |
+| `server.max_request_bytes` | size 65536 to 16777216 | `1048576` | V | both | The largest request body (7.10). |
+| `server.max_inflight_bodies` | integer 1 to 4096 | `64` | V | both | The most request bodies in flight at one time (7.10). |
+| `server.max_page_items` | integer 1 to 1000 | `200` | V | both | The most items of one list page (5.6). |
 
 ### 6.9 The blocks `log` and `telemetry`
 
-`log.level` sets the lowest level of the log (6.26). `telemetry.enabled` turns the export of the spans on (6.29). With `telemetry.enabled = true`, the keys of the endpoint are necessary. Pupitre sets each value of the OpenTelemetry export from the file, never from an `OTEL_*` variable.
+`log.level` sets the lowest level of the log (6.29). `telemetry.enabled` turns the export of the spans on (6.32). With `telemetry.enabled = true`, the keys of the endpoint are necessary. Pupitre sets each value of the OpenTelemetry export from the file, never from an `OTEL_*` variable. With `telemetry.enabled = false`, the other keys of the block are forbidden.
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `log.level` | `error`, `warn`, `info` or `debug` | none | V | both | The lowest level that Pupitre writes (6.29). |
+| `telemetry.enabled` | boolean | none | V | both | The value `true` exports the spans with OTLP (6.32). |
+| `telemetry.otlp_endpoint` | URL of 1 to 2048 bytes, scheme `http` or `https`, host, optional port, no path | none | V, E, F | both | Pupitre sends to `<endpoint>/v1/traces`. Necessary when `telemetry.enabled = true`. |
+| `telemetry.ca_file` | absolute path | none | V | both | A PEM file of CA certificates. Necessary for an `https` endpoint, forbidden for an `http` endpoint. |
+| `telemetry.service_name` | text of 1 to 64 printable ASCII characters | none | V | both | The resource attribute `service.name`. Necessary when `telemetry.enabled = true`. |
+| `telemetry.export_interval` | duration `1s` to `5m` | none | V | both | The period of the export. Necessary when `telemetry.enabled = true`. |
+| `telemetry.max_queued_spans` | integer 1 to 1000000 | `2048` | V | both | The most spans that wait for the export (6.32). |
 
 ### 6.10 The block `storage`
 
-`storage.backend` chooses the backend: `files` (2.31) or `postgres` (2.36). The block of the other backend is forbidden. `storage.secret_key` is necessary for both backends (2.26). With `storage.postgres.sslmode = "verify-full"`, the block `storage.postgres.tls` is necessary. With `disable`, it is forbidden.
+The profile follows from the block that is present. The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`. Both blocks, or none, stop the start (6.16). `print-config` prints the line `storage.profile = volume (derived)` or `storage.profile = postgres (derived)` (6.22).
+
+Exactly one block `storage.volume "<id>"` exists, in both profiles. Its label is the id of the volume (2.1). The keys `path` and `rescan_interval` exist only in the profile `volume`. The keys `inventories_dir`, `playbooks_dir`, `excluded_dirs` and `history_keep` exist in both profiles. In the profile `postgres`, one database holds one volume (2.19). A second volume needs a second database.
+
+`storage.secret_key` is necessary in both profiles (2.27). With `storage.postgres.sslmode = "verify-full"`, the block `storage.postgres.tls` is necessary. With `disable`, it is forbidden.
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `storage.secret_key` | text of 64 lower-case hexadecimal characters; secret | none | E, F | both | The secret key of the store (2.27). All instances of one store have the same key. |
+| `storage.volume.path` | absolute path | none | V | `volume` | The folder of the volume (2.16). |
+| `storage.volume.rescan_interval` | duration `1s` to `1h` | `5s` | V | `volume` | The period of the rescan for external changes (2.17). |
+| `storage.volume.inventories_dir` | relative path | none | V | both | The folder of the inventories (2.2). |
+| `storage.volume.playbooks_dir` | relative path | none | V | both | The folder of the playbooks (2.2). |
+| `storage.volume.excluded_dirs` | list of 0 to 16 relative paths, each one time; `[]` is permitted | none | V | both | The folders that Pupitre never reads, lists or copies (2.2, 2.7). |
+| `storage.volume.history_keep` | integer 1 to 10000 | `100` | V | both | The versions kept for each file (2.15). |
+| `storage.sqlite.path` | absolute path outside the volume; the parent folder exists | none | V | `volume` | The SQLite file of the run state (2.18). |
+| `storage.sqlite.max_bytes` | size 67108864 to 1099511627776 (64 MiB to 1 TiB) | `4294967296` | V | `volume` | The size at which Pupitre refuses a new run (2.18, 7.10). |
+| `storage.postgres.host` | host name or IP address, 1 to 253 bytes | none | V | `postgres` | The host of the PostgreSQL server. |
+| `storage.postgres.port` | integer 1 to 65535 | none | V | `postgres` | The port of the PostgreSQL server. |
+| `storage.postgres.database` | text of 1 to 63 bytes | none | V | `postgres` | The name of the database. It holds one volume and serves only Pupitre (2.19, 7.2). |
+| `storage.postgres.user` | text of 1 to 63 bytes | none | V, E, F | `postgres` | The name of the account. |
+| `storage.postgres.password` | text of 1 to 1024 bytes; secret | none | E, F | `postgres` | The password of the account. |
+| `storage.postgres.sslmode` | `verify-full` or `disable` | none | V | `postgres` | The value `verify-full` checks the certificate and the name. |
+| `storage.postgres.tls.ca_file` | absolute path | none | V | `postgres` | A PEM file of CA certificates. Necessary with `verify-full`. |
+| `storage.postgres.tls.server_name` | DNS name of 1 to 253 bytes | none | V | `postgres` | The name that the certificate MUST hold. Necessary with `verify-full`. |
+| `storage.postgres.max_connections` | integer 2 to 64 | `8` | V | `postgres` | The size of the connection pool (2.19). |
+| `storage.postgres.connect_timeout` | duration `1s` to `1m` | `5s` | V | `postgres` | The longest wait for a connection (2.19). |
+| `storage.postgres.statement_timeout` | duration `100ms` to `1m` | `10s` | V | `postgres` | The longest statement (2.19). |
+| `storage.postgres.poll_interval` | duration `1s` to `5m` | `5s` | V | `postgres` | The period of the poll for changes of the files (2.19). |
 
 ### 6.11 The block `access`
 
 `access.mode` is `open` or `authzen` (3.2). It has no default. With `authzen`, the blocks `access.identity` and `access.pdp` are necessary, and the keys `access.options_max_questions` and `access.options_page_items` apply. With `open`, they are forbidden.
 
-### 6.12 The blocks `runner`, `limits`, `schema`, `playbook` and `command`
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `access.mode` | `open` or `authzen` | none | V | both | The access mode (3.2). The mode `open` writes a warning at each start (6.17). |
+| `access.identity.header` | token characters of RFC 9110, 1 to 64 bytes; not a reserved header | none | V | both | The name of the header that holds the identity token (3.4). |
+| `access.identity.issuer` | text of 1 to 1024 bytes | none | V | both | The value that the claim `iss` MUST have (3.4). |
+| `access.identity.audience` | text of 1 to 256 bytes | none | V | both | The service id (3.6). |
+| `access.identity.public_keys` | PEM text or a JWK Set with 1 to 16 keys, up to 65536 bytes | none | V, E, F | both | The public keys of the edge (3.4). |
+| `access.identity.max_age` | duration `1s` to `24h`, whole seconds | none | V | both | The longest life of a token (3.4). |
+| `access.identity.clock_skew` | duration `0s` to `5m`, whole seconds | none | V | both | The skew that applies to `iat`, `exp` and `nbf` (3.4). |
+| `access.pdp.url` | URL of 1 to 2048 bytes, scheme `http` or `https`, host, optional port and path | none | V, E, F | both | The address of the PDP (3.5). |
+| `access.pdp.token` | text of 1 to 4096 bytes, no space; secret | none | E, F | both | The credential of Pupitre at the PDP (3.5). |
+| `access.pdp.ca_file` | absolute path | none | V | both | A PEM file of CA certificates. Necessary when `access.pdp.plain_http = false`. Forbidden when `access.pdp.plain_http = true`. |
+| `access.pdp.plain_http` | boolean | none | V | both | The value `true` accepts an `http` URL, with a warning (6.17). It MUST agree with the scheme of `access.pdp.url` (C7). |
+| `access.pdp.timeout` | duration `10ms` to `1m` | none | V | both | The longest wait for the PDP (3.18). |
+| `access.pdp.cache_ttl` | duration `0s` to `1h` | none | V | both | The longest life of a kept answer (3.17). |
+| `access.pdp.max_connections` | integer 1 to 32 | none | V | both | The most requests to the PDP at one time (3.5). |
+| `access.pdp.cache_entries` | integer 1 to 1000000 | `16384` | V | both | The most kept answers (3.17). |
+| `access.options_max_questions` | integer 1 to 10000 | `200` | V | both | The most questions of one list request or options request (3.15, 3.16). |
+| `access.options_page_items` | integer 1 to 50 | `50` | V | both | The most items of one page of the options route (3.16). |
 
-- `runner.enabled` turns the runs on (3.3, 4.1). With `true`, `runner.execute`, `runner.check_max_age` and `runner.max_hosts` are necessary. The key `runner.allow_apply_in_open_mode` is necessary in the mode `open` and forbidden in the mode `authzen` (3.22).
-- With `runner.execute = true`, the keys of the runner node are necessary: `work_dir`, `secrets_dir`, `ansible_playbook`, `path`, `ssh_user`, `ssh_key_file`, `known_hosts_file` and `run_timeout`. With `runner.execute = false`, they are forbidden.
-- The block `limits` and each of its keys are optional (2.42).
-- `schema "<id>"`: 0 to 256 blocks. `path` names the schema file (2.11).
-- `playbook "<id>"`: 0 to 256 blocks. `kind` is `deploy`, `render`, `status` or `command`. `path` is the playbook file (4.2).
-- `command "<id>"`: 0 to 256 blocks, with `label`, `playbook`, `target`, `check`, and 0 to 16 blocks `param "<name>"` (4.32). A block `param` has `label`, `type` and `required`. Its type gives its other keys: `min` and `max` for `text` and `integer`, `min_duration` and `max_duration` for `duration`, `choices` for `choice`, and none for `boolean` (4.33).
+### 6.12 The block `runner`
 
-### 6.13 Stage 2: the checks of the values
+`runner.enabled` turns the runs on (3.3, 4.1). With `true`, these keys apply to each instance: `runner.execute`, `runner.max_hosts`, `runner.max_parallel`, `runner.forks`, `runner.run_timeout`, `runner.ssh_ports`, `runner.ssh_sign_timeout`, `runner.signer_lost_grace`, `runner.key_types`, `runner.key_rsa_min_bits`, `runner.stored_key_max_age`, `runner.key_require_passphrase`, `runner.key_min_kdf_rounds`, `runner.server_key_store` and `runner.browser_key_store`. In the profile `postgres`, `runner.input_ttl` also applies to each instance. Each instance MUST have the same values for these keys. Pupitre does not compare the values of two instances.
+
+The key `runner.allow_apply_in_open_mode` is necessary in the mode `open` with `runner.enabled = true`. It is forbidden in the mode `authzen` (C13) and with `runner.enabled = false` (3.22).
+
+Each instance runs the helper (10.3). So with `runner.enabled = true`, these keys are keys of each instance: `runner.work_dir`, `runner.ansible_python`, `runner.path`, `runner.sandbox`, `runner.sandbox_read_paths`, `runner.collections_paths`, `runner.cgroup`, `runner.run_max_pids`, `runner.run_max_memory` and the block `runner.plan`. The block `runner.plan` is optional, and each of its keys is optional.
+
+The other keys are the keys of the runner node. With `runner.execute = true`, they are necessary or optional as the table says. With `runner.execute = false`, they are forbidden.
+
+The keys `runner.lease_ttl` and `runner.input_ttl` exist only in the profile `postgres`. With the profile `volume`, the one instance is the runner node: `runner.execute` MUST be `true` when `runner.enabled = true` (C2).
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `runner.enabled` | boolean | none | V | both | The value `true` serves the runs (3.3, 4.1). The value `false` serves no run and gives no run action to the PDP. |
+| `runner.execute` | boolean | none | V | both | The value `true` makes this instance able to be the runner node (4.1, 4.7). Necessary when `runner.enabled = true`. |
+| `runner.allow_apply_in_open_mode` | boolean | none | V | both | The value `true` lets an Apply, and a Check that holds hosts, run in the mode `open` (3.22). |
+| `runner.max_hosts` | integer 1 to 1000 | none | V | both | The most hosts of one run (4.4). It is also the `max` of the ceiling `max_hosts` (3.11). |
+| `runner.max_parallel` | integer 1 to 64 | `1` | V | both | The most live runs at one time (4.6). |
+| `runner.runs_keep` | integer 10 to 1000000 | `1000` | V | both | The most final runs that the store keeps (2.22). |
+| `runner.work_dir` | absolute path | none | V | both | The folder of the runs (4.11). |
+| `runner.secrets_dir` | absolute path of 1 to 25 bytes | none | V | both | The base of the private folders of the runs (4.18). It MUST be on `tmpfs` or `ramfs` and outside `/dev/shm`. The length lets the path of a socket of the broker fit in 108 bytes (4.11, 4.22). |
+| `runner.ansible_playbook` | absolute path | none | V | both | The one program that the runner starts (4.21). It MUST be ansible-core 2.19 or later (7.8). |
+| `runner.ansible_python` | absolute path | none | V | both | The Python interpreter of ansible-core. It MUST be the path that `ansible-playbook --version` gives as `python version` (6.15). The helper uses it (10.3). |
+| `runner.path` | text of 1 to 4096 bytes, no space | none | V | both | The value of `PATH` for the child (4.19). |
+| `runner.known_hosts_file` | absolute path | none | V | both | The pinned host keys: one line for each host name, and no other line (4.22). |
+| `runner.run_timeout` | duration `1m` to `48h` | none | V | both | The longest run (4.30). |
+| `runner.forks` | integer 1 to 100 | `5` | V | both | The largest value of `forks` of a run (4.12). |
+| `runner.cancel_grace` | duration `1s` to `10m` | `30s` | V | both | The time between `SIGTERM` and `SIGKILL` (4.29). |
+| `runner.lease_ttl` | duration `5s` to `10m` | `30s` | V | `postgres` | The time to live of the runner lease (2.21, 4.7). |
+| `runner.input_ttl` | duration `10s` to `1h` | `2m` | V | `postgres` | The longest time that sealed inputs wait for the runner (2.25, 4.9). |
+| `runner.max_log_bytes` | size 65536 to 1073741824 | `16777216` | V | both | The most stored output bytes of one run (4.27). |
+| `runner.max_events` | integer 100 to 10000000 | `100000` | V | both | The most stored events of one run (4.27). |
+| `runner.max_event_bytes` | size 1024 to 1048576 | `65536` | V | both | The longest event line (4.25). A `stats` line has its own bound (4.27). |
+| `runner.sandbox` | `landlock` or `none` | none | V | both | The sandbox of the processes of a run (4.20). The value `none` gives the warning `runner.sandbox_none` (6.17). |
+| `runner.sandbox_read_paths` | list of 0 to 16 absolute paths, each one time | `[]` | V | both | More paths that the child can read and execute, for example the folder of a Python environment of Ansible (4.20). |
+| `runner.cgroup` | `delegated` or `none` | none | V | both | The run identity and the end of the processes of a run (4.21). |
+| `runner.run_max_pids` | integer 16 to 65536 | `1024` | V | both | The value of `pids.max` of each run with `runner.cgroup = "delegated"` (4.21). |
+| `runner.run_max_memory` | size 268435456 to 68719476736 | `4294967296` | V | both | The value of `memory.max` of each run with `runner.cgroup = "delegated"` (4.21). |
+| `runner.ssh_ports` | list of 1 to 16 integers from 1 to 65535, each one time | `[22]` | V | both | The SSH ports of the hosts. The port of each SSH host of a run MUST be in the list, else Pupitre refuses the run (4.4). The broker connects to these ports only (4.22). |
+| `runner.ssh_connect_timeout` | duration `1s` to `5m` | `10s` | V | both | The longest TCP connection and key exchange of the broker to one host (4.22). |
+| `runner.ssh_kex_policy` | `prefer` or `require` | none | V | both | The key exchange methods of the broker (4.22). `require` offers only `mlkem768x25519-sha256`, so a host without it fails with the reason `kex`. `prefer` offers it first, then the classical methods. The record keeps the method of each host (4.35). Each runner node MUST have the same value. |
+| `runner.ssh_sign_timeout` | duration `5s` to `110s` | `60s` | V | both | The longest wait for one signature (4.23). |
+| `runner.signer_lost_grace` | duration `1m` to `1h` | `10m` | V | both | The time that a run waits while the relay is detached, before it stops (4.24, 4.29). |
+| `runner.collections_paths` | list of 0 to 8 absolute paths, each one time | none | V | both | The collections of Ansible (4.12). An empty list gives the collections of ansible-core only. |
+| `runner.key_types` | list of 1 to 4 of `ed25519`, `ecdsa-p256`, `ecdsa-p384`, `rsa`, each one time | none | V | both | The key types that Pupitre accepts (4.4, 11.2). Necessary when `runner.enabled = true`. |
+| `runner.key_rsa_min_bits` | integer 2048 to 4096 | none | V | both | The smallest RSA key (4.4, 11.2). Necessary when `runner.key_types` holds `rsa`, forbidden else (C12). |
+| `runner.stored_key_max_age` | duration `1h` to `8760h` (365 d) | none | V | both | The longest time that Pupitre accepts a stored key (5.25, 11.5). Necessary when `runner.server_key_store` or `runner.browser_key_store` is `true`, forbidden when both are `false` (C16). |
+| `runner.key_require_passphrase` | boolean | none | V | both | The value `true` makes the page refuse an OpenSSH key with the cipher `none`, pasted or from a file (11.2). The page checks it, not the server (7.13). Necessary when `runner.enabled = true`. |
+| `runner.key_min_kdf_rounds` | integer 16 to 1024 | none | V | both | The fewest `bcrypt` rounds of an OpenSSH key file with a cipher (11.2). The page checks it, not the server (7.13). It does not apply to a stored blob (11.5). Necessary when `runner.enabled = true`. |
+| `runner.server_key_store` | boolean | none | V | both | The value `true` lets the server keep stored keys in the place `server (encrypted)` (5.25, 11.6). The value `false` keeps no key on the server: the routes of 5.25 give `404 not_found`, and the actions `key.read` and `key.write` are not published (3.3). Necessary when `runner.enabled = true`. |
+| `runner.browser_key_store` | boolean | none | V | both | The value `true` lets the page keep stored keys in the place `this browser` (11.6). The value `false` keeps no key blob in the browser: the page deletes each such blob when it loads (11.6). Necessary when `runner.enabled = true`. |
+| `runner.plan.timeout` | duration `1s` to `10m` | `60s` | V | both | The time of one plan: the helper, then its resolution (10.23). |
+| `runner.plan.max_memory` | size 67108864 to 17179869184 | `1073741824` | V | both | The memory of one helper, as `RLIMIT_AS` (10.23). |
+| `runner.plan.max_bytes` | size 65536 to 268435456 | `8388608` | V | both | The canonical bytes of one outline and of one plan, and of each file of the helper (10.23). |
+| `runner.plan.max_files` | integer 1 to 100000 | `2000` | V | both | The files that one outline lists (10.23). |
+| `runner.plan.max_steps` | integer 1 to 100000 | `5000` | V | both | The steps of one outline (10.23). |
+| `runner.plan.max_uses_per_step` | integer 1 to 10000 | `256` | V | both | The uses of one step (10.6, 10.23). |
+
+### 6.13 The block `playbooks`
+
+The block `playbooks` is necessary when `runner.enabled = true`, and forbidden else. It holds the two closed lists of the analysis. The analysis refuses a task that uses a module or a lookup outside the lists (9.6). The runner refuses it again at run time (4.25).
+
+Each item of `playbooks.modules` has the form `<namespace>.<collection>.<module>`. Each item of `playbooks.lookups` is a short name or that full form. The argument check that ansible-core adds before a role needs no entry.
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `playbooks.modules` | list of 1 to 256 texts of 1 to 255 bytes, each one time | none | V | both | The modules that a task can use (9.6). |
+| `playbooks.lookups` | list of 0 to 64 texts of 1 to 255 bytes, each one time | none | V | both | The lookups that a task can use (9.6). An empty list refuses each lookup. |
+
+### 6.14 The block `limits`
+
+The block `limits` and each of its keys are optional. 7.10 gives the effect of each limit. The keys of the folder are checked at the scan of the volume (2.30). The keys of the Run variables are checked at the creation of a run (4.4).
+
+| Key | Type and range | Default | Forms | Profile | Meaning |
+|---|---|---|---|---|---|
+| `limits.max_volume_files` | integer 1 to 100000 | `20000` | V | both | The most files of the volume (2.30). |
+| `limits.max_volume_bytes` | size 1048576 to 17179869184 | `268435456` | V | both | The most bytes of the files of the volume (2.30). |
+| `limits.max_file_bytes` | size 1024 to 4194304 | `262144` | V | both | The most bytes of one file (2.30). |
+| `limits.max_file_depth` | integer 1 to 16 | `12` | V | both | The most segments of the path of a file (2.30). |
+| `limits.max_inventories` | integer 1 to 1024 | `64` | V | both | The most inventories of the volume (2.30). |
+| `limits.max_hosts_per_inventory` | integer 1 to 10000 | `1000` | V | both | The most hosts of one inventory (2.30). |
+| `limits.max_playbooks` | integer 1 to 4096 | `256` | V | both | The most playbooks of the volume (2.30). |
+| `limits.max_yaml_depth` | integer 1 to 64 | `32` | V | both | The most levels of the nodes of one YAML file (2.5). |
+| `limits.max_role_depth` | integer 1 to 32 | `8` | V | both | The most levels of the chain of roles of a pair (9.15). |
+| `limits.max_run_vars` | integer 1 to 1000 | `200` | V | both | The most Run variables in one run request (4.4). |
+| `limits.max_run_value_bytes` | size 64 to 65536 | `4096` | V | both | The most bytes of one typed value (4.4). |
+| `limits.max_run_vars_bytes` | size 1024 to 1048576 | `65536` | V | both | The most bytes of the variables file of a run (4.4, 4.14). |
+| `limits.max_stored_keys` | integer 1 to 1024 | `64` | V | both | The most stored keys on the server (2.24, 5.25). Forbidden when `runner.server_key_store` is not `true` (C15). |
+| `limits.max_signatures_per_host` | integer 1 to 64 | `16` | V | both | The most signatures of one host in one run (4.23). |
+
+### 6.15 Stage 2: the checks of the values
 
 Stage 2 runs after the table of keys. It checks what the table cannot express:
 
@@ -139,39 +296,97 @@ Stage 2 runs after the table of keys. It checks what the table cannot express:
 6. `access.identity.public_keys` is PEM text or a JWK Set with 1 to 16 keys of `Ed25519` or `ES256`.
 7. `access.identity.max_age` and `access.identity.clock_skew` are whole numbers of seconds.
 8. Each CA file is a regular file of 1 MiB at most, with 1 to 64 PEM blocks `CERTIFICATE` and no other text. Each block is an X.509 certificate.
-9. Each schema file is a regular file of 1 MiB at most that passes 2.11.
-10. Each label of a block `schema`, `playbook` and `command` follows its id rule (2.1). Each label of a block `param` follows the rule of a parameter name.
-11. `label` of a command and of a parameter has 1 to 64 characters. `playbook` of a command follows the id rule.
-12. The keys of a block `param` follow its type (6.12). `min` is not above `max`, and `min_duration` is not above `max_duration`. Each item of `choices` occurs one time.
-13. Each entry of `server.allowed_hosts` is a host name, an IPv4 address or an IPv6 address in brackets, with an optional port from 1 to 65535. An entry occurs one time. The key is necessary when `server.listen` is not a loopback address (7.4).
+9. Each entry of `server.allowed_hosts` is a host name, an IPv4 address or an IPv6 address in brackets, with an optional port from 1 to 65535. An entry occurs one time. The key is necessary when `server.listen` is not a loopback address (7.4).
+10. The label of the block `storage.volume` follows the rule of the volume id (2.1).
+11. `storage.volume.inventories_dir` and `storage.volume.playbooks_dir` follow the rule of the relative path (6.6). They are different, and neither one is inside the other.
+12. Each item of `storage.volume.excluded_dirs` follows the rule of the relative path (6.6), and occurs one time.
+13. Each item of `playbooks.modules` matches `^[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+$`. Each item of `playbooks.lookups` matches `^[a-z0-9_]+$` or that full form. An item occurs one time in its list.
+14. Each item of `runner.key_types`, `runner.ssh_ports`, `runner.collections_paths` and `runner.sandbox_read_paths` occurs one time. Each path of the two lists of paths is canonical.
 
-The runner node runs more checks at the start of `serve`, before it takes the lease `runner` (4.8, 7.8). They check the SSH key file, the known hosts file, the folder of the secrets on `tmpfs`, the work folder and the program `ansible-playbook`.
+`check-config` runs the three stages and reads no file of the volume. `serve` also runs the start checks of this section, before it opens a port. A failed start check stops the start, and the error names the key and the cause.
 
-The runner runs the program with `--version`, and the line `ansible-playbook [core X.Y.Z]` MUST show `core 2.19` or later. An older version stops the start. An output that the runner cannot read also stops the start. The error names the key `runner.ansible_playbook`, the expected range and the version found. A failure stops the start with the key and the cause.
+The start check of each profile:
 
-Each line of `runner.known_hosts_file` names a host by `<environment>.<host>`, not by its address (4.12). The runner does not check the names in the file. The operator removes the line of a host or an environment that is deleted (7.11).
+- `access.pdp.url`, `telemetry.otlp_endpoint` or `storage.postgres.host` names a host by a name, and a line `hosts` of `/etc/nsswitch.conf` holds a word other than `files` and `dns`. The error names the key and the word (4.20).
 
-### 6.14 Errors and contradictions
+Pupitre reads the file as glibc does. A line that starts with `#` is a comment. The name ends at a white space or `:`. An action in `[` and `]` is no word, and a `#` in a line is a word. Each line with the name `hosts` counts. The commands `import-volume` and `export-volume` of the profile `postgres` run this check too.
 
-An error has the form `<key>: <message> (line <n>)`. The key is in the form of `print-config`, for example `command "restart".param "grace".min`. The message gives the expected type or range, and the value, never a secret value.
+The start checks of the profile `volume`:
 
-Stage 3 checks the contradictions. Each one stops the start:
+- `storage.volume.path` exists and is a folder (2.16).
+- `inventories_dir` and `playbooks_dir` exist as folders inside the volume.
+- The volume is a folder mount. A single-file bind mount stops the start, because `rename` cannot replace it (2.16).
+- The parent folder of `storage.sqlite.path` exists and is a folder.
 
-| Id | Contradiction |
-|---|---|
-| C1 | `server.ops_listen` has the port of `server.listen`. |
-| C2 | `storage.backend = "files"` with `runner.enabled = true` and `runner.execute = false`. The backend `files` has one instance, so it is the runner node. |
-| C3 | A block `playbook` or `command` with `runner.enabled = false`. |
-| C4 | `playbook` of a command is not the id of a block `playbook` with the kind `command`. |
-| C5 | Two blocks `playbook` with the same `path`. |
-| C6 | One of `storage.files.path`, `storage.files.secrets_path`, `storage.files.runs_path`, `runner.work_dir` and `runner.secrets_dir` is inside another one. |
-| C7 | `access.pdp.plain_http` does not agree with the scheme of `access.pdp.url`. |
-| C8 | `telemetry.ca_file` is absent with an `https` endpoint, or present with an `http` endpoint. |
-| C9 | A key of a block `param` that its type does not take, or a key that its type needs and that is absent (6.12). |
-| C10 | Two schemas give one key path two kinds or two secret flags, or two schemas have the same `variable` or the same `group` (2.11). |
-| C11 | `access.mode = "authzen"` with `access.options_max_questions` below 8 and `runner.enabled = true`, or below 4 and `runner.enabled = false`. One item of the options route needs that many questions (3.16). |
+The start checks of the profile `postgres`:
 
-### 6.15 Warnings
+- The table `volumes` has no row with an id other than the label of `storage.volume`. The error names the key `storage.volume` and the id of the row (2.19).
+- An account other than the owner of the schema `pupitre` has the right `CREATE` on it or is a member of the owner. An object in the schema has another owner. Such an account has a right on a table of the schema. The schema holds a trigger, a policy or a rule that the base schema does not make. A superuser of PostgreSQL and an account with `CREATEROLE` are not such accounts (7.13). The error names the key `storage.postgres` and the account or the object (2.28).
+
+Each instance with `runner.enabled = true` runs start checks of the work folder and the sandbox, because it runs the helper (10.3). With `runner.sandbox = "landlock"`, they make a test rule set of Landlock. Then they start a test child: `sandbox-exec` with the rules of the phase `plan` on an empty plan folder, and `runner.ansible_python` with `-c` and an empty script. A child that does not end with the code 0 stops the start with the key `runner.sandbox` (4.20). A kernel with no Landlock of ABI 6 stops the start.
+
+The runner node runs more start checks, before it starts the runner loop (4.7, 7.8). They check the known hosts file and the program `ansible-playbook`.
+
+These checks also stop the start of an instance with `runner.enabled = true`:
+
+- After `realpath`, two paths of C6 overlap. For a path that does not exist, `realpath` resolves the longest part of the path that exists. The error names the key, the path and the other path. It tells the place: `inside` or `which holds`.
+- On the runner node, `runner.secrets_dir` is not on `tmpfs` or `ramfs`, is below `/dev/shm`, or does not have the mode 0700. The error names the key, the expected file system and the path.
+- `/run/user/<uid>/bus` or `/run/user/<uid>/systemd/private` exists for the user of Pupitre. The error names `runner.sandbox` and the path (7.2).
+- With `runner.sandbox = "landlock"`, the user of Pupitre is root, or the process has a capability in its effective, permitted or ambient set. The error names `runner.sandbox` and the user or the set.
+- With `runner.sandbox = "landlock"`, the process of Pupitre has a supplementary group. The error names `runner.sandbox` and the group.
+- With `runner.sandbox = "landlock"`, the real, effective and saved groups of the process are not all the group of its user in `/etc/passwd`. A file `/etc/passwd` with no line for the user also stops the start.
+- With `runner.cgroup = "delegated"`, the instance cannot prepare the base or make a leaf cgroup with the controllers `pids` and `memory` (4.21). The error is `runner.cgroup: expected a delegated cgroup subtree with the controllers pids and memory: <cause> (path <path>)`.
+
+The runner node runs the program with `--version`, and the line `ansible-playbook [core X.Y.Z]` MUST show `core 2.19` or later. An older version stops the start. An output that the runner cannot read also stops the start. The error names the key `runner.ansible_playbook`, the expected range and the version found.
+
+The line `python version = ... (<path>)` of the same output names the interpreter of ansible-core. `runner.ansible_python` MUST be this path. Another path stops the start, and the error names the key, its value and the path that Ansible gives. The helper runs with this interpreter (10.3).
+
+On an instance with `runner.execute = false`, Pupitre starts `runner.ansible_python` with `-c` and the import of `ansible.release`. A version below 2.19 stops the start. The error names the key `runner.ansible_python`, the expected range and the version found.
+
+Each line of `runner.known_hosts_file` names a host by its inventory host name, not by its address (4.22). The runner does not check the names in the file at start. The operator removes the line of a host that is deleted (7.13).
+
+### 6.16 Errors and contradictions
+
+An error has the form `<key>: <message> (line <n>)`. The key is in the form of `print-config`, for example `storage.volume "web".path`. The message gives the expected type or range, and the value, never a secret value.
+
+Stage 3 checks the contradictions. A rule that names a key with a default applies to the default when the key is absent. Each contradiction stops the start:
+
+| Id | Keys | Rule |
+|---|---|---|
+| C1 | `server.listen`, `server.ops_listen` | The two keys have the same port. |
+| C2 | `storage.sqlite`, `runner.enabled`, `runner.execute` | The profile `volume` with `runner.enabled = true` and `runner.execute = false`. The profile `volume` has one instance, so it is the runner node. |
+| C3 | `storage.sqlite`, `storage.postgres` | Both blocks are present, or none is present. |
+| C4 | `storage.volume` | The block is absent, or more than one block is present. |
+| C5 | `storage.volume.path`, `storage.volume.rescan_interval`, `storage.postgres` | One of the two keys is present with `storage.postgres`. `storage.volume.path` is absent with `storage.sqlite`. |
+| C6 | `storage.volume.path`, `storage.sqlite.path`, `runner.work_dir`, `runner.secrets_dir`, `runner.sandbox_read_paths`, `runner.collections_paths`, the configuration file, each `_file` path, the fixed paths of the sandbox (4.20, 4.22) | Two of the first four paths overlap: they are equal, or one is inside the other. One of the first four paths overlaps a path of the two lists. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. The configuration file, or the path of a `_file` value, is equal to or inside a path of the two lists, or holds one of them. One of the first four paths, the configuration file or the `_file` path of a secret overlaps a fixed path of the sandbox: `/usr`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, the files of `/etc` of 4.20, `/etc/ssl`, `/proc`, `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom` or `/dev/shm`. The fixed paths apply only with `runner.enabled = true`. |
+| C7 | `access.pdp.plain_http`, `access.pdp.url` | The value of `plain_http` does not agree with the scheme of the URL. |
+| C8 | `telemetry.ca_file`, `telemetry.otlp_endpoint` | The CA file is absent with an `https` endpoint, or present with an `http` endpoint. |
+| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories`, `runner.enabled`, `runner.server_key_store` | The mode is `authzen`, and `access.options_max_questions` is below the larger of the two numbers of 3.15. |
+| C10 | `runner.lease_ttl`, `runner.input_ttl`, `storage.sqlite` | One of the two keys is present with `storage.sqlite`. The profile `volume` has one instance and no lease. |
+| C11 | `runner.run_timeout`, `runner.plan.timeout`, `runner.ssh_connect_timeout`, `runner.ssh_sign_timeout`, `runner.signer_lost_grace` | One of the four other keys is equal to, or above, `runner.run_timeout`. Each one MUST end before the run (10.23, 4.22, 4.23, 4.24). |
+| C12 | `runner.key_types`, `runner.key_rsa_min_bits` | `runner.key_rsa_min_bits` is present and the list has no `rsa`, or it is absent and the list has `rsa`. |
+| C13 | `access.mode`, `runner.allow_apply_in_open_mode` | The mode is `authzen` and the key is present (3.22). |
+| C14 | `storage.volume.excluded_dirs`, `storage.volume.inventories_dir`, `storage.volume.playbooks_dir` | An excluded folder is equal to, or holds, the folder of the inventories or the folder of the playbooks. |
+| C15 | `limits.max_stored_keys`, `runner.server_key_store` | `limits.max_stored_keys` is in the file, and `runner.server_key_store` is not `true`. This rule reads the file, not the default. |
+| C16 | `runner.stored_key_max_age`, `runner.server_key_store`, `runner.browser_key_store` | `runner.stored_key_max_age` is present and both store keys are `false`, or it is absent and one of them is `true`. |
+
+The messages of the storage contradictions and of the key stores give the key, the expected value and the value found:
+
+```text
+storage: expected the block "sqlite" or the block "postgres", found both. The two profiles never mix.
+storage: expected the block "sqlite" or the block "postgres", found none
+storage.volume: expected exactly one block, found 2 (labels "web", "db")
+storage.volume.path: not permitted with storage.postgres (the files are in PostgreSQL)
+storage.volume.path: necessary with storage.sqlite
+storage.volume.rescan_interval: not permitted with storage.postgres (the files are in PostgreSQL)
+runner.lease_ttl: not permitted with storage.sqlite (one instance, no lease)
+runner.input_ttl: not permitted with storage.sqlite (one instance, no lease)
+limits.max_stored_keys: not permitted unless runner.server_key_store = true (the server keeps no key)
+runner.stored_key_max_age: not permitted when runner.server_key_store and runner.browser_key_store are false (no key is stored)
+runner.stored_key_max_age: necessary when runner.server_key_store or runner.browser_key_store is true
+```
+
+### 6.17 Warnings
 
 A warning never stops the start. `serve` writes each one in the log at the level `warn`, at each start. `check-config` writes each one on the standard error.
 
@@ -181,91 +396,264 @@ A warning never stops the start. `serve` writes each one in the log at the level
 | `access.pdp_plain_http` | `access.pdp.plain_http = true` |
 | `runner.apply_in_open_mode` | `runner.allow_apply_in_open_mode = true` |
 | `telemetry.plain_http` | An `http` endpoint for OTLP |
+| `runner.sandbox_none` | `runner.sandbox = "none"` with `runner.enabled = true` |
 
-### 6.16 The profile local
+### 6.18 The profile `volume`
 
-`print-reference --format hcl --profile local` writes a complete file: the backend `files`, the mode `open`, the runner node, one schema and one playbook, and no telemetry.
+The profile `volume` serves one Ansible folder on disk. One instance runs. It needs the blocks `storage.volume` and `storage.sqlite`. It forbids the block `storage.postgres`, and the keys `runner.lease_ttl` and `runner.input_ttl`.
 
-### 6.17 The profile distributed
+`print-reference --format hcl --profile volume` writes a complete file of this form (6.23). The file has no telemetry, the mode `open` and the runner node with the sandbox `landlock`.
 
-`print-reference --format hcl --profile distributed` writes a complete file: the backend `postgres` with TLS, the mode `authzen`, the runner node, one schema and one playbook, and no telemetry. An instance that is not the runner node has `runner.execute = false` and no key of the runner node.
+```hcl
+server {
+  listen     = "127.0.0.1:8080"
+  ops_listen = "127.0.0.1:9090"
+  base_path  = "/"
+}
 
-### 6.18 Read modes
+log {
+  level = "info"
+}
+
+telemetry {
+  enabled = false
+}
+
+storage {
+  secret_key_file = "/run/secrets/pupitre/store-key"
+
+  volume "web" {
+    path            = "/srv/ansible"
+    inventories_dir = "inventories"
+    playbooks_dir   = "playbooks"
+    excluded_dirs   = ["secrets"]
+  }
+
+  sqlite {
+    path = "/var/lib/pupitre/state.db"
+  }
+}
+
+access {
+  mode = "open"
+}
+
+runner {
+  enabled                  = true
+  execute                  = true
+  allow_apply_in_open_mode = false
+  max_hosts                = 100
+  work_dir                 = "/var/lib/pupitre/runner"
+  secrets_dir              = "/run/pupitre"
+  ansible_playbook         = "/usr/bin/ansible-playbook"
+  ansible_python           = "/usr/bin/python3"
+  path                     = "/usr/local/bin:/usr/bin:/bin"
+  known_hosts_file         = "/etc/pupitre/known_hosts"
+  ssh_kex_policy           = "prefer"
+  run_timeout              = "2h"
+  sandbox                  = "landlock"
+  cgroup                   = "none"
+  collections_paths        = []
+  key_types                = ["ed25519", "ecdsa-p256"]
+  key_require_passphrase   = true
+  key_min_kdf_rounds       = 100
+  server_key_store         = false
+  browser_key_store        = true
+  stored_key_max_age       = "720h"
+}
+
+playbooks {
+  modules = ["ansible.builtin.template", "ansible.builtin.systemd_service"]
+  lookups = []
+}
+```
+
+This file sets no `limits.max_stored_keys`, because `runner.server_key_store = false` (C15).
+
+### 6.19 The profile `postgres`
+
+The profile `postgres` keeps the files and the run state in PostgreSQL. Several instances can serve at one time. They share one database, and the database holds one volume (2.19). It needs the blocks `storage.volume` and `storage.postgres`. It forbids the block `storage.sqlite`, and the keys `storage.volume.path` and `storage.volume.rescan_interval`.
+
+An instance that is not a candidate for the runner node has `runner.execute = false` and no key of the runner node. It keeps `runner.enabled` and the keys that 6.12 gives for each instance.
+
+`print-reference --format hcl --profile postgres` writes a complete file of this form (6.23). The file has no telemetry, TLS to PostgreSQL, the mode `authzen` and the runner node with the sandbox `landlock`.
+
+```hcl
+server {
+  listen        = "0.0.0.0:8080"
+  ops_listen    = "0.0.0.0:9090"
+  base_path     = "/"
+  allowed_hosts = ["pupitre.example.test"]
+}
+
+log {
+  level = "info"
+}
+
+telemetry {
+  enabled = false
+}
+
+storage {
+  secret_key_file = "/run/secrets/pupitre/store-key"
+
+  volume "web" {
+    inventories_dir = "inventories"
+    playbooks_dir   = "playbooks"
+    excluded_dirs   = ["secrets"]
+  }
+
+  postgres {
+    host          = "db-01.example.test"
+    port          = 5432
+    database      = "pupitre"
+    user_file     = "/run/secrets/pg/username"
+    password_file = "/run/secrets/pg/password"
+    sslmode       = "verify-full"
+
+    tls {
+      ca_file     = "/run/secrets/pg-ca/ca.crt"
+      server_name = "db-01.example.test"
+    }
+  }
+}
+
+access {
+  mode = "authzen"
+
+  identity {
+    header           = "X-Identity-Token"
+    issuer           = "https://example.org"
+    audience         = "pupitre"
+    public_keys_file = "/run/secrets/edge/jwks.json"
+    max_age          = "5m"
+    clock_skew       = "1m"
+  }
+
+  pdp {
+    url             = "https://example.com:4182"
+    token_file      = "/run/secrets/pdp/token"
+    ca_file         = "/run/secrets/pdp/ca.pem"
+    plain_http      = false
+    timeout         = "500ms"
+    cache_ttl       = "30s"
+    max_connections = 4
+  }
+}
+
+runner {
+  enabled                = true
+  execute                = true
+  max_hosts              = 100
+  work_dir               = "/var/lib/pupitre/runner"
+  secrets_dir            = "/run/pupitre"
+  ansible_playbook       = "/usr/bin/ansible-playbook"
+  ansible_python         = "/usr/bin/python3"
+  path                   = "/usr/local/bin:/usr/bin:/bin"
+  known_hosts_file       = "/etc/pupitre/known_hosts"
+  ssh_kex_policy         = "prefer"
+  run_timeout            = "2h"
+  sandbox                = "landlock"
+  cgroup                 = "delegated"
+  collections_paths      = []
+  key_types              = ["ed25519", "ecdsa-p256", "rsa"]
+  key_rsa_min_bits       = 3072
+  key_require_passphrase = true
+  key_min_kdf_rounds     = 100
+  server_key_store       = true
+  browser_key_store      = true
+  stored_key_max_age     = "720h"
+}
+
+playbooks {
+  modules = ["ansible.builtin.template", "ansible.builtin.systemd_service"]
+  lookups = []
+}
+```
+
+This file sets no `limits.max_stored_keys`. The default applies, because `runner.server_key_store = true` (6.14).
+
+### 6.20 Read modes
 
 | Mode | Commands | What it reads |
 |---|---|---|
 | All | `serve`, `check-config`, `print-config` | Each `_env` and `_file` value |
-| Storage | `migrate`, `import`, `export`, `copy-store` | The `_env` and `_file` values of the block `storage` only |
+| Storage | `import-volume`, `export-volume` | The `_env` and `_file` values of the block `storage` only |
 
-A value that a mode does not read shows as `<not read>`. Its form and its source are still checked. `serve` starts only from the mode All.
+A value that a mode does not read shows as `<not read>`. Its form and its source are still checked. `serve` starts only from the mode All. Both modes read the complete file, with all its blocks, and run the three stages (6.21). The mode Storage only skips the reads of `_env` and `_file` outside the block `storage`.
 
-### 6.19 The three stages
+### 6.21 The three stages
 
 1. Stage 1: the table of keys, the forms and the reads of `_env` and `_file` (6.3 to 6.7).
-2. Stage 2: the checks of the values (6.13).
-3. Stage 3: the contradictions (6.14).
+2. Stage 2: the checks of the values (6.15).
+3. Stage 3: the contradictions (6.16).
 
 A stage runs only when the stage before it has no error. The error list is the list of the first stage that fails.
 
-### 6.20 `print-config`
+### 6.22 `print-config`
 
 `print-config` prints one line for each key that has a value, in the order of the table of keys:
 
 ```text
 server.listen = "127.0.0.1:8080"  # file
 server.max_connections = 1024  # default
+storage.profile = volume (derived)
 storage.secret_key = <hidden>  # file:/run/secrets/pupitre/store-key
+storage.volume "web".path = "/srv/ansible"  # file
 ```
 
 - The value has the form of the file. A text is in double quotes with the escapes of JSON. An integer is in decimal. A duration is in its canonical form in quotes. A list is in brackets.
 - A secret shows as `<hidden>`.
 - The source is `file`, `env:VAR`, `file:/path` or `default`.
-- A key of a labelled block shows its labels: `playbook "deploy-relay".path`.
+- A key of the labelled block shows its label: `storage.volume "web".path`.
+- The line `storage.profile` has no source. It shows `(derived)`, and the value follows from the block `storage.sqlite` or `storage.postgres` (6.10).
 
-### 6.21 `print-reference`
+### 6.23 `print-reference`
 
-`print-reference --format hcl --profile local|distributed` writes a complete file of the profile (6.16, 6.17). `print-reference --format markdown` writes the document `docs/configuration-reference.md`. The two outputs come from the table of keys only. They read no file and no variable.
+`print-reference --format hcl --profile volume|postgres` writes a complete file of the profile (6.18, 6.19). `print-reference --format markdown` writes the document `docs/configuration-reference.md`. The two outputs come from the table of keys only. They read no file and no variable.
 
-### 6.22 The start log
+### 6.24 The start log
 
 `serve` writes the line `server.config` at the level `info` after stage 3. Its field `config` holds one member for each line of `print-config`, with the value as JSON. Its field `sources` holds the source of each key whose source is not `file`. A secret is `"<hidden>"`.
 
-### 6.23 The environment
+### 6.25 The environment
 
 `main` calls `CapturedEnvironment::capture_and_clear` first, before any other thread starts. It copies each variable, then removes it from the process, except `SSL_CERT_FILE` and `SSL_CERT_DIR`. No code of Pupitre reads these two variables. The engine reads the variables that `_env` attributes name from the copy. A test of the crate `hclconf` checks the capture in its own process.
 
-### 6.24 The command line
+### 6.26 The command line
 
 | Command | Options | Function |
 |---|---|---|
-| `serve` | `--config <path>` | Start the server (section 5). |
+| `serve` | `--config <path>` | Start the server. It first sets `FD_CLOEXEC` on each descriptor above 2 that its parent left open, so no child of the server gets it (4.21). |
 | `check-config` | `--config <path>` | Run the three stages and print `the configuration is valid`. It sends nothing on the network. |
-| `print-config` | `--config <path>` | Print the effective configuration (6.20). |
-| `print-reference` | `--format hcl --profile local\|distributed`, or `--format markdown` | Print a reference (6.21). |
-| `migrate` | `--config <path>` | Make or change the store schema (2.30). It never runs at start. |
-| `import` | `--config <path> --inventory-json <path> --environment <id> [--write]` | Read the output of `ansible-inventory --list --export` and make the documents of a new environment (6.24a). |
-| `export` | `--config <path> --to <folder>` | Write the documents and their versions into an empty folder (2.40). |
-| `copy-store` | `--from <path> --to <path>` | Copy a store into an empty store (2.40). Each option names a configuration file. |
+| `print-config` | `--config <path>` | Print the effective configuration (6.22). |
+| `print-reference` | `--format hcl --profile volume\|postgres`, or `--format markdown` | Print a reference (6.23). |
+| `import-volume` | `--config <path> --from <folder>` | Read a folder into the volume of the profile `postgres` (6.27). |
+| `export-volume` | `--config <path> --to <folder>` | Write the volume of the profile `postgres` into an empty folder (6.27). |
+| `sandbox-exec` | `--rules <path> -- <program> [<argument>]...` | Apply the sandbox of 4.20 to the process, then start the program in its place. Only the runner uses it, through `/proc/self/exe` (4.21). The process takes the phase from its environment (4.19): `main` with the variable `PUPITRE_EVENTS_FILE`, else `plan`. |
+| `ssh-signer` | `--rules <path>` | Apply the sandbox of the phase `signer` to the process, read the data of the run from the standard input, and check the sign requests of the broker (4.23). Only the runner uses it. |
+| `ssh-broker` | `--rules <path> --run <folder>` | Apply the sandbox of the phase `ssh` to the process, and serve the sockets of the hosts of the run with the SSH connections of the run (4.22). Only the runner uses it. |
 | `version` | none | Print `pupitre <version>` and the licence. `--version` and `-V` are the same. |
 | `help` | none | Print the usage text. `--help` and `-h` are the same. |
 
 - Each path of an option is absolute. A relative path, a repeated option, an unknown option and an unknown command give the exit code 2. The usage text then goes to the standard error.
 - The exit code 0 is a success. The exit code 1 is a configuration error or a failure. The exit code 2 is a command line that is not valid.
+- `sandbox-exec` has other exit codes. It ends with 125 when a step of the sandbox fails or when the rules file is not valid. It then writes a line `sandbox-exec: sandbox_failed: ...` on the standard error. It ends with 126 when the program cannot run, and with 127 when it does not find the program. Else its exit code is the code of the program.
 
-### 6.24a The command `import`
+### 6.27 The commands `import-volume` and `export-volume`
 
-`import` reads one JSON file: the output of `ansible-inventory --list --export` of one inventory. Ansible itself reads the YAML of the inventory, so Pupitre needs no YAML reader.
+The two commands work in the profile `postgres` only (2.29). With the block `storage.sqlite`, they stop with exit code 1. The message is `<command>: expected the block "storage.postgres", found "storage.sqlite"`. `<command>` is `import-volume` or `export-volume`.
 
-1. The environment of `--environment` MUST NOT exist in the store. Else the command stops with exit code 1.
-2. For each host of the inventory, `import` makes a document `host`. `ansible_host` gives `address`, and `ansible_port` gives `port`. Each group of the host that is a host label of 2.1, and that is not the group of a schema, becomes a label.
-3. A schema of the configuration whose `group` is a group of the inventory gives one unit. The unit has the id of the schema, the hosts of the group, and its playbooks. The playbooks are the blocks `playbook` with the same id as the schema and the prefixes `deploy-`, `render-` and `status-`. A schema with no such block `deploy-<id>` stops the import.
-4. The variable `variable` of the schema in the vars of the group becomes the document `unit_values`. In the vars of a host, it becomes a document `host_values`. Each member of the nested object becomes a key path.
-5. Each value MUST pass 2.10. A value that fails stops the command with the list of the errors. Pupitre never changes a value.
-6. A secret key of a schema in the inventory stops the import. A secret goes into the store only through the API.
-7. Each other variable is not imported. The report lists each one with its group or host.
-8. Without `--write`, the command prints the report and writes nothing. With `--write`, it writes each document with the subject `import`. The call is `put_import` of the trait `Store` (2.18), which makes the version kind `import`.
+`pupitre import-volume --config <file> --from <folder>` reads the folder `<folder>` into the volume that the block `storage.volume "<id>"` names. `pupitre export-volume --config <file> --to <folder>` writes the files of that volume into the empty folder `<folder>`. Each folder is an absolute path. The two commands read the layout keys `inventories_dir`, `playbooks_dir` and `excluded_dirs` of the block `storage.volume`. Part 2 (2.29) gives what happens to the files, the versions and the refused files.
 
-### 6.25 Limits of the file
+- The read mode is Storage (6.20).
+- The exit code 0 is a success. The exit code 1 is a configuration error or a failure. The exit code 2 is a command line that is not valid.
+- A failed import changes nothing: the import is one transaction.
+- The export reads one consistent state of the volume in one read transaction. A write during the export does not change the result.
+- Both commands can run while instances serve. An instance sees the files that an import writes at its next poll (`storage.postgres.poll_interval`, 2.19).
+- The two commands move no run state.
+
+### 6.28 Limits of the file
 
 | Limit | Value |
 |---|---|
@@ -273,35 +661,68 @@ storage.secret_key = <hidden>  # file:/run/secrets/pupitre/store-key
 | Size of the content of a `_file` value | 65,536 bytes |
 | Errors for one key | 10, then one line `and <n> more errors` |
 | Errors in one list | 100, then one line `and <n> more errors` |
+| Levels of nesting of blocks and lists together | 32 |
+| Levels of nesting of the brackets in one expression | 32 |
 
-### 6.26 The log
+### 6.29 The log
 
-Pupitre writes the log on the standard error: one JSON object on each line. Each line has `t` (the time of 5.3), `level` (`error`, `warn`, `info` or `debug`), `event` and the fields of the event. A line of a request also has `request_id`. A line never holds a secret, a token, a credential or a value of a document (7.9). `log.level` is the lowest level that Pupitre writes.
+Pupitre writes the log on the standard error: one JSON object on each line. Each line has `t` (the time of 5.3), `level` (`error`, `warn`, `info` or `debug`), `event` and the fields of the event. A line of a request also has `request_id`. A line never holds a secret, a token, a credential, the content of a file or a value that a person typed (7.9). `log.level` is the lowest level that Pupitre writes.
 
-### 6.27 The log events
+Only the line `access.decision` names a person, in its field `subject`. No other line, no run record and no version names a person.
+
+### 6.30 The log events
 
 | Event | Level | Fields |
 |---|---|---|
 | `server.start` | info | `version`, `listen`, `ops_listen` |
-| `server.config` | info | 6.22 |
+| `server.config` | info | 6.24 |
 | `server.stop` | info | `reason` |
-| `access.mode_open`, `access.pdp_plain_http`, `runner.apply_in_open_mode`, `telemetry.plain_http` | warn | `message` (6.15) |
-| `access.decision` | info | `subject`, `owner`, `action`, `resource`, `match`, `decision`, `cached` |
+| `access.mode_open`, `access.pdp_plain_http`, `runner.apply_in_open_mode`, `telemetry.plain_http` | warn | `message` (6.17) |
+| `access.decision` | info | `subject`, `action`, `resource`, `match`, `decision`, `cached` |
 | `access.no_rule` | error | `method`, `route` |
+| `server.internal_error` | error | `route`, `detail`: a defect that the code finds (5.4). `detail` never holds a value or a secret. |
+| `store.unavailable` | warn | `method`, `detail`: a call to the store that gives `store_unavailable` (5.4) |
 | `access.pdp_failed`, `access.pdp_invalid_answer`, `access.ceiling_unenforceable` | warn | `action`, `resource`, `error` |
-| `http.request` | info | `method`, `route`, `status`, `duration_ms`, `subject` |
-| `document.write` | info | `key`, `kind`, `version`, `etag_before`, `etag_after`, `paths`, `subject` |
-| `secret.write` | info | `scope`, `name`, `action`, `fingerprint`, `subject` |
-| `store.entry_ignored`, `store.external_change`, `store.repaired` | warn | 2.33, 2.19 |
-| `catalog.limit_exceeded` | error | `limit` |
-| `run.queued`, `run.started`, `run.finished` | info | `run`, `kind`, `mode`, `node`, `hosts`, `status`, `reason`, `snapshot`, `subject` |
-| `run.cancel` | info | `run`, `subject` |
-| `run.adopted`, `run.lost` | warn | `run`, `reason` |
-| `runner.lease_lost`, `runner.store_error` | error | `error` |
+| `http.request` | info | `method`, `route`, `status`, `duration_ms` |
+| `file.written` | info | `volume`, `path`, `kind` (`create` or `save`), `version`, `etag_before`, `etag_after`: a whole-file write or a creation (2.12, 2.14). It never holds the content. |
+| `file.edit` | info | `volume`, `path`, `target`, `version`, `etag_before`, `etag_after`: an edit of one value (2.13). `target` is the target of 5.16 as compact JSON, with no space and with the members in the byte order of their names, for example `{"yaml":[0,"vars","release"]}`. It never holds a value. |
+| `file.changed` | info | `volume`, `path`: the rescan finds an external change (2.17) |
+| `volume.rescan_rejected` | warn | `volume`, `path`, `reason`: the rescan finds a file that a rule of 2.7 or part 9 refuses (2.17). `reason` is the id of the rule of 9.3 of the first problem of the file, for example `F1`. One line for each change. |
+| `volume.limit_exceeded` | error | `volume`, `limit` (2.30) |
+| `volume.cleanup_cut` | warn | `volume`, `path`: the removal of leftover temporary files at the open reaches its bound in the folder `path` and stops. The open goes on. |
+| `volume.poll_failed` | error | `volume`, `error`: a rescan or a poll of the store fails (2.17) |
+| `store.mac_invalid` | warn | `run`, `result` (`mac` or `columns`): a run record with no valid MAC (2.22) |
+| `run.created` | info | `run`, `mode`, `volume`, `inventory`, `playbook`, `hosts` (the count) |
+| `run.refused` | warn | `mode`, `inventory`, `playbook`, `code` (`host_busy` or `runner_busy`), `hosts` (the host names, for `host_busy`) |
+| `run.started`, `run.finished` | info | `run`, `mode`, `node`, `hosts`, and for `run.finished` also `status`, `reason`, `run_hash` (4.17). `node` is absent for a run that no runner node claimed. |
+| `run.cancel` | info | `run` |
+| `run.adopted` | warn | `run` |
+| `run.lost` | warn | `run`, `reason` (4.31) |
+| `run.module_refused` | warn | `run`, `action` (4.25) |
+| `run.ssh` | warn | `run`, `host`, `reason`, `count`: a refusal or a failure of the broker (4.22). A host and a reason give a line at their events 1, 2, 4, 8 and so on, and `count` is the count of their events. It never holds a key. The broker writes its lines `run.ssh` to the standard error of Pupitre, with no filter of `log.level`. |
+| `run.inputs_opened` | info | `run`: the runner opened the sealed inputs (4.9). It never holds a value. |
+| `run.inputs_expired` | warn | `run`: the sealed inputs reached `runner.input_ttl` (4.9), or the bound of the claim (4.8 step 1) |
+| `relay.attached`, `relay.detached` | info | `run` (4.24) |
+| `relay.mac_refused` | warn | `run`, `n`: a sign request row with a wrong MAC (2.25). The instance drops the row. |
+| `lease.seal_key_refused` | warn | `generation`: a lease row whose `seal_key_mac` is wrong (2.21). The instance gives no seal key. |
+| `run.signer_lost` | warn | `run`, `grace`: the relay stayed detached for `runner.signer_lost_grace` (4.24) |
+| `key.store_ignored` | warn | `count`: the rows of `stored_keys` that Pupitre keeps and ignores, because `runner.server_key_store = false` (2.24) |
+| `key.stored` | info | `name`, `action` (`put` or `delete`), `fingerprint`: a stored key on the server (5.25). It never holds the blob. |
+| `runner.sandbox` | info | `mode`, `abi`: the value of `runner.sandbox`, and the highest Landlock ABI that the kernel accepts as decimal text. The ABI is `0` when Landlock is off. Each instance with `runner.enabled = true` writes it one time at start, after the start checks. |
+| `runner.sandbox_none` | warn | `message` (6.17) |
+| `runner.lease_taken` | info | `generation` (2.21) |
+| `runner.lease_lost` | warn | `generation` (2.21) |
+| `runner.seal_key` | info | `seal_key_id`: the runner made its seal key (4.9). It never holds the key. |
+| `runner.store_error` | error | `error`: a call to the store from the loop of the runner node fails (4.7). It also covers the faults of the folders and the cgroup, the stop signals and the relay counter. |
+| `plan.failed` | warn | `reason`, `run` for the plan of a run, and `limit` for the reason `limit` (10.20) |
 
-### 6.28 The metrics
+### 6.31 The metrics
 
-`GET /metrics` of the ops listener gives these metrics in the Prometheus text format. A label never holds a subject, an id of a node or a value.
+`GET /metrics` of the ops listener gives these metrics in the Prometheus text format (5.27). A label never holds a subject, an id of a node, a host name or a value.
+
+The two metrics of the plan count each plan that the helper computes for a run (10.20). `pupitre_plan_seconds` is the time from the start of the helper to the end of the resolution.
+
+`pupitre_runs_total` counts each run that reaches a final status on this instance. `pupitre_plans_total` and `pupitre_plan_seconds` count each plan of a run on this instance.
 
 | Metric | Type | Labels |
 |---|---|---|
@@ -310,13 +731,19 @@ Pupitre writes the log on the standard error: one JSON object on each line. Each
 | `pupitre_pdp_requests_total` | counter | `result` (`allow`, `deny`, `error`) |
 | `pupitre_pdp_cache_hits_total` | counter | |
 | `pupitre_store_errors_total` | counter | `method` |
-| `pupitre_catalog_documents` | gauge | `kind` |
-| `pupitre_runs_total` | counter | `kind`, `mode`, `status` |
-| `pupitre_runs_queued` | gauge | |
-| `pupitre_runs_running` | gauge | |
-| `pupitre_runs_oldest_queued_seconds` | gauge | |
+| `pupitre_runs_total` | counter | `mode`, `status` |
+| `pupitre_runs_live` | gauge | |
+| `pupitre_runs_refused_total` | counter | `code` (`host_busy`, `runner_busy`) |
+| `pupitre_signatures_total` | counter | `result` (`signed`, `refused`) |
+| `pupitre_volume_refused_files` | gauge | |
+| `pupitre_plans_total` | counter | `status` (`complete`, `partial`, `failed`) |
+| `pupitre_plan_seconds` | histogram | Buckets 0.1, 0.25, 0.5, 1, 2.5, 5, 10, 30, 60, 120, 300 and 600 seconds |
 | `pupitre_telemetry_spans_dropped_total` | counter | |
 
-### 6.29 The spans
+### 6.32 The spans
 
-With `telemetry.enabled = true`, Pupitre exports spans with OTLP over HTTP to `<endpoint>/v1/traces`, at the period `telemetry.export_interval`. The resource has `service.name` equal to `telemetry.service_name`. The spans are `http.request`, `access.decide`, `store.<method>`, `run.snapshot` and `run.child`. A span attribute never holds a secret or a value of a document. A queue of `telemetry.max_queued_spans` spans waits for the export. Above it, Pupitre drops the new span and counts it (6.28).
+With `telemetry.enabled = true`, Pupitre exports spans with OTLP over HTTP to `<endpoint>/v1/traces`, at the period `telemetry.export_interval`. The resource has `service.name` equal to `telemetry.service_name`. The spans are `http.request`, `access.decide`, `store.<method>`, `run.copy`, `run.plan` and `run.child`. A span attribute never holds a secret or the content of a file. Pupitre keeps at most `telemetry.max_queued_spans` spans for the export. Above it, Pupitre drops the new span and counts it (6.31).
+
+Pupitre exports a batch of at most 512 spans. An export has the timeout of 10 s.
+
+`run.plan` is the root span of a trace of its own. It has the attributes `run`, `status` and `reason`, and the status error for a failed plan.

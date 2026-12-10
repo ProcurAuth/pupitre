@@ -1,0 +1,25 @@
+---
+- name: Roll out the proxy
+  hosts: proxies
+  serial: 50%
+  max_fail_percentage: 0
+  order: sorted
+  gather_facts: false
+  vars:
+    proxy_version: ""
+    # Seconds to wait for open sessions before the restart.
+    proxy_drain_seconds: 30
+    proxy_restart: true
+  vars_files:
+    - vars.yml
+  roles:
+    - proxy_service
+- name: Switch and restart the proxy
+  hosts: proxies
+  strategy: free
+  gather_facts: false
+  tasks:
+    - name: Switch, restart and wait for readiness
+      ansible.builtin.include_role:
+        name: proxy_service
+        tasks_from: rollout.yml

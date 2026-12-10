@@ -1,0 +1,10 @@
+---
+- name: cron restart
+  hosts: cron
+  gather_facts: false
+  vars:
+    # Restart time as a cron expression, in UTC.
+    cron_schedule: "0 0,12 * * *"
+    cron_user: job
+  roles:
+    - cron_jobs

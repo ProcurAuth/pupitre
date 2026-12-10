@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The spans (6.29): `http.request`, `access.decide`, `store.<method>`, `run.snapshot` and
-//! `run.child`. A queue of `telemetry.max_queued_spans` spans waits for the export. Above it,
-//! the new span is dropped and counted (6.28). A span attribute never holds a secret or a
+//! The spans (6.32): `http.request`, `access.decide`, `store.<method>`, `run.snapshot`, `run.plan`
+//! and `run.child`. A queue of `telemetry.max_queued_spans` spans waits for the export. Above it,
+//! the new span is dropped and counted (6.31). A span attribute never holds a secret or a
 //! value of a document (7.9).
 //!
 //! The export is OTLP over HTTP with the JSON encoding to `<endpoint>/v1/traces`, at the period
@@ -90,7 +90,7 @@ impl Telemetry {
         self.inner.is_some()
     }
 
-    /// The spans that the queue dropped (6.28).
+    /// The spans that the queue dropped (6.31).
     pub fn dropped(&self) -> u64 {
         self.inner.as_ref().map_or(0, |i| i.dropped.load(Ordering::Relaxed))
     }
@@ -98,6 +98,32 @@ impl Telemetry {
     /// The spans that wait for the export.
     pub fn queued(&self) -> usize {
         self.inner.as_ref().map_or(0, |i| i.queue.lock().unwrap_or_else(PoisonError::into_inner).len())
+    }
+
+    /// Record one finished span of its own trace, with its times in nanoseconds since the epoch. The
+    /// runner gives the span `run.plan` in this way, after the step of the plan of a run (6.32). A
+    /// value is never a secret (7.9).
+    pub fn record(
+        &self,
+        name: &'static str,
+        start_ns: u64,
+        end_ns: u64,
+        attrs: Vec<(&'static str, String)>,
+        error: bool,
+    ) {
+        if !self.is_enabled() {
+            return;
+        }
+        self.push(SpanRecord {
+            trace_id: random(),
+            span_id: random(),
+            parent: None,
+            name,
+            start_ns,
+            end_ns: end_ns.max(start_ns),
+            attrs,
+            error,
+        });
     }
 
     /// Start the trace of a request. The root span is `http.request`.
@@ -400,7 +426,7 @@ async fn post(endpoint: &Endpoint, ca_pem: Option<&[u8]>, body: Vec<u8>) -> Resu
     if status.is_success() { Ok(()) } else { Err(format!("the collector answered {status}")) }
 }
 
-/// The task that exports the queue at the period of `telemetry.export_interval` (6.29). A failed
+/// The task that exports the queue at the period of `telemetry.export_interval` (6.32). A failed
 /// export drops the batch and writes the line `telemetry.export_failed` one time for each change
 /// of state.
 pub async fn export_task(
@@ -460,7 +486,7 @@ mod tests {
     }
 
     #[test]
-    fn the_queue_drops_the_new_span_above_its_bound_and_counts_6_29() {
+    fn the_queue_drops_the_new_span_above_its_bound_and_counts_6_32() {
         let t = Telemetry::enabled("pupitre", 2);
         for _ in 0..5 {
             t.start_trace("http.request").end(false);
@@ -470,7 +496,7 @@ mod tests {
     }
 
     #[test]
-    fn a_trace_gives_the_spans_of_6_29_with_one_trace_id() {
+    fn a_trace_gives_the_spans_of_6_32_with_one_trace_id() {
         let t = Telemetry::enabled("pupitre-test", 16);
         let trace = t.start_trace("http.request");
         trace.attr("route", "GET /api/session");
@@ -488,6 +514,25 @@ mod tests {
         assert!(body.contains("\"service.name\""));
         assert!(body.contains("pupitre-test"));
         assert!(body.contains("\"name\":\"access.decide\""));
+    }
+
+    /// 6.32: the runner gives the span `run.plan` with its own times, as a root span of its trace.
+    #[test]
+    fn a_finished_span_keeps_its_times_6_32() {
+        let t = Telemetry::enabled("pupitre-test", 16);
+        t.record("run.plan", 1_000, 5_000, vec![("status", "complete".to_string())], false);
+        t.record("run.plan", 9_000, 8_000, vec![("status", "failed".to_string())], true);
+        let spans = t.take(10);
+        assert_eq!(spans.len(), 2);
+        assert_eq!(
+            (spans[0].name, spans[0].start_ns, spans[0].end_ns, spans[0].error),
+            ("run.plan", 1_000, 5_000, false)
+        );
+        assert!(spans[0].parent.is_none());
+        assert_ne!(spans[0].trace_id, spans[1].trace_id, "one trace for each plan");
+        assert_eq!(spans[1].end_ns, 9_000, "an end before the start is the start");
+        assert!(spans[1].error);
+        Telemetry::disabled().record("run.plan", 1, 2, Vec::new(), false);
     }
 
     #[tokio::test]
@@ -508,7 +553,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn a_batch_goes_to_a_collector_over_http_6_29() {
+    async fn a_batch_goes_to_a_collector_over_http_6_32() {
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();
         let server = tokio::spawn(async move {
@@ -547,7 +592,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn the_export_task_sends_the_queue_and_logs_a_failure_one_time_6_29() {
+    async fn the_export_task_sends_the_queue_and_logs_a_failure_one_time_6_32() {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let port = listener.local_addr().unwrap().port();

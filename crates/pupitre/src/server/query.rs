@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
 //! The query string (5.3) and the cursor of a list (5.6).
 
+use pupitre_store::mac::DerivedKey;
+
 use super::error::ApiError;
 use super::limits::MAX_CURSOR_BYTES;
 
@@ -29,55 +31,65 @@ pub fn percent_decode(text: &str) -> Option<String> {
     String::from_utf8(out).ok()
 }
 
-/// The parameters of a query string. A parameter that the route does not name, a parameter two
-/// times and a bad escape give `400 bad_request` (5.3).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Query(Vec<(String, String)>);
-
-impl Query {
-    /// Read the query string of a route that names the parameters `allowed`.
-    pub fn parse(raw: Option<&str>, allowed: &[&str]) -> Result<Query, ApiError> {
-        let mut pairs: Vec<(String, String)> = Vec::new();
-        let Some(raw) = raw else { return Ok(Query(pairs)) };
-        if raw.is_empty() {
-            return Ok(Query(pairs));
-        }
-        for part in raw.split('&') {
-            let (name, value) = part.split_once('=').unwrap_or((part, ""));
-            let (Some(name), Some(value)) = (percent_decode(name), percent_decode(value)) else {
-                return Err(ApiError::bad_request());
-            };
-            if !allowed.contains(&name.as_str()) || pairs.iter().any(|(n, _)| *n == name) {
-                return Err(ApiError::bad_request());
-            }
-            pairs.push((name, value));
-        }
-        Ok(Query(pairs))
+/// Read a query string as a list of decoded `(name, value)` pairs, in the order of the request.
+/// A bad escape gives `400 bad_request`. This function checks no name.
+fn pairs(raw: &str) -> Result<Vec<(String, String)>, ApiError> {
+    let mut out = Vec::new();
+    if raw.is_empty() {
+        return Ok(out);
     }
-
-    /// The value of a parameter.
-    pub fn get(&self, name: &str) -> Option<&str> {
-        self.0.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+    for part in raw.split('&') {
+        let (name, value) = part.split_once('=').unwrap_or((part, ""));
+        let (Some(name), Some(value)) = (percent_decode(name), percent_decode(value)) else {
+            return Err(ApiError::bad_request());
+        };
+        out.push((name, value));
     }
+    Ok(out)
+}
 
-    /// An integer parameter from `min` to `max`. A value out of range gives `400 bad_request`.
-    /// A value with a sign, a fraction or a zero at the start gives the same error. The server
-    /// never changes a value (5.6).
-    pub fn integer(&self, name: &str, min: u64, max: u64) -> Result<Option<u64>, ApiError> {
-        let Some(text) = self.get(name) else { return Ok(None) };
-        if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) || (text.len() > 1 && text.starts_with('0')) {
+/// The parameters of a query string of a route that names its parameters (5.3). A parameter that
+/// the route does not name, a parameter two times and a bad escape give `400 bad_request`.
+pub fn parse_named(raw: &str, allowed: &[&str]) -> Result<Vec<(String, String)>, ApiError> {
+    let list = pairs(raw)?;
+    for (i, (name, _)) in list.iter().enumerate() {
+        if !allowed.contains(&name.as_str()) || list[..i].iter().any(|(n, _)| n == name) {
             return Err(ApiError::bad_request());
         }
-        match text.parse::<u64>() {
-            Ok(n) if (min..=max).contains(&n) => Ok(Some(n)),
-            _ => Err(ApiError::bad_request()),
-        }
     }
+    Ok(list)
+}
+
+/// The value of a parameter in a list of decoded pairs.
+pub fn get<'a>(query: &'a [(String, String)], name: &str) -> Option<&'a str> {
+    query.iter().find(|(n, _)| n == name).map(|(_, v)| v.as_str())
+}
+
+/// An integer parameter from `min` to `max` (5.6). A value out of range gives `400 bad_request`. A
+/// value with a sign, a fraction or a zero at the start gives the same error. The server never
+/// changes a value.
+pub fn integer(query: &[(String, String)], name: &str, min: u64, max: u64) -> Result<Option<u64>, ApiError> {
+    let Some(text) = get(query, name) else { return Ok(None) };
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) || (text.len() > 1 && text.starts_with('0')) {
+        return Err(ApiError::bad_request());
+    }
+    match text.parse::<u64>() {
+        Ok(n) if (min..=max).contains(&n) => Ok(Some(n)),
+        _ => Err(ApiError::bad_request()),
+    }
+}
+
+/// The page size of a list route (5.6): `limit` from 1 to `server.max_page_items`. It is the bound
+/// when the parameter is absent.
+pub fn page_limit(query: &[(String, String)], max_page_items: u32) -> Result<u32, ApiError> {
+    let max = u64::from(max_page_items);
+    let n = integer(query, "limit", 1, max)?.unwrap_or(max);
+    Ok(u32::try_from(n).unwrap_or(max_page_items))
 }
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
 
-/// Base64url text with no padding.
+/// Base64url text with no padding (5.6).
 pub fn base64url_encode(bytes: &[u8]) -> String {
     let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
     for chunk in bytes.chunks(3) {
@@ -92,19 +104,19 @@ pub fn base64url_encode(bytes: &[u8]) -> String {
     out
 }
 
-/// Read base64url text with no padding. Another character, a padding character or a length
-/// that no byte string makes gives `None`.
+/// Read base64url text with no padding. Another character, a padding character or a length that
+/// no byte string makes gives `None`.
 pub fn base64url_decode(text: &str) -> Option<Vec<u8>> {
     let mut out = Vec::with_capacity(text.len() * 3 / 4);
     let mut acc: u32 = 0;
     let mut bits = 0;
     for b in text.bytes() {
-        let v = ALPHABET.iter().position(|a| *a == b)? as u32;
+        let v = u32::try_from(ALPHABET.iter().position(|a| *a == b)?).ok()?;
         acc = (acc << 6) | v;
         bits += 6;
         if bits >= 8 {
             bits -= 8;
-            out.push(((acc >> bits) & 0xff) as u8);
+            out.push(u8::try_from((acc >> bits) & 0xff).ok()?);
         }
     }
     // The bits that remain are zero in a text that the encoder made. A length of 1 mod 4 never
@@ -115,111 +127,74 @@ pub fn base64url_decode(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
-/// The most hidden items that a cursor can skip. It bounds the work of a resume.
-pub const MAX_SKIP: u32 = 10_000;
+/// What a cursor binds besides its body (5.6): the cursor key, the identity of the caller and the
+/// filter of the request. The filter is the pair of the query parameters `inventory` and
+/// `playbook`, in a fixed form.
+#[derive(Debug, Clone, Copy)]
+pub struct CursorScope<'a> {
+    /// The cursor key (2.27).
+    pub key: &'a DerivedKey,
+    /// The identity of the caller (3.4).
+    pub identity: &'a str,
+    /// The filter of the request.
+    pub filter: &'a str,
+}
 
-/// The cursor of a list (5.6). It holds the id of the last item that the page shows. It also
-/// holds the count of the items after it that the display filter hid (3.15, 3.16). It never
-/// holds the id of an item that the subject cannot see.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
+/// The position of a list (5.6): the `created_at` and the id of the last item of the page.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cursor {
-    /// The last item that the previous page showed. Absent before the first item.
-    pub last: Option<String>,
-    /// The hidden items after it, that the next page skips.
-    pub skip: u32,
+    /// The time `created_at` of the last item, as the text of 5.3.
+    pub created_at: String,
+    /// The id of the last item.
+    pub id: String,
+}
+
+fn tag_input(list: &str, scope: &CursorScope<'_>, body: &[u8]) -> Vec<u8> {
+    let mut input = Vec::new();
+    for part in [list.as_bytes(), scope.identity.as_bytes(), scope.filter.as_bytes(), body] {
+        // A part is at most 1,024 bytes (a cursor limit) or a short text, so the length fits 4 bytes.
+        let len = u32::try_from(part.len()).unwrap_or(u32::MAX);
+        input.extend_from_slice(&len.to_be_bytes());
+        input.extend_from_slice(part);
+    }
+    input
 }
 
 impl Cursor {
-    /// The text of the cursor for a route. The tag is the name of the list.
-    pub fn encode(&self, tag: &str) -> String {
-        let text = format!("{tag}\n{}\n{}", self.last.as_deref().unwrap_or(""), self.skip);
-        base64url_encode(text.as_bytes())
+    /// The text of the cursor of a list: the base64url text, with no padding, of the body and of
+    /// the tag (5.6). The body is `<list>` U+000A `<created_at>` U+000A `<id>`.
+    pub fn encode(&self, list: &str, scope: &CursorScope<'_>) -> String {
+        let body = format!("{list}\n{}\n{}", self.created_at, self.id);
+        let tag = scope.key.sign(&tag_input(list, scope, body.as_bytes()));
+        let mut bytes = body.into_bytes();
+        bytes.extend_from_slice(&tag);
+        base64url_encode(&bytes)
     }
 
-    /// Read a cursor of a route. A cursor that the route did not make gives `400`.
-    pub fn decode(tag: &str, text: &str) -> Result<Cursor, ApiError> {
+    /// Read the cursor of a list. A cursor that the route did not make for the same identity and
+    /// the same filter, a cursor with a changed body and a cursor above 1,024 bytes give
+    /// `400 bad_request` (5.6).
+    pub fn decode(list: &str, scope: &CursorScope<'_>, text: &str) -> Result<Cursor, ApiError> {
         if text.len() > MAX_CURSOR_BYTES {
             return Err(ApiError::bad_request());
         }
         let bytes = base64url_decode(text).ok_or_else(ApiError::bad_request)?;
-        let text = String::from_utf8(bytes).map_err(|_| ApiError::bad_request())?;
+        if bytes.len() <= 32 {
+            return Err(ApiError::bad_request());
+        }
+        let (body, tag) = bytes.split_at(bytes.len() - 32);
+        if !scope.key.verify(&tag_input(list, scope, body), tag) {
+            return Err(ApiError::bad_request());
+        }
+        let text = std::str::from_utf8(body).map_err(|_| ApiError::bad_request())?;
         let mut parts = text.split('\n');
-        let (Some(t), Some(last), Some(skip), None) = (parts.next(), parts.next(), parts.next(), parts.next()) else {
+        let (Some(l), Some(created_at), Some(id), None) = (parts.next(), parts.next(), parts.next(), parts.next())
+        else {
             return Err(ApiError::bad_request());
         };
-        let count: u32 = skip.parse().map_err(|_| ApiError::bad_request())?;
-        if t != tag || count > MAX_SKIP || last.len() > 256 || count.to_string() != skip {
+        if l != list || created_at.is_empty() || id.is_empty() {
             return Err(ApiError::bad_request());
         }
-        Ok(Cursor { last: (!last.is_empty()).then(|| last.to_string()), skip: count })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn the_query_follows_5_3() {
-        let q = Query::parse(Some("limit=5&after=abc"), &["limit", "after"]).unwrap();
-        assert_eq!(q.get("limit"), Some("5"));
-        assert_eq!(q.get("after"), Some("abc"));
-        assert!(Query::parse(None, &[]).unwrap().get("x").is_none());
-        assert!(Query::parse(Some(""), &[]).is_ok());
-        for bad in ["other=1", "limit=1&limit=2", "limit=%zz", "limit=%f"] {
-            assert!(Query::parse(Some(bad), &["limit"]).is_err(), "{bad}");
-        }
-        // A `+` is not a space, and an escape is decoded one time.
-        let q = Query::parse(Some("host=a%2Bb+c%2541"), &["host"]).unwrap();
-        assert_eq!(q.get("host"), Some("a+b+c%41"));
-    }
-
-    #[test]
-    fn an_integer_parameter_is_never_changed_5_6() {
-        let q = |s: &str| Query::parse(Some(s), &["limit"]).unwrap();
-        assert_eq!(q("limit=5").integer("limit", 1, 10), Ok(Some(5)));
-        assert_eq!(q("").integer("limit", 1, 10), Ok(None));
-        for bad in [
-            "limit=0",
-            "limit=11",
-            "limit=-1",
-            "limit=05",
-            "limit=",
-            "limit=1.5",
-            "limit=%2B1",
-            "limit=99999999999999999999",
-        ] {
-            assert!(q(bad).integer("limit", 1, 10).is_err(), "{bad}");
-        }
-    }
-
-    #[test]
-    fn base64url_round_trips_and_refuses_the_rest() {
-        for len in 0..40usize {
-            let bytes: Vec<u8> = (0..len).map(|i| (i * 7 + 3) as u8).collect();
-            let text = base64url_encode(&bytes);
-            assert!(!text.contains('='));
-            assert_eq!(base64url_decode(&text), Some(bytes));
-        }
-        assert_eq!(base64url_encode(b"foobar"), "Zm9vYmFy");
-        assert_eq!(base64url_decode("Zm9vYg"), Some(b"foob".to_vec()));
-        for bad in ["Zm9vYg==", "Zm9v+g", "Zm9v/g", "Z", "Zm9vYh"] {
-            assert_eq!(base64url_decode(bad), None, "{bad}");
-        }
-    }
-
-    #[test]
-    fn a_cursor_belongs_to_its_route_5_6() {
-        let c = Cursor { last: Some("host-a".into()), skip: 3 };
-        let text = c.encode("hosts");
-        assert_eq!(Cursor::decode("hosts", &text), Ok(c));
-        assert!(Cursor::decode("units", &text).is_err());
-        assert!(Cursor::decode("hosts", "not a cursor").is_err());
-        assert!(Cursor::decode("hosts", &base64url_encode(b"hosts\nx")).is_err());
-        assert!(Cursor::decode("hosts", &base64url_encode(b"hosts\nx\n99999")).is_err());
-        assert!(Cursor::decode("hosts", &base64url_encode(b"hosts\nx\n007")).is_err());
-        assert!(Cursor::decode("hosts", &"A".repeat(MAX_CURSOR_BYTES + 1)).is_err());
-        let first = Cursor::default().encode("hosts");
-        assert_eq!(Cursor::decode("hosts", &first), Ok(Cursor::default()));
+        Ok(Cursor { created_at: created_at.to_string(), id: id.to_string() })
     }
 }

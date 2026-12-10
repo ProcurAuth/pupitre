@@ -1,0 +1,16 @@
+---
+- name: Web servers
+  hosts: web
+  become: true
+  vars:
+    app_port: 8080   # the port
+    app_name: demo
+    replicas: 3
+  tasks:
+    - name: Show the port
+      ansible.builtin.debug:
+        msg: "port {{ app_port }}"
+
+- name: Database servers
+  hosts: db
+  tasks: []

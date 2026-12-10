@@ -1,47 +1,46 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The shell of the pages and the static files (5.21, 5.23). The server serves the files of
-//! `web_assets::ASSETS` and the shell.
+//! The page shell and the static files (5.28). The pipeline asks the question `access` before
+//! each handler of this file (3.20).
 
 use bytes::Bytes;
 use http::StatusCode;
 use http::header::{CACHE_CONTROL, HeaderValue};
-use pupitre_store::Store;
 
-use crate::access::Access;
-use crate::server::ctx::Ctx;
+use super::{HandlerResult, Request};
 use crate::server::error::ApiError;
-use crate::server::response::{Response, bytes_response};
-use crate::server::state::AppState;
+use crate::server::response::bytes_response;
+use crate::server::state::State;
+use crate::web_assets::{self, MARKER_BASE_PATH, MARKER_BUILD};
 
-/// The value of `Cache-Control` of a file below `/static/<build>/` (5.23).
+/// The value of `Cache-Control` of the shell (5.28).
+pub const SHELL_CACHE: &str = "no-cache";
+
+/// The value of `Cache-Control` of a file below `/static/<build>/` (5.28).
 pub const STATIC_CACHE: &str = "private, max-age=31536000, immutable";
 
-fn shell(status: StatusCode, body: Bytes) -> Response {
-    let mut r = bytes_response(status, "text/html; charset=utf-8", body);
-    r.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static("no-cache"));
-    r
+/// The shell of the page with the base path and the build id of this server (5.28). The shell has
+/// no other data, and it ignores its query string (12.19).
+pub fn render(state: &State) -> String {
+    web_assets::SHELL.replace(MARKER_BASE_PATH, &state.settings.base_path).replace(MARKER_BUILD, &state.settings.build)
 }
 
-/// The shell of a page (5.23). It holds no data.
-pub fn page<A: Access, S: Store>(ctx: &Ctx<A, S>) -> Result<Response, ApiError> {
-    Ok(shell(StatusCode::OK, ctx.state.assets.shell.clone()))
+/// GET /: the page shell (5.28).
+pub async fn shell(state: &State, _request: Request) -> HandlerResult {
+    let mut response = bytes_response(StatusCode::OK, "text/html; charset=utf-8", Bytes::from(render(state)));
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static(SHELL_CACHE));
+    Ok(response)
 }
 
-/// The shell with the status 404, for a path that no page names (5.21). The page then shows
-/// the message and the link to `/`.
-pub fn not_found_shell<A, S>(state: &AppState<A, S>) -> Response {
-    shell(StatusCode::NOT_FOUND, state.assets.shell.clone())
-}
-
-/// A file below `/static/<build>/` (5.23). Another build id gives `404 not_found`.
-pub fn static_file<A: Access, S: Store>(ctx: &Ctx<A, S>) -> Result<Response, ApiError> {
-    let build = ctx.params.get("build").unwrap_or_default();
-    let file = ctx.params.get("file").unwrap_or_default();
-    if build != ctx.state.assets.build {
+/// GET /static/{build}/{file}: one static file (5.28). Another build id, or a path that the list does
+/// not hold, gives `404 not_found`.
+pub async fn file(state: &State, request: Request) -> HandlerResult {
+    let build = request.params.get("build").unwrap_or_default();
+    let path = request.params.get("file").unwrap_or_default();
+    if build != state.settings.build {
         return Err(ApiError::not_found());
     }
-    let asset = ctx.state.assets.file(file).ok_or_else(ApiError::not_found)?;
-    let mut r = bytes_response(StatusCode::OK, asset.content_type, Bytes::from_static(asset.bytes));
-    r.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static(STATIC_CACHE));
-    Ok(r)
+    let asset = web_assets::find(path).ok_or_else(ApiError::not_found)?;
+    let mut response = bytes_response(StatusCode::OK, asset.content_type, Bytes::from_static(asset.bytes));
+    response.headers_mut().insert(CACHE_CONTROL, HeaderValue::from_static(STATIC_CACHE));
+    Ok(response)
 }

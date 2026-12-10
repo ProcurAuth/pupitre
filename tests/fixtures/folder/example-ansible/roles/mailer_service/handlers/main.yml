@@ -1,0 +1,5 @@
+---
+- name: Restart the mailer
+  ansible.builtin.service:
+    name: mailer
+    state: restarted

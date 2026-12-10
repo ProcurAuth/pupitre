@@ -1,0 +1,6 @@
+{
+  "error": "conflict",
+  "message": "The file changed after your read.",
+  "retryable": false,
+  "etag": "<64 hex>"
+}

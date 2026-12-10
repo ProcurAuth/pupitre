@@ -1,12 +1,11 @@
-// The client of the API of section 5. All URLs are relative: the browser resolves them against <base href> (5.2).
-// An error body is flat (5.4): {"error": code, "message": text, "retryable": bool, ...members}.
-// A write has exactly one precondition header (5.5). A document keeps the etag of its read.
+// The client of the API of part 5 (12.1, 12.24). It calls only the routes of the table of 5.7. All paths are relative:
+// the browser resolves them against <base href> (5.2). An error answer becomes an ApiError in the form of 5.4.
+// This module imports no other module of the page, so each module can use it.
 
-import { notify } from "./ui.js";
-
-// An error of the API, or of the network (status 0, code "network_error").
+// A failed call. `code`, `message` and `retryable` are the members of 5.4. `extra` holds the other members of the body
+// (`action`, `ceiling`, `limit`, `etag`, `value`, `hosts`, `errors`, `files`, `reason`). `status` is 0 when no HTTP answer came.
 export class ApiError extends Error {
-  constructor({ status, code, message, retryable = false, extra = {}, requestId = null }) {
+  constructor({ status, code, message, retryable = false, extra = {}, requestId = null, local = false }) {
     super(message);
     this.name = "ApiError";
     this.status = status;
@@ -14,27 +13,82 @@ export class ApiError extends Error {
     this.retryable = retryable;
     this.extra = extra;
     this.requestId = requestId;
+    this.local = local;
   }
 }
 
+// The codes that the page makes itself. 5.4 has no code for them.
+export const LOCAL_CODES = Object.freeze({ network: "network_error", noSession: "no_session", badAnswer: "bad_answer", aborted: "aborted" });
+
 export function isAbort(error) {
-  return !!error && (error.name === "AbortError" || error.code === "aborted");
+  return !!error && (error.name === "AbortError" || error.code === LOCAL_CODES.aborted);
 }
 
-const hooks = { onUnauthorized: null };
+// The routes that the page may call (5.7). A call to another route is a defect of the page and throws.
+const NAME = "[A-Za-z0-9][A-Za-z0-9._-]{0,63}";
+const RUN = "[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}";
+export const ROUTES = Object.freeze([
+  ["GET", /^api\/session$/],
+  ["GET", /^api\/tree$/],
+  ["POST", /^api\/pair$/],
+  ["GET", /^api\/plan$/],
+  ["GET", /^api\/matrix$/],
+  ["GET", /^api\/options$/],
+  ["GET", /^api\/files$/],
+  ["PUT", /^api\/files$/],
+  ["PATCH", /^api\/files$/],
+  ["POST", /^api\/files$/],
+  ["GET", /^api\/rules$/],
+  ["GET", /^api\/runs$/],
+  ["POST", /^api\/runs$/],
+  ["GET", new RegExp(`^api/runs/${RUN}$`)],
+  ["GET", new RegExp(`^api/runs/${RUN}/events$`)],
+  ["GET", new RegExp(`^api/runs/${RUN}/output$`)],
+  ["POST", new RegExp(`^api/runs/${RUN}/signer$`)],
+  ["POST", new RegExp(`^api/runs/${RUN}/cancel$`)],
+  ["GET", /^api\/seal-key$/],
+  ["GET", /^api\/keys$/],
+  ["GET", new RegExp(`^api/keys/${NAME}$`)],
+  ["PUT", new RegExp(`^api/keys/${NAME}$`)],
+  ["DELETE", new RegExp(`^api/keys/${NAME}$`)],
+]);
 
-// main.js sets the hook that shows the page of a 401.
-export function setUnauthorizedHandler(fn) {
-  hooks.onUnauthorized = fn;
+// The state of the client. `sessionLoaded` is set by session.js: before the session answers, the page sends no write (12.1).
+// A 401 stops each write until an answer with a success status comes (12.20).
+const client = { sessionLoaded: false, unauthenticated: false, online: true };
+const listeners = new Set();
+
+export function setSessionLoaded(value) {
+  client.sessionLoaded = value === true;
 }
 
-export const enc = encodeURIComponent;
+// For the tests and for a page reload without a new load: set the client to its first state.
+export function resetClient() {
+  client.sessionLoaded = false;
+  client.unauthenticated = false;
+  client.online = true;
+  listeners.clear();
+}
 
-export function query(params) {
-  const search = new URLSearchParams();
-  for (const [key, value] of Object.entries(params || {})) if (value !== undefined && value !== null && value !== "") search.set(key, String(value));
-  const text = search.toString();
-  return text ? `?${text}` : "";
+export const isOnline = () => client.online;
+
+// Call `fn(online)` when the network goes away or comes back. It gives back a function that removes the listener.
+export function onNetwork(fn) {
+  listeners.add(fn);
+  return () => listeners.delete(fn);
+}
+
+function setOnline(value) {
+  if (client.online === value) return;
+  client.online = value;
+  for (const fn of [...listeners]) fn(value);
+}
+
+// The fixed texts of an answer that has no body of the form of 5.4 (7.5: a bare 400 or 431, a proxy answer).
+const STATUS_CODES = { 400: "bad_request", 401: "unauthenticated", 403: "forbidden", 404: "not_found", 405: "method_not_allowed", 408: "request_timeout", 413: "payload_too_large", 414: "uri_too_long", 415: "unsupported_media_type", 421: "misdirected_request", 428: "precondition_required", 431: "headers_too_large", 503: "server_busy" };
+
+function statusText(status) {
+  return `The server answered with the status ${status}.`;
 }
 
 async function readError(response) {
@@ -45,11 +99,11 @@ async function readError(response) {
   } catch (error) {
     body = null;
   }
-  if (!body || typeof body !== "object" || typeof body.error !== "string") {
+  if (!body || typeof body !== "object" || Array.isArray(body) || typeof body.error !== "string") {
     return new ApiError({
       status: response.status,
-      code: response.status >= 500 ? "internal_error" : "bad_request",
-      message: `The server answered with status ${response.status}.`,
+      code: STATUS_CODES[response.status] || (response.status >= 500 ? "internal_error" : "bad_request"),
+      message: statusText(response.status),
       retryable: response.status === 503,
       requestId,
     });
@@ -58,120 +112,89 @@ async function readError(response) {
   return new ApiError({
     status: response.status,
     code,
-    message: typeof message === "string" ? message : `The server answered with status ${response.status}.`,
+    message: typeof message === "string" ? message : statusText(response.status),
     retryable: retryable === true,
     extra,
     requestId,
   });
 }
 
-const stripEtag = (value) => (value || "").replace(/^W\//, "").replace(/"/g, "");
+// The query string of a GET: an object of names and values. null, undefined and "" are left out. An array joins with commas.
+export function queryString(params) {
+  const parts = [];
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value === undefined || value === null || value === "") continue;
+    const text = Array.isArray(value) ? value.join(",") : String(value);
+    parts.push(`${encodeURIComponent(key)}=${encodeURIComponent(text)}`);
+  }
+  return parts.length ? `?${parts.join("&")}` : "";
+}
 
-// One request. The answer is the response when `raw` is true, else the JSON body with the member `etag` set from the header ETag
-// when the body has no `etag` of its own. `body` is a value that becomes JSON.
-export async function request(method, path, { body, signal, headers = {}, raw = false } = {}) {
-  const init = { method, signal, headers: { Accept: "application/json", ...headers }, credentials: "same-origin" };
-  if (body !== undefined) {
+// The header of an overwrite of a file (5.5) and the header of a create.
+export const ifMatch = (etag) => ({ "If-Match": `"${etag}"` });
+export const ifNoneMatch = () => ({ "If-None-Match": "*" });
+
+const isWrite = (method, path) => method !== "GET" && !(method === "POST" && path === "api/pair");
+
+function checkRoute(method, path) {
+  if (typeof path !== "string" || path.startsWith("/") || /[?#]/.test(path) || path.split("/").includes("..")) {
+    throw new Error(`api: the path ${JSON.stringify(path)} is not a relative route path.`);
+  }
+  if (!ROUTES.some(([m, re]) => m === method && re.test(path))) throw new Error(`api: ${method} ${path} is not a route of 5.7.`);
+}
+
+// One call. For GET, `body` is the object of query parameters. For the other methods, it is the value that becomes the JSON body.
+// `headers` adds headers. For a method other than GET, `options.query` is an object that becomes the query string. `options.signal` is an AbortSignal. With `options.raw`, the answer is {status, headers, bytes} and the body is not read as JSON.
+async function call(method, path, body, headers, options) {
+  checkRoute(method, path);
+  const write = isWrite(method, path);
+  if (write && !client.sessionLoaded) {
+    throw new ApiError({ status: 0, code: LOCAL_CODES.noSession, message: "The session is not loaded. The page sends no write.", local: true });
+  }
+  if (write && client.unauthenticated) {
+    throw new ApiError({ status: 0, code: "unauthenticated", message: "The session ended. The page sends no write.", local: true });
+  }
+  const opts = options || {};
+  const init = { method, headers: { Accept: opts.raw ? "*/*" : "application/json", ...(headers || {}) }, credentials: "same-origin", cache: "no-store" };
+  if (opts.signal) init.signal = opts.signal;
+  let url = path;
+  if (method === "GET") {
+    url += queryString(body);
+  } else {
     init.headers["Content-Type"] = "application/json";
-    init.body = typeof body === "string" ? body : JSON.stringify(body);
+    if (body !== undefined) init.body = JSON.stringify(body);
+    if (opts.query) url += queryString(opts.query);
   }
   let response;
   try {
-    response = await fetch(path, init);
+    response = await globalThis.fetch(url, init);
   } catch (error) {
-    if (isAbort(error)) throw new ApiError({ status: 0, code: "aborted", message: "The request was cancelled." });
-    throw new ApiError({ status: 0, code: "network_error", message: "Pupitre does not answer.", retryable: true });
+    if (isAbort(error)) throw new ApiError({ status: 0, code: LOCAL_CODES.aborted, message: "The request was cancelled.", local: true });
+    setOnline(false);
+    throw new ApiError({ status: 0, code: LOCAL_CODES.network, message: "The server is not reachable.", retryable: true, local: true });
   }
+  setOnline(true);
   if (!response.ok) {
     const error = await readError(response);
-    if (response.status === 401 && hooks.onUnauthorized) hooks.onUnauthorized(error);
-    if (error.code === "pdp_unavailable") notify({ level: "error", key: "pdp", text: "The access decision service does not answer. Try again later." });
+    if (response.status === 401) client.unauthenticated = true;
     throw error;
   }
-  if (raw) return response;
-  let data = null;
+  client.unauthenticated = false;
+  if (opts.raw) {
+    return { status: response.status, headers: response.headers, bytes: new Uint8Array(await response.arrayBuffer()) };
+  }
   try {
-    data = await response.json();
+    return await response.json();
   } catch (error) {
-    if (isAbort(error)) throw new ApiError({ status: 0, code: "aborted", message: "The request was cancelled." });
-    throw new ApiError({ status: response.status, code: "bad_answer", message: "The answer is not valid JSON." });
-  }
-  const etag = stripEtag(response.headers.get("ETag"));
-  if (etag && data && typeof data === "object" && !Array.isArray(data) && data.etag === undefined) {
-    Object.defineProperty(data, "_etag", { value: etag, enumerable: false });
-  }
-  return data;
-}
-
-// The text of a document as stored, with its etag. The page diffs these bytes (5.13).
-export async function getText(path, { signal } = {}) {
-  const response = await request("GET", path, { signal, raw: true });
-  return { text: await response.text(), etag: stripEtag(response.headers.get("ETag")) };
-}
-
-// A document and its etag. A missing document gives null.
-export async function getDoc(path, { signal } = {}) {
-  try {
-    const { text, etag } = await getText(path, { signal });
-    return { doc: JSON.parse(text), etag, text };
-  } catch (error) {
-    if (error instanceof ApiError && error.status === 404) return null;
-    throw error;
+    if (isAbort(error)) throw new ApiError({ status: 0, code: LOCAL_CODES.aborted, message: "The request was cancelled.", local: true });
+    throw new ApiError({ status: response.status, code: LOCAL_CODES.badAnswer, message: "The answer is not valid JSON.", requestId: response.headers.get("X-Request-Id") });
   }
 }
 
-// A write of a document (5.5). `etag` null makes a create (If-None-Match: *), else a save (If-Match). The answer is {etag, version}.
-export function putDoc(path, doc, { etag, message = "", signal } = {}) {
-  const headers = etag ? { "If-Match": `"${etag}"` } : { "If-None-Match": "*" };
-  const body = message ? { document: doc, message } : { document: doc };
-  return request("PUT", path, { body, headers, signal });
-}
-
-export function deleteDoc(path, etag, { signal } = {}) {
-  return request("DELETE", path, { headers: { "If-Match": `"${etag}"` }, signal });
-}
-
-// All the pages of a list route. The function stops at `max` items (a guard) and says if it cut the list.
-export async function listAll(path, params = {}, { signal, max = 100000 } = {}) {
-  const items = [];
-  let after = null;
-  for (let guard = 0; guard < 1000; guard += 1) {
-    const page = await request("GET", `${path}${query({ ...params, after })}`, { signal });
-    items.push(...(page.items || []));
-    if (!page.next || items.length >= max) return { items, more: !!page.next };
-    after = page.next;
-  }
-  return { items, more: true };
-}
-
-// Routes of the specification. Each id is escaped for the URL.
-export const paths = {
-  session: () => "api/session",
-  catalog: () => "api/catalog",
-  environments: () => "api/environments",
-  environment: (e) => `api/environments/${enc(e)}`,
-  common: (e) => `api/environments/${enc(e)}/common`,
-  hosts: (e) => `api/environments/${enc(e)}/hosts`,
-  host: (e, h) => `api/environments/${enc(e)}/hosts/${enc(h)}`,
-  units: (e) => `api/environments/${enc(e)}/units`,
-  unit: (e, u) => `api/environments/${enc(e)}/units/${enc(u)}`,
-  values: (e, u) => `api/environments/${enc(e)}/units/${enc(u)}/values`,
-  hostValues: (e, u, h) => `api/environments/${enc(e)}/units/${enc(u)}/hosts/${enc(h)}/values`,
-  effective: (e, u) => `api/environments/${enc(e)}/units/${enc(u)}/effective`,
-  secrets: (e, u = null) => (u === null ? `api/environments/${enc(e)}/secrets` : `api/environments/${enc(e)}/units/${enc(u)}/secrets`),
-  secret: (e, u, name) => `${paths.secrets(e, u)}/${enc(name)}`,
-  runs: () => "api/runs",
-  run: (r) => `api/runs/${enc(r)}`,
-  events: (r) => `api/runs/${enc(r)}/events`,
-  output: (r) => `api/runs/${enc(r)}/output`,
-  cancel: (r) => `api/runs/${enc(r)}/cancel`,
-};
-
-export const session = (signal) => request("GET", paths.session(), { signal });
-export const catalog = (signal) => request("GET", paths.catalog(), { signal });
-
-export const node = {
-  environment: (e) => `environment:${e}`,
-  unit: (e, u) => `environment:${e}/unit:${u}`,
-  host: (e, u, h) => `environment:${e}/unit:${u}/host:${h}`,
-};
+export const api = Object.freeze({
+  get: (path, query, headers, options) => call("GET", path, query, headers, options),
+  post: (path, body, headers, options) => call("POST", path, body, headers, options),
+  put: (path, body, headers, options) => call("PUT", path, body, headers, options),
+  patch: (path, body, headers, options) => call("PATCH", path, body, headers, options),
+  del: (path, body, headers, options) => call("DELETE", path, body, headers, options),
+});

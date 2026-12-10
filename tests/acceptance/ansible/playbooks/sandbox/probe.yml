@@ -1,0 +1,50 @@
+---
+- name: Try the calls that the sandbox refuses
+  hosts: host-c
+  connection: local
+  gather_facts: false
+  vars:
+    other_socket: none
+    probe_port: 8080
+    probe_script: |
+      import errno, os, socket, sys
+      def show(name, outcome):
+          print("PROBE %s %s" % (name, outcome))
+      def attempt(name, action):
+          try:
+              action()
+          except OSError as error:
+              show(name, "denied " + errno.errorcode.get(error.errno, str(error.errno)))
+          else:
+              show(name, "OPEN")
+      def read(path):
+          with open(path, "rb") as handle:
+              handle.read(16)
+      def tcp():
+          s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+          s.settimeout(3)
+          s.connect(("127.0.0.1", int(sys.argv[1])))
+      def raw(family, kind, proto):
+          socket.socket(family, kind, proto).close()
+      def peer():
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.settimeout(3)
+          s.connect(sys.argv[2])
+          s.sendall(b"\x00\x00\x00\x08\x00\x00\x00\x01\x00\x00\x00\x04")
+          data = s.recv(16)
+          if data:
+              raise OSError(0, "answer")
+          raise ConnectionResetError(errno.ECONNRESET, "closed")
+      attempt("read_config", lambda: read("/etc/pupitre/pupitre.hcl"))
+      attempt("read_node_id", lambda: read("/var/lib/pupitre/runner/node-id"))
+      attempt("read_runs", lambda: os.listdir("/var/lib/pupitre/runner/runs"))
+      attempt("tcp_connect", tcp)
+      attempt("mptcp", lambda: raw(socket.AF_INET, socket.SOCK_STREAM, 262))
+      attempt("sctp", lambda: raw(socket.AF_INET, socket.SOCK_STREAM, 132))
+      attempt("smc", lambda: raw(43, socket.SOCK_STREAM, 0))
+      if sys.argv[2] != "none":
+          attempt("other_broker", peer)
+  tasks:
+    - name: Run the probes in the phase main
+      ansible.builtin.debug:
+        msg: "{{ lookup('ansible.builtin.pipe', 'python3 -c ' ~ (probe_script | quote) ~ ' ' ~ (probe_port | string) ~ ' ' ~ (other_socket | quote)) }}"

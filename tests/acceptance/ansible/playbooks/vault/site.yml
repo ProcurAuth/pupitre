@@ -1,0 +1,13 @@
+---
+- name: Use a vault file
+  hosts: lab
+  gather_facts: false
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Show the decrypted note
+      ansible.builtin.debug:
+        msg: "note: {{ vault_note }}"
+    - name: Show the decrypted copy of the password
+      ansible.builtin.debug:
+        msg: "copy: {{ vault_copy }}"

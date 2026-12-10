@@ -1,0 +1,28 @@
+---
+- name: update job
+  hosts: jobs
+  serial: 1
+  gather_facts: false
+  vars:
+    # Tip of origin/main when empty. Or 12 to 40 lowercase hex characters.
+    job_commit: ""
+    job_image: registry.example.test/job
+    # Pull the repository and build the job on each host.
+    job_build: true
+    restart: true
+    # RUSTFLAGS of the build.
+    job_rustflags: "-C target-cpu=native"
+    # Seconds that the job runs before the last checks.
+    job_settle_seconds: 90
+    job_log_level: info
+    # Features that the job turns on.
+    job_features: [metrics]
+  vars_prompt:
+    - name: job_note
+      prompt: Note for the run log
+      private: false
+      default: ""
+  vars_files:
+    - vars.yml
+  roles:
+    - job_runner

@@ -1,0 +1,7 @@
+all:
+  hosts:
+    web-01:
+      a: yes
+      b: [1, 2]
+      c: {d: e}
+      f: ~

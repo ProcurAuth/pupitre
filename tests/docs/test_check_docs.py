@@ -27,7 +27,8 @@ FRAGMENT = 'command "x" {\n  label = "X"\n}\n'
 COMPLETE = (
     'server {\n  listen = "127.0.0.1:8080"\n  base_path = "/"\n}\n'
     'storage {\n  secret_key_file = "/etc/p/key"\n}\n'
-    'schema "relay" {\n  path = "/etc/p/schemas/relay.json"\n}\n'
+    'access {\n  mode = "authzen"\n  identity {\n    public_keys_file = "/etc/p/edge.pem"\n  }\n}\n'
+    'runner {\n  secrets_dir = "/run/pupitre"\n}\n'
 )
 
 
@@ -48,7 +49,7 @@ class Prepare(unittest.TestCase):
             self.assertIn(f'"{root}/etc/p/key"', text)
             self.assertIn('base_path = "/"', text)  # a base path is not a file path
             self.assertEqual((root / "etc/p/key").read_text().strip(), check.STORE_KEY)
-            self.assertTrue((root / "etc/p/schemas/relay.json").is_file())
+            self.assertEqual((root / "etc/p/edge.pem").read_text(), check.PUBLIC_KEY_PEM)
             self.assertEqual(env, {})
 
     def test_env_attributes_give_variables(self):
@@ -56,10 +57,13 @@ class Prepare(unittest.TestCase):
             _, env = check.prepare_example('storage {\n  secret_key_env = "PUPITRE_KEY"\n  x_env = "OTHER"\n}\n', Path(tmp))
             self.assertEqual(env, {"PUPITRE_KEY": check.STORE_KEY, "OTHER": "placeholder"})
 
-    def test_unknown_schema_stops(self):
+    def test_the_secrets_dir_stays_within_25_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            with self.assertRaises(ValueError):
-                check.prepare_example('schema "z" {\n  path = "/etc/p/z.json"\n}\n', Path(tmp))
+            text, _ = check.prepare_example('runner {\n  secrets_dir = "/run/pupitre"\n}\n', Path(tmp))
+            value = text.split('"')[1]
+            self.assertLessEqual(len(value.encode()), len(tmp.encode()) + 2)
+            self.assertEqual(value, f"{tmp}/s")
+            self.assertTrue(Path(value).is_dir())
 
 
 class Run(unittest.TestCase):
@@ -83,7 +87,8 @@ class Run(unittest.TestCase):
 
     def test_the_repository_examples_are_found(self):
         names = [name for name, _ in check.example_sources()]
-        self.assertIn("examples/local/pupitre.hcl", names)
+        self.assertIn("examples/volume/pupitre.hcl", names)
+        self.assertIn("examples/postgres/pupitre.hcl", names)
 
 
 class Hygiene(unittest.TestCase):
@@ -99,6 +104,20 @@ class Hygiene(unittest.TestCase):
         self.assertIsNone(hits["an e-mail address"].search("a@example.org"))
         self.assertTrue(hits["an IP address"].search("8.8.8.8"))
         self.assertTrue(hits["an image registry"].search("docker " + "push x"))
+
+    def test_a_lot_name_is_a_problem_in_each_file(self):
+        # The tree tells no history: a lot name fails the check in a code file too, with each case of the word.
+        for rel, text in (("crates/x/src/a.py", "# The body came from Lo" + "t P2.\n"),
+                          ("crates/x/src/b.py", "The phase plan (lo" + "t P4):\n"),
+                          ("tests/c.py", "# Lo" + "t E7b owns this file.\n"),
+                          ("docs/d.md", "Text of lo" + "t V8.\n")):
+            report = check.Report()
+            check.check_hygiene_text(rel, text, report)
+            self.assertEqual(len(report.problems), 1, (rel, report.problems))
+            self.assertIn("an internal lot name", report.problems[0])
+        report = check.Report()
+        check.check_hygiene_text("crates/x/src/e.rs", "// A slot P2 and a plot V8 are not lot names.\n", report)
+        self.assertEqual(report.problems, [])
 
 
 class Site(unittest.TestCase):

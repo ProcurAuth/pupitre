@@ -1,0 +1,3 @@
+---
+# Folder of the log files.
+log_dir: /var/log/example

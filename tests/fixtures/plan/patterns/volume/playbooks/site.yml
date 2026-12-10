@@ -1,0 +1,225 @@
+---
+- name: "p00"
+  hosts: web
+  gather_facts: false
+  tasks:
+    - name: "order p00"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p01"
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: "order p01"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p02"
+  hosts: "*"
+  gather_facts: false
+  tasks:
+    - name: "order p02"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p03"
+  hosts: "web:db"
+  gather_facts: false
+  tasks:
+    - name: "order p03"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p04"
+  hosts: "web,db"
+  gather_facts: false
+  tasks:
+    - name: "order p04"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p05"
+  hosts: "web:&canary"
+  gather_facts: false
+  tasks:
+    - name: "order p05"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p06"
+  hosts: "web:!canary"
+  gather_facts: false
+  tasks:
+    - name: "order p06"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p07"
+  hosts: "!canary"
+  gather_facts: false
+  tasks:
+    - name: "order p07"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p08"
+  hosts: "web[0]"
+  gather_facts: false
+  tasks:
+    - name: "order p08"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p09"
+  hosts: "web[-1]"
+  gather_facts: false
+  tasks:
+    - name: "order p09"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p10"
+  hosts: "web[0:1]"
+  gather_facts: false
+  tasks:
+    - name: "order p10"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p11"
+  hosts: "web[1:]"
+  gather_facts: false
+  tasks:
+    - name: "order p11"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p12"
+  hosts: "web-0*"
+  gather_facts: false
+  tasks:
+    - name: "order p12"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p13"
+  hosts: "~web-0[12]"
+  gather_facts: false
+  tasks:
+    - name: "order p13"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p14"
+  hosts: "~(web|db)-01"
+  gather_facts: false
+  tasks:
+    - name: "order p14"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p15"
+  hosts: db-01
+  gather_facts: false
+  tasks:
+    - name: "order p15"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p16"
+  hosts: app.example
+  gather_facts: false
+  tasks:
+    - name: "order p16"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p17"
+  hosts: "{{ target_group }}"
+  gather_facts: false
+  tasks:
+    - name: "order p17"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p18"
+  hosts: ungrouped
+  gather_facts: false
+  tasks:
+    - name: "order p18"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p19"
+  hosts: outer
+  gather_facts: false
+  tasks:
+    - name: "order p19"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p20"
+  hosts: "web[1:0]"
+  gather_facts: false
+  tasks:
+    - name: "order p20"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p21"
+  hosts: nothing
+  gather_facts: false
+  tasks:
+    - name: "order p21"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p22"
+  hosts: "web*"
+  gather_facts: false
+  tasks:
+    - name: "order p22"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p23"
+  hosts: "w*:!web-02"
+  gather_facts: false
+  tasks:
+    - name: "order p23"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p24"
+  hosts: "db:web"
+  gather_facts: false
+  tasks:
+    - name: "order p24"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p25"
+  hosts: "al*"
+  gather_facts: false
+  tasks:
+    - name: "order p25"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p26"
+  hosts: "web-01:web-03"
+  gather_facts: false
+  tasks:
+    - name: "order p26"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true
+- name: "p27"
+  hosts: "db[0]:web[1:2]"
+  gather_facts: false
+  tasks:
+    - name: "order p27"
+      ansible.builtin.debug:
+        msg: "{{ ansible_play_hosts_all | to_json }}"
+      run_once: true

@@ -1,0 +1,14 @@
+{
+  "file": "argon2id.js",
+  "package": "@noble/hashes",
+  "package_version": "2.5.0",
+  "package_integrity": "sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==",
+  "source_repository": "github.com/paulmillr/noble-hashes",
+  "source_commit": "c8d739c12a1cde9b4431b3f3115a3fa2282479dc",
+  "licence": "MIT",
+  "bundler": "esbuild",
+  "esbuild_version": "0.28.2",
+  "build_command": "tools/vendor-argon2/build.sh --write",
+  "build_detail": "In Docker (node:22.23.5-trixie-slim): npm ci --ignore-scripts, then esbuild entry.js --bundle --format=esm --target=es2022 --platform=browser --tree-shaking=true --charset=ascii --legal-comments=none --banner:js=<tools/vendor-argon2/banner.txt> --outfile=argon2id.js. The pins and the integrity hashes of all packages are in tools/vendor-argon2/package-lock.json.",
+  "sha256": "afe4468068a367f278dfca107e16a41d524d3a804d0dac04b50ecdfe51d1da28"
+}

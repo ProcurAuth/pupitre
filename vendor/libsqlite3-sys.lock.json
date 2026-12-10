@@ -1,0 +1,30 @@
+{
+ "crate": "libsqlite3-sys",
+ "version": "0.40.0",
+ "registry_checksum": "b06e69070b7e12262b0cd90832f0a7396f142a2b330181255562decf9f0c6215",
+ "patch": "vendor/libsqlite3-sys.patch",
+ "files": [
+  {"path": ".cargo_vcs_info.json", "sha256": "ef2f5a6e28f305a7fcd85c20526390cb4f6aa470b2106a51f174d85a0538a047", "upstream_sha256": "ef2f5a6e28f305a7fcd85c20526390cb4f6aa470b2106a51f174d85a0538a047"},
+  {"path": ".gitignore", "sha256": "d89b7a44f37a816f5b0ca8297e0d17067ca5f41e45d1455b0a56d072679a00a6", "upstream_sha256": "d89b7a44f37a816f5b0ca8297e0d17067ca5f41e45d1455b0a56d072679a00a6"},
+  {"path": "Cargo.lock", "sha256": "5c2fcbfd4cee61521231a2bfb613c84081d94fd9347b7956d5933acdba31a78c", "upstream_sha256": "5c2fcbfd4cee61521231a2bfb613c84081d94fd9347b7956d5933acdba31a78c"},
+  {"path": "Cargo.toml", "sha256": "7911e9d52c554fe47808d3a8169a58360caf689e8ece4887aec526dee8545a49", "upstream_sha256": "4d652f24e5f1caefc2a5a2a24c05937462501c87f792af974a8f8873101cd204"},
+  {"path": "Cargo.toml.orig", "sha256": "1b08fcb0fc603d997617efc484d754c0b6c365009a4f5271a7cd76981fdd6b67", "upstream_sha256": "1b08fcb0fc603d997617efc484d754c0b6c365009a4f5271a7cd76981fdd6b67"},
+  {"path": "LICENSE", "sha256": "c10c1f27337546471e5f7e4e97fdd398b35b9d4e126115dcd22de8d8e65abf6f", "upstream_sha256": "c10c1f27337546471e5f7e4e97fdd398b35b9d4e126115dcd22de8d8e65abf6f"},
+  {"path": "README.md", "sha256": "4b80f2311448be143c00efccf6174b937ab0c03924ded2a8e6aa92679b88aba6", "upstream_sha256": "4b80f2311448be143c00efccf6174b937ab0c03924ded2a8e6aa92679b88aba6"},
+  {"path": "Upgrade.md", "sha256": "d151a67d4bbb1a5a300d084d210d6cd238d833a6d4bd5d958ae7469a9deccb36", "upstream_sha256": "d151a67d4bbb1a5a300d084d210d6cd238d833a6d4bd5d958ae7469a9deccb36"},
+  {"path": "bindgen-bindings/bindgen_3.45.3.rs", "sha256": "2633a8b90cded7bc2c8464fc423891a6dda7f68a72fcf433b3a5408aaa8f37ce", "upstream_sha256": "2633a8b90cded7bc2c8464fc423891a6dda7f68a72fcf433b3a5408aaa8f37ce"},
+  {"path": "bindgen-bindings/bindgen_3.45.3_ext.rs", "sha256": "35d3d3f2388bfeb6d950242f0efa217541d2eb0d686195f41eb9ce9cef86f99d", "upstream_sha256": "35d3d3f2388bfeb6d950242f0efa217541d2eb0d686195f41eb9ce9cef86f99d"},
+  {"path": "build.rs", "sha256": "2f83c223c4af8947c271aca6dbf6a2a24101f34ecbf21b3854becde1bd87fe36", "upstream_sha256": "769b31370a41aa722e1d5a530012432c985bb142eab34d095481ffd1a3436e1b"},
+  {"path": "sqlcipher/bindgen_bundled_version.rs", "sha256": "f5cd246c4e26fd7dee1acb71ab6b28d0e990aace2d4c9c4820a089cef49e0cd6", "upstream_sha256": "f5cd246c4e26fd7dee1acb71ab6b28d0e990aace2d4c9c4820a089cef49e0cd6"},
+  {"path": "sqlite3/bindgen_bundled_version.rs", "sha256": "a25057a06d8cb5053a61c8f0ff746cc3d81b3bd778fbd3199ba12c8a6ee2945d", "upstream_sha256": "a25057a06d8cb5053a61c8f0ff746cc3d81b3bd778fbd3199ba12c8a6ee2945d"},
+  {"path": "sqlite3/bindgen_bundled_version_ext.rs", "sha256": "b4757194d9f463c9c9168d38f943eedfd2a06d7c402374a75062e6fda8d4ff2c", "upstream_sha256": "b4757194d9f463c9c9168d38f943eedfd2a06d7c402374a75062e6fda8d4ff2c"},
+  {"path": "sqlite3/sqlite3.c", "sha256": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52", "upstream_sha256": "0c657666d819f261cc4007526ad57e1669de9949df7a8ea847aa284a2bf0ee52"},
+  {"path": "sqlite3/sqlite3.h", "sha256": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c", "upstream_sha256": "d6c84557261893439b341d2e6c35187ae3ea24fbfd843ad94616f72d89242b8c"},
+  {"path": "sqlite3/sqlite3ext.h", "sha256": "48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b", "upstream_sha256": "48963abfefb41ac329ef9d706acb5eadba952a99a748285c9ded6b5e0942721b"},
+  {"path": "sqlite3/wasm32-wasi-vfs.c", "sha256": "b95842044da2b8777876b7d3fef8c9711e8c201fb4a4255dbac98729a456bb5d", "upstream_sha256": "b95842044da2b8777876b7d3fef8c9711e8c201fb4a4255dbac98729a456bb5d"},
+  {"path": "src/error.rs", "sha256": "eea43c9e7e05a58002a406ce1bf518299284798a64158a2114516c2fcc7df524", "upstream_sha256": "eea43c9e7e05a58002a406ce1bf518299284798a64158a2114516c2fcc7df524"},
+  {"path": "src/lib.rs", "sha256": "ca60a9a7529c06edf576c2b82e0ead1c9f9a7c4823f0f195808bfb419f58b5fc", "upstream_sha256": "f61d8e306e11357479e20999f7b7adc5f3dbaea40cd17361853574001cf79360"},
+  {"path": "wrapper.h", "sha256": "b78f576f7eeabf316e183d476b0f16344b6897680b4df47628d3ce38c0aa979a", "upstream_sha256": "b78f576f7eeabf316e183d476b0f16344b6897680b4df47628d3ce38c0aa979a"},
+  {"path": "wrapper_ext.h", "sha256": "fa7a53fea99318ee29d75e6d5fab4d7ed26e9599803268e6a24396265f2a6f3a", "upstream_sha256": "fa7a53fea99318ee29d75e6d5fab4d7ed26e9599803268e6a24396265f2a6f3a"}
+ ]
+}

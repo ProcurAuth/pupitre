@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 /// The largest integer of a document: 2^53-1 (2.4, rule 6).
-pub const MAX_SAFE_INTEGER: u64 = 9_007_199_254_740_991;
+pub const MAX_SAFE_INTEGER: i64 = 9_007_199_254_740_991;
 
 /// The default depth bound of the reader (2.5).
 pub const MAX_DEPTH: usize = 16;
@@ -19,8 +19,8 @@ pub enum Json {
     Null,
     /// `true` or `false`.
     Bool(bool),
-    /// An integer from 0 to `MAX_SAFE_INTEGER`.
-    Int(u64),
+    /// An integer from `-MAX_SAFE_INTEGER` to `MAX_SAFE_INTEGER`.
+    Int(i64),
     /// A string.
     Str(String),
     /// An array.
@@ -94,11 +94,16 @@ impl Json {
     }
 
     /// The integer, when the value is one.
-    pub fn as_int(&self) -> Option<u64> {
+    pub fn as_int(&self) -> Option<i64> {
         match self {
             Json::Int(n) => Some(*n),
             _ => None,
         }
+    }
+
+    /// The integer, when the value is one and it is not negative.
+    pub fn as_u64(&self) -> Option<u64> {
+        self.as_int().and_then(|n| u64::try_from(n).ok())
     }
 
     /// The boolean, when the value is one.
@@ -192,8 +197,7 @@ impl Reader<'_> {
             Some(b't') => self.expect_word(b"true", "an unknown word").map(|()| Json::Bool(true)),
             Some(b'f') => self.expect_word(b"false", "an unknown word").map(|()| Json::Bool(false)),
             Some(b'n') => Err(self.error("null is not permitted")),
-            Some(b'-') => Err(self.error("a number with a sign is not permitted")),
-            Some(b'0'..=b'9') => self.number(),
+            Some(b'-' | b'0'..=b'9') => self.number(),
             Some(_) => Err(self.error("an unexpected character")),
         }
     }
@@ -266,19 +270,30 @@ impl Reader<'_> {
 
     fn number(&mut self) -> Result<Json, JsonError> {
         let start = self.pos;
+        let negative = self.peek() == Some(b'-');
+        if negative {
+            self.pos += 1;
+        }
+        let digits_start = self.pos;
         while let Some(b'0'..=b'9') = self.peek() {
             self.pos += 1;
+        }
+        if self.pos == digits_start {
+            return Err(JsonError { offset: start, reason: "a sign with no digit" });
         }
         if let Some(b'.' | b'e' | b'E') = self.peek() {
             return Err(self.error("a number with a fraction or an exponent is not permitted"));
         }
-        let digits = &self.text[start..self.pos];
+        let digits = &self.text[digits_start..self.pos];
         if digits.len() > 1 && digits.starts_with('0') {
             return Err(JsonError { offset: start, reason: "a number with a zero at the start is not permitted" });
         }
-        match digits.parse::<u64>() {
-            Ok(n) if n <= MAX_SAFE_INTEGER => Ok(Json::Int(n)),
-            _ => Err(JsonError { offset: start, reason: "an integer above 2^53-1 is not permitted" }),
+        if negative && digits == "0" {
+            return Err(JsonError { offset: start, reason: "the integer 0 has no sign" });
+        }
+        match digits.parse::<i64>() {
+            Ok(n) if n <= MAX_SAFE_INTEGER => Ok(Json::Int(if negative { -n } else { n })),
+            _ => Err(JsonError { offset: start, reason: "an integer outside -2^53+1 to 2^53-1 is not permitted" }),
         }
     }
 
@@ -538,11 +553,14 @@ mod tests {
     fn refuses_the_forms_of_2_5() {
         let cases: &[(&[u8], &str)] = &[
             (b"null", "null is not permitted"),
-            (b"-1", "a number with a sign is not permitted"),
+            (b"-", "a sign with no digit"),
+            (b"-0", "the integer 0 has no sign"),
+            (b"-01", "a number with a zero at the start is not permitted"),
+            (b"-9007199254740992", "an integer outside -2^53+1 to 2^53-1 is not permitted"),
             (b"1.5", "a number with a fraction or an exponent is not permitted"),
             (b"1e2", "a number with a fraction or an exponent is not permitted"),
             (b"01", "a number with a zero at the start is not permitted"),
-            (b"9007199254740992", "an integer above 2^53-1 is not permitted"),
+            (b"9007199254740992", "an integer outside -2^53+1 to 2^53-1 is not permitted"),
             (br#"{"a":1,"a":2}"#, "a member name occurs two times"),
             (br#""\ud800""#, "a lone surrogate is not permitted"),
             (br#""\udc00""#, "a lone surrogate is not permitted"),
@@ -569,6 +587,15 @@ mod tests {
             parse(deeper.as_bytes(), ReadLimits::bytes(1 << 20)).unwrap_err().reason,
             "the depth is above its bound"
         );
+    }
+
+    #[test]
+    fn p2_9_a_negative_integer_reads_and_writes_back() {
+        assert_eq!(read("-9007199254740991").unwrap(), Json::Int(-MAX_SAFE_INTEGER));
+        assert_eq!(read("[-5, 0, 7]").unwrap(), Json::Arr(vec![Json::Int(-5), Json::Int(0), Json::Int(7)]));
+        assert_eq!(String::from_utf8(to_compact(&Json::Int(-42))).unwrap(), "-42");
+        assert_eq!(Json::Int(-3).as_u64(), None);
+        assert_eq!(Json::Int(3).as_u64(), Some(3));
     }
 
     #[test]

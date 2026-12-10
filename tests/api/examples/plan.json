@@ -1,0 +1,88 @@
+{
+  "ansible": "2.19.4",
+  "files": {
+    "playbooks/site.yml": "<64 hex>",
+    "roles/app/defaults/main.yml": "<64 hex>",
+    "roles/app/tasks/main.yml": "<64 hex>",
+    "roles/app/templates/app.conf.j2": "<64 hex>"
+  },
+  "format": 1,
+  "playbook": "playbooks/site.yml",
+  "plays": [
+    {
+      "check_mode_off": false,
+      "controller": false,
+      "facts": "yes",
+      "handlers": [],
+      "hosts": "web",
+      "name": "Deploy the application",
+      "play": 1,
+      "sets": [
+        1
+      ],
+      "steps": [
+        {
+          "action": "ansible.builtin.template",
+          "defines": [
+            {
+              "how": "register",
+              "name": "conf_file"
+            }
+          ],
+          "file": "roles/app/tasks/main.yml",
+          "flags": [
+            "notify"
+          ],
+          "key": "<64 hex>",
+          "line": 14,
+          "name": "Write the configuration file",
+          "role": "app",
+          "sets": [
+            1
+          ],
+          "unknown": [],
+          "uses": [
+            {
+              "fields": [
+                "template"
+              ],
+              "name": "app_config",
+              "path": [
+                "limits",
+                "max_clients"
+              ]
+            }
+          ]
+        }
+      ],
+      "unknown": []
+    }
+  ],
+  "problems": [],
+  "reserved": [
+    "group_names",
+    "groups",
+    "hostvars",
+    "inventory_hostname",
+    "omit"
+  ],
+  "sets": [
+    {
+      "file": "roles/app/defaults/main.yml",
+      "id": 1,
+      "role": "app",
+      "source": "role_default",
+      "variables": [
+        {
+          "line": 3,
+          "name": "app_port",
+          "value": {
+            "kind": "integer",
+            "text": "7443"
+          }
+        }
+      ]
+    }
+  ],
+  "status": "complete"
+}

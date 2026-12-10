@@ -1,0 +1,21 @@
+---
+# Entry point "rollout": switch current to the prepared version, restart the
+# service and wait for readiness. Runs one zone at a time after "main".
+- name: Skip hosts whose proxy is disabled in the inventory
+  when: not (proxy_service_enable | bool)
+  block:
+    - name: Report the disabled proxy
+      ansible.builtin.debug:
+        msg: "proxy_service_enable is false for {{ inventory_hostname }}: nothing is changed."
+
+    - name: Stop processing this host
+      ansible.builtin.meta: end_host
+
+- name: Switch current to the prepared version
+  ansible.builtin.import_tasks: switch.yml
+
+- name: Start or restart the service and wait until it is ready
+  ansible.builtin.include_tasks: activate.yml
+
+- name: Remove old versions
+  ansible.builtin.import_tasks: prune.yml

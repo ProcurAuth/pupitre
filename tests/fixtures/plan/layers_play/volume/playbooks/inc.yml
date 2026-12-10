@@ -1,0 +1,6 @@
+---
+- name: probe p_iparam (included)
+  ansible.builtin.debug:
+    msg: "{{ p_iparam | default('__UNDEF__') | to_json }}"
+  vars:
+    p_iparam: inner-task

@@ -1,0 +1,4 @@
+---
+mailer_service_site: us-1
+mailer_service_server_name: mailer-us-01
+mailer_service_public_endpoint: "mailer-us-01.example.test:443"

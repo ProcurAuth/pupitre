@@ -1,0 +1,10 @@
+---
+- name: Render the proxy config
+  hosts: proxies
+  gather_facts: false
+  vars:
+    proxy_config_template: proxy.toml.j2
+    # One of debug, info, warn, error.
+    proxy_log_level: info
+  roles:
+    - proxy_service

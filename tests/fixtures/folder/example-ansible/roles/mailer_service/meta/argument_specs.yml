@@ -1,0 +1,9 @@
+---
+argument_specs:
+  main:
+    short_description: Entry point of the role mailer_service.
+    options:
+      mailer_version:
+        type: str
+        required: true
+        description: Version tag, for example v0.9.5.

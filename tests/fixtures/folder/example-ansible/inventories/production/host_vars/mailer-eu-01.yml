@@ -1,0 +1,5 @@
+---
+mailer_service_site: eu-1
+mailer_service_server_name: mailer-eu-01
+mailer_service_public_endpoint: "mailer-eu-01.example.test:443"
+mailer_service_source_url: "http://source-mailer-eu-01.example.test:10000"

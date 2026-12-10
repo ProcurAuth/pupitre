@@ -1,0 +1,59 @@
+---
+- name: Layers of the play
+  hosts: web
+  gather_facts: false
+  vars:
+    p_play_vs_hv: play
+    p_vf_vs_play: play
+    p_rv_vs_vf: play
+    p_block_vs_rv: play
+    p_task_vs_block: play
+    p_inc_vs_task: play
+    p_extra: play
+  vars_files:
+    - vars/extra.yml
+  roles:
+    - role: app
+      p_param: role-param
+      vars:
+        p_entry_vars: entry-vars
+  tasks:
+    - name: probe p_play_vs_hv
+      ansible.builtin.debug:
+        msg: "{{ p_play_vs_hv | default('__UNDEF__') | to_json }}"
+    - name: probe p_vf_vs_play
+      ansible.builtin.debug:
+        msg: "{{ p_vf_vs_play | default('__UNDEF__') | to_json }}"
+    - name: probe p_rv_vs_vf
+      ansible.builtin.debug:
+        msg: "{{ p_rv_vs_vf | default('__UNDEF__') | to_json }}"
+    - name: A block
+      vars:
+        p_block_vs_rv: block
+        p_task_vs_block: block
+      block:
+        - name: probe p_block_vs_rv
+          ansible.builtin.debug:
+            msg: "{{ p_block_vs_rv | default('__UNDEF__') | to_json }}"
+        - name: probe p_task_vs_block
+          ansible.builtin.debug:
+            msg: "{{ p_task_vs_block | default('__UNDEF__') | to_json }}"
+          vars:
+            p_task_vs_block: task
+    - name: Load variables
+      ansible.builtin.include_vars: vars/more.yml
+    - name: probe p_inc_vs_task
+      ansible.builtin.debug:
+        msg: "{{ p_inc_vs_task | default('__UNDEF__') | to_json }}"
+      vars:
+        p_inc_vs_task: task
+    - name: probe p_extra
+      ansible.builtin.debug:
+        msg: "{{ p_extra | default('__UNDEF__') | to_json }}"
+    - name: probe p_hv_only
+      ansible.builtin.debug:
+        msg: "{{ p_hv_only | default('__UNDEF__') | to_json }}"
+    - name: Include a file
+      ansible.builtin.include_tasks: inc.yml
+      vars:
+        p_iparam: include-param

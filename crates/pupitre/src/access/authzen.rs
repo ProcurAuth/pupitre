@@ -36,17 +36,15 @@ use procurauth_pep::operation::{NodePath, Operation, Permission, node as library
 use procurauth_pep::refusal::{DenialCause, UnavailableCause};
 use procurauth_pep::transport::PdpTransport;
 use procurauth_pep::{Identity, Outcome, Pep, Refusal as PepRefusal};
-use pupitre_core::action::{ACCESS_ACTION, Action, MAX_HOSTS};
-use pupitre_core::ids::Subject;
-use pupitre_core::node::{Node, NodeType};
+use pupitre_core::action::{Action, MAX_HOSTS};
 use serde_json::json;
 use tokio::sync::Semaphore;
 
-use super::document::{action_document_bytes, library_document};
+use super::document::{DocumentFacts, action_document_bytes, library_document, published};
 use super::events::{AccessCounters, AccessEvent, Recorder};
 use super::keys::{base64url_decode, parse_public_keys};
 use super::tls::{PdpLink, count_requests};
-use super::{Access, CachePolicy, Granted, MatchMode, Question, Refusal, Visibility};
+use super::{ACCESS_ACTION, Access, CachePolicy, Granted, MatchMode, Node, Question, Refusal, Subject, Visibility};
 use crate::config::AuthzenConfig;
 
 /// The largest identity token that Pupitre reads, in bytes.
@@ -57,8 +55,8 @@ pub const MAX_RESPONSE_BYTES: u64 = 1_048_576;
 pub const IDLE_CLOSE_AFTER: Duration = Duration::from_secs(5);
 /// The life of the private tokens of a decision, in seconds. A token lives for one call.
 const MINT_LIFE_SECONDS: u64 = 60;
-/// The subjects that a token cannot have: they are the subjects of the history (2.4).
-const RESERVED_SUBJECTS: [&str; 3] = [Subject::ANONYMOUS, Subject::EXTERNAL, Subject::IMPORT];
+/// The subjects that a token cannot have: `-` is the subject of the mode `open` (3.4).
+const RESERVED_SUBJECTS: [&str; 1] = [Subject::ANONYMOUS];
 
 /// Why a call to the PDP gave no answer.
 #[derive(Debug)]
@@ -106,8 +104,8 @@ impl AccessCache {
 /// What the layer needs to build a PEP of the library again.
 struct PepParts {
     config: AuthzenConfig,
-    runner_enabled: bool,
-    runner_max_hosts: u64,
+    facts: DocumentFacts,
+    options_max_questions: usize,
     transport: Arc<dyn PdpTransport>,
     clock: Arc<dyn Clock>,
 }
@@ -115,9 +113,10 @@ struct PepParts {
 impl PepParts {
     /// A PEP on the link of the layer, with this life of a kept answer.
     fn build(&self, cache_ttl: Duration) -> Result<Pep, String> {
-        let mut pep_config = pep_config(&self.config, parse_public_keys(&self.config.public_keys)?)?;
+        let mut pep_config =
+            pep_config(&self.config, parse_public_keys(&self.config.public_keys)?, self.options_max_questions)?;
         pep_config.cache_ttl = cache_ttl;
-        let document = library_document(&self.config.audience, self.runner_enabled, self.runner_max_hosts)?;
+        let document = library_document(&self.config.audience, self.facts)?;
         Pep::with_clock(pep_config, document, self.transport.clone(), self.clock.clone())
             .map_err(|errors| config_errors(&errors))
     }
@@ -181,13 +180,7 @@ fn path_text(path: &NodePath) -> String {
 }
 
 fn node_path(service: &str, node: &Node) -> Option<NodePath> {
-    let below: Vec<(&str, &str)> = match node {
-        Node::Service => Vec::new(),
-        Node::Environment(e) => vec![("environment", e.as_str())],
-        Node::Unit(e, u) => vec![("environment", e.as_str()), ("unit", u.as_str())],
-        Node::Host(e, u, h) => vec![("environment", e.as_str()), ("unit", u.as_str()), ("host", h.as_str())],
-    };
-    library_node(service, &below).ok()
+    library_node(service, &node.segments()).ok()
 }
 
 fn is_approval_reason(reason: Option<&Reason>) -> bool {
@@ -228,21 +221,16 @@ fn config_errors(errors: &[procurauth_pep::config::ConfigError]) -> String {
         .join("; ")
 }
 
-/// The most actions that one type of node lists: the fewest questions that one item needs (3.15).
-fn most_actions_of_a_type(published: &[Action]) -> usize {
-    [NodeType::Environment, NodeType::Unit, NodeType::Host]
-        .into_iter()
-        .map(|t| published.iter().filter(|a| a.resource_types().contains(&t)).count())
-        .max()
-        .unwrap_or(0)
-}
-
 impl AuthzenAccess {
     /// Build the PEP of the configuration: the keys of the edge, the link to the PDP, the cache
-    /// and the action document (3.1, 3.5, 3.11). It sends nothing to the PDP: the first question
-    /// reads the metadata. `runner_enabled` and `runner_max_hosts` are `runner.enabled` and
-    /// `runner.max_hosts` (6.12).
-    pub fn new(config: &AuthzenConfig, runner_enabled: bool, runner_max_hosts: u64) -> Result<AuthzenAccess, String> {
+    /// and the action document (3.1, 3.5, 3.12). It sends nothing to the PDP: the first question
+    /// reads the metadata. `facts` has `runner.enabled`, `runner.server_key_store` and
+    /// `runner.max_hosts` (6.12). `options_max_questions` is `access.options_max_questions` (6.11).
+    pub fn new(
+        config: &AuthzenConfig,
+        facts: DocumentFacts,
+        options_max_questions: u32,
+    ) -> Result<AuthzenAccess, String> {
         let link = PdpLink::new(
             config.plain_http,
             config.pdp_ca_pem.as_deref(),
@@ -251,31 +239,27 @@ impl AuthzenAccess {
             MAX_RESPONSE_BYTES,
             IDLE_CLOSE_AFTER,
         )?;
-        AuthzenAccess::with_transport(config, runner_enabled, runner_max_hosts, Arc::new(link), Arc::new(SystemClock))
+        AuthzenAccess::with_transport(config, facts, options_max_questions, Arc::new(link), Arc::new(SystemClock))
     }
 
     /// Build the PEP with the transport and the clock that the caller gives. The tests use it.
     pub fn with_transport(
         config: &AuthzenConfig,
-        runner_enabled: bool,
-        runner_max_hosts: u64,
+        facts: DocumentFacts,
+        options_max_questions: u32,
         transport: Arc<dyn PdpTransport>,
         clock: Arc<dyn Clock>,
     ) -> Result<AuthzenAccess, String> {
-        let published = Action::published(runner_enabled);
-        let needed = most_actions_of_a_type(&published);
-        let questions = config.options_max_questions as usize;
-        if questions < needed {
-            return Err(format!(
-                "access.options_max_questions: expected {needed} or more (the most actions that one type lists, so that one item can end), found {questions}"
-            ));
-        }
-        let document = action_document_bytes(&config.audience, runner_enabled, runner_max_hosts)
+        let published = published(facts.runner_enabled, facts.server_key_store);
+        // The minimum of `access.options_max_questions` (3.15) is checked by C9 at the start check, so
+        // `check-config` and `serve` refuse the same files.
+        let questions = options_max_questions as usize;
+        let document = action_document_bytes(&config.audience, facts)
             .map_err(|e| format!("the action document is not valid: {e}"))?;
         let parts = PepParts {
             config: config.clone(),
-            runner_enabled,
-            runner_max_hosts,
+            facts,
+            options_max_questions: questions,
             transport: transport.clone(),
             clock: clock.clone(),
         };
@@ -286,12 +270,12 @@ impl AuthzenAccess {
         getrandom::fill(&mut seed).map_err(|e| format!("no random bytes for the start of the access layer: {e}"))?;
         let key = SigningKey::from_ed25519_seed(&seed);
         let mut minter_config =
-            pep_config(config, procurauth_core::jws::KeySet::from_keys(vec![key.public_key(None)]))?;
+            pep_config(config, procurauth_core::jws::KeySet::from_keys(vec![key.public_key(None)]), questions)?;
         minter_config.max_token_age_seconds = MINT_LIFE_SECONDS;
         minter_config.clock_skew_seconds = 0;
         let minter_pep = Pep::with_clock(
             minter_config,
-            library_document(&config.audience, runner_enabled, runner_max_hosts)?,
+            library_document(&config.audience, facts)?,
             transport.clone(),
             clock.clone(),
         )
@@ -657,7 +641,11 @@ fn pdp_config(config: &AuthzenConfig) -> PdpConfig {
     pdp
 }
 
-fn pep_config(config: &AuthzenConfig, keys: procurauth_core::jws::KeySet) -> Result<PepConfig, String> {
+fn pep_config(
+    config: &AuthzenConfig,
+    keys: procurauth_core::jws::KeySet,
+    options_max_questions: usize,
+) -> Result<PepConfig, String> {
     let mut pep = PepConfig::new(
         config.audience.clone(),
         config.header.clone(),
@@ -669,7 +657,7 @@ fn pep_config(config: &AuthzenConfig, keys: procurauth_core::jws::KeySet) -> Res
     );
     pep.cache_ttl = config.cache_ttl;
     pep.cache_max_entries = config.cache_entries as usize;
-    pep.display_max_questions = config.options_max_questions as usize;
+    pep.display_max_questions = options_max_questions;
     Ok(pep)
 }
 

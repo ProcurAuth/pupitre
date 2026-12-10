@@ -1,0 +1,521 @@
+{
+  "examples": [
+    {
+      "file": "error-conflict.json",
+      "kind": "error",
+      "method": "PUT",
+      "path": "/api/files",
+      "query": {
+        "path": "inventories/production/group_vars/all.yml"
+      },
+      "status": 409,
+      "section": "5.4",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.4 Errors",
+        "block": 0
+      }
+    },
+    {
+      "file": "session.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/session",
+      "status": 200,
+      "section": "5.8",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.8 The session",
+        "block": 0
+      }
+    },
+    {
+      "file": "tree.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/tree",
+      "status": 200,
+      "section": "5.9",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.9 The tree",
+        "block": 0
+      }
+    },
+    {
+      "file": "pair.json",
+      "kind": "answer",
+      "method": "POST",
+      "path": "/api/pair",
+      "body": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "hosts": [
+          "web-01"
+        ],
+        "vars": [
+          {
+            "name": "target_group",
+            "value": "web"
+          }
+        ]
+      },
+      "status": 200,
+      "section": "5.10",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.10 The pair",
+        "block": 0
+      }
+    },
+    {
+      "file": "matrix.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/matrix",
+      "query": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "hosts": "web-01,db-01"
+      },
+      "status": 200,
+      "section": "5.12",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.12 The host variables",
+        "block": 0
+      }
+    },
+    {
+      "file": "options.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/options",
+      "query": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "hosts": "web-01"
+      },
+      "status": 200,
+      "section": "5.13",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.13 The Ansible options",
+        "block": 0
+      }
+    },
+    {
+      "file": "file-read.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/files",
+      "query": {
+        "path": "inventories/production/group_vars/all.yml",
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "host": "web-01"
+      },
+      "status": 200,
+      "section": "5.14",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.14 Read a file",
+        "block": 0
+      }
+    },
+    {
+      "file": "rules.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/rules",
+      "status": 200,
+      "section": "5.18",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.18 The rules",
+        "block": 0
+      }
+    },
+    {
+      "file": "run-list.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/runs",
+      "query": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "limit": "20"
+      },
+      "status": 200,
+      "section": "5.19",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.19 Runs",
+        "block": 0
+      }
+    },
+    {
+      "file": "run-counts-item.json",
+      "kind": "fragment",
+      "method": "GET",
+      "path": "/api/runs/{r}",
+      "status": 200,
+      "section": "5.19",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.19 Runs",
+        "block": 1
+      }
+    },
+    {
+      "file": "run-start.json",
+      "kind": "answer",
+      "method": "POST",
+      "path": "/api/runs",
+      "body": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml",
+        "mode": "apply",
+        "hosts": [
+          "web-01"
+        ],
+        "vars": [
+          {
+            "name": "target_group",
+            "value": "web"
+          }
+        ],
+        "key": {
+          "type": "ed25519",
+          "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+          "place": "page"
+        },
+        "channel_hash": "a79bbe6897498338f3d98f9107cca06789d05193280bb515cd01f9e82000af11"
+      },
+      "status": 201,
+      "section": "5.21",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.21 Start a run",
+        "block": 0
+      }
+    },
+    {
+      "file": "run-signer.json",
+      "kind": "answer",
+      "method": "POST",
+      "path": "/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/signer",
+      "body": {
+        "channel": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+        "after": 6,
+        "replies": []
+      },
+      "status": 200,
+      "section": "5.22",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.22 The signer route",
+        "block": 0
+      }
+    },
+    {
+      "file": "seal-key.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/seal-key",
+      "status": 200,
+      "section": "5.24",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.24 The seal key",
+        "block": 0
+      }
+    },
+    {
+      "file": "well-known-actions.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/.well-known/procurauth/actions",
+      "status": 200,
+      "section": "3.12",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "03-access.md",
+        "heading": "### 3.12 The action document",
+        "block": 0
+      }
+    },
+    {
+      "file": "plan.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/plan",
+      "query": {
+        "inventory": "production",
+        "playbook": "playbooks/site.yml"
+      },
+      "status": 200,
+      "section": "5.11",
+      "source": "spec",
+      "answer": "json",
+      "spec": {
+        "doc": "05-api.md",
+        "heading": "### 5.11 The plan",
+        "block": 0
+      },
+      "note": "The outline of 10.8 and the member problems."
+    },
+    {
+      "file": "file-put.json",
+      "kind": "answer",
+      "method": "PUT",
+      "path": "/api/files",
+      "query": {
+        "path": "inventories/production/group_vars/all.yml"
+      },
+      "body": {
+        "text": "---\nansible_user: deploy\n"
+      },
+      "request_headers": {
+        "If-Match": "\"290cc88d3863c3facd867c20b60d7cdbce9c03117278fef307caca0029c551c3\""
+      },
+      "status": 200,
+      "section": "5.15",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "file-patch.json",
+      "kind": "answer",
+      "method": "PATCH",
+      "path": "/api/files",
+      "query": {
+        "path": "inventories/production/group_vars/all.yml"
+      },
+      "body": {
+        "target": {
+          "yaml": [
+            "ansible_user"
+          ]
+        },
+        "value": "deploy",
+        "expected": "admin",
+        "if_match": "8c07576f63089884d66b47f831863fbb7edc52bb45d852cbba598841cdffdd25"
+      },
+      "status": 200,
+      "section": "5.16",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "files-create.json",
+      "kind": "answer",
+      "method": "POST",
+      "path": "/api/files",
+      "body": {
+        "files": [
+          {
+            "path": "inventories/production/host_vars/web-03.yml",
+            "text": "---\nansible_port: 22\n"
+          }
+        ]
+      },
+      "status": 201,
+      "section": "5.17",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "run-record.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42",
+      "status": 200,
+      "section": "5.19",
+      "source": "table",
+      "answer": "json",
+      "note": "The members of 4.35 and the member counts of 5.19. The record has no member reason, relay, output_truncated or events_truncated: each is absent."
+    },
+    {
+      "file": "run-events.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/events",
+      "query": {
+        "after": "0",
+        "limit": "100"
+      },
+      "status": 200,
+      "section": "5.20",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "run-output.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/output",
+      "query": {
+        "offset": "0",
+        "limit": "65536"
+      },
+      "status": 200,
+      "section": "5.20",
+      "source": "table",
+      "answer": "text",
+      "note": "Bytes, not JSON. The file holds the content type, the three headers of 5.20 and the body as text."
+    },
+    {
+      "file": "run-cancel.json",
+      "kind": "answer",
+      "method": "POST",
+      "path": "/api/runs/0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42/cancel",
+      "status": 200,
+      "section": "5.23",
+      "source": "table",
+      "answer": "json",
+      "note": "A live run keeps its status until the runner node reads the stop request (4.29). It shows the member relay of 5.19."
+    },
+    {
+      "file": "key-list.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/keys",
+      "status": 200,
+      "section": "5.25",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "key-get.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/api/keys/deploy-key",
+      "status": 200,
+      "section": "5.25",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "key-put.json",
+      "kind": "answer",
+      "method": "PUT",
+      "path": "/api/keys/deploy-key",
+      "body": {
+        "type": "ed25519",
+        "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+        "fingerprint": "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+        "blob": "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+PwABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4fICEiIyQlJicoKSorLC0uLzAxMjM0NTY3ODk6Ozw9Pj8AAQIDBAUGBwgJCgsMDQ4PEBESExQVFhcYGRobHB0eHyAhIiMkJSYnKCkqKywtLi8wMTIzNDU2Nzg5Ojs8PT4/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8gISIjJCUmJygpKissLS4vMDEyMzQ1Njc4OTo7PD0+PwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+      },
+      "request_headers": {
+        "If-None-Match": "*"
+      },
+      "status": 201,
+      "section": "5.25",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "key-delete.json",
+      "kind": "answer",
+      "method": "DELETE",
+      "path": "/api/keys/deploy-key",
+      "status": 200,
+      "section": "5.25",
+      "source": "table",
+      "answer": "json"
+    },
+    {
+      "file": "well-known-resources.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/.well-known/procurauth/resources",
+      "query": {
+        "type": "inventory",
+        "parent": "volume:main"
+      },
+      "status": 200,
+      "section": "3.16",
+      "source": "table",
+      "answer": "json",
+      "note": "The form of P 5.8. The member next is null on the last page. The query shows the parent decoded: send it with percent escapes."
+    },
+    {
+      "file": "page-shell.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/",
+      "status": 200,
+      "section": "5.28",
+      "source": "table",
+      "answer": "text"
+    },
+    {
+      "file": "static-file.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/static/4e1c7a0b93d2/js/main.js",
+      "status": 200,
+      "section": "5.28",
+      "source": "table",
+      "answer": "text"
+    },
+    {
+      "file": "livez.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/livez",
+      "status": 200,
+      "section": "5.27",
+      "source": "table",
+      "answer": "text"
+    },
+    {
+      "file": "readyz.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/readyz",
+      "status": 200,
+      "section": "5.27",
+      "source": "table",
+      "answer": "text"
+    },
+    {
+      "file": "metrics.json",
+      "kind": "answer",
+      "method": "GET",
+      "path": "/metrics",
+      "status": 200,
+      "section": "5.27",
+      "source": "table",
+      "answer": "text"
+    }
+  ]
+}

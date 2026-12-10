@@ -5,8 +5,10 @@
 Use: python3 -I tests/acceptance/run.py --bin PATH [--stage STAGE]... [--scenario NAME]... [--require-server]
 
 Stages: images, configs, smoke, scenarios. The default is all of them.
-The scenarios need `pupitre serve`. While `serve` is a stub, the stage `scenarios` is skipped with a message.
-With `--require-server`, a stub is a failure. The integrator uses this option after the merge of the server.
+`--scenario` takes the name of a scenario, a glob such as `volume.*`, or the name of a group (`volume`, `postgres`,
+`facts`, `sandbox`). `--list` prints them.
+The scenarios need `pupitre serve`. A binary whose `serve` is a stub makes the harness skip the stage `scenarios` with a
+message. With `--require-server`, such a binary is a failure.
 
 The run makes only throwaway containers and one private network with the prefix `pupitre-acc-<run>-`. It removes them at
 the end, also after an error, and it checks that nothing is left. It leaves the local images `pupitre-acc-host` and
@@ -36,15 +38,6 @@ def log(text: str) -> None:
     print("      " + text, file=sys.stderr, flush=True)
 
 
-def load_generator(repo: str):
-    import importlib.util
-
-    spec = importlib.util.spec_from_file_location("generate", os.path.join(repo, "tests", "fixtures", "generate.py"))
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def cleanup_run(run_id: str) -> int:
     """Remove the containers and the networks that carry the label of the run `run_id`. Nothing else."""
     docker = Docker(run_id, log)
@@ -59,15 +52,24 @@ def cleanup_run(run_id: str) -> int:
     return 0
 
 
+def server_is_stub(binary: str) -> bool:
+    """True when `serve` of the binary is a stub: it ends at once with a message that holds the word `unimplemented`."""
+    import subprocess
+
+    try:
+        out = subprocess.run([binary, "serve", "--config", "/nonexistent"], capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return True
+    return "unimplemented" in (out.stdout + out.stderr)
+
+
 def main(argv: list) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--bin", help="The static binary of Pupitre (scripts/static.sh).")
     parser.add_argument("--stage", action="append", choices=ALL_STAGES, help="A stage to run. Repeat the option for more stages.")
-    parser.add_argument("--scenario", action="append", help="A scenario to run. Repeat the option for more scenarios.")
+    parser.add_argument("--scenario", action="append", help="A scenario, a glob or a group to run. Repeat the option for more.")
     parser.add_argument("--require-server", action="store_true", help="Fail, do not skip, when `serve` is a stub.")
     parser.add_argument("--remove-images", action="store_true", help="Remove the local images of the harness at the end.")
-    parser.add_argument("--seed", type=int, default=7, help="The seed of the large fixture.")
-    parser.add_argument("--fixture-no-history", action="store_true", help="Make the large fixture with no versions in .history.")
     parser.add_argument("--cleanup", metavar="RUN", help="Remove what the run RUN left, and stop.")
     parser.add_argument("--list", action="store_true", help="List the scenarios and stop.")
     args = parser.parse_args(argv)
@@ -75,8 +77,8 @@ def main(argv: list) -> int:
     if args.cleanup:
         return cleanup_run(args.cleanup)
     if args.list:
-        for name, _, needs in scenarios.catalog():
-            print("%-28s %s" % (name, needs))
+        for name, group, text in scenarios.catalog():
+            print("%-30s %-9s %s" % (name, group, text))
         return 0
     if not args.bin or not os.path.isfile(args.bin):
         parser.error("--bin must name the binary of Pupitre")
@@ -90,20 +92,27 @@ def main(argv: list) -> int:
     run_id = secrets.token_hex(4)
     report = Report()
     lab = Lab(repo, args.bin, run_id, log)
+    ctx = scenarios.Context(lab, args, log)
     print("run %s" % run_id, flush=True)
     try:
+        if "scenarios" in stages_wanted and server_is_stub(args.bin):
+            message = "serve of the binary is a stub"
+            if args.require_server:
+                report.fail("scenarios", message + " and --require-server is set")
+                stages_wanted = [s for s in stages_wanted if s != "scenarios"]
+            else:
+                report.skip("scenarios", message)
+                stages_wanted = [s for s in stages_wanted if s != "scenarios"]
         if _build(lab, report):
             report.ok("images: build the host and the runner image", "%s, %s" % (lab.host_image, lab.runner_image))
             if any(s in stages_wanted for s in ("configs", "smoke", "scenarios")):
                 lab.prepare()
-                generator = load_generator(repo)
-                fixture = _make_fixture(lab, generator, args.seed, not args.fixture_no_history)
                 if "configs" in stages_wanted:
-                    stages.check_configs(lab, report, fixture)
+                    stages.check_configs(lab, report)
                 if "smoke" in stages_wanted and not report.failed:
-                    stages.run_smoke(lab, report)
+                    stages.run_smoke(lab, report, ctx)
                 if "scenarios" in stages_wanted and not report.failed:
-                    scenarios.run_all(lab, report, args, generator)
+                    ctx.run(report, args.scenario)
     except KeyboardInterrupt:
         report.fail("run", "interrupted")
     except Exception:  # a defect of the harness or of Docker: report it with the traceback, then clean up
@@ -119,7 +128,17 @@ def main(argv: list) -> int:
                 if tag:
                     lab.docker.remove_image(tag)
     print(report.summary())
+    print_table(ctx.table)
     return 1 if report.failed else 0
+
+
+def print_table(table: list) -> None:
+    """The table of the scenarios: name, status and time."""
+    if not table:
+        return
+    print("\nscenarios")
+    for name, status, seconds, _detail in table:
+        print("  %-34s %-5s %6.0fs" % (name, status, seconds))
 
 
 def _build(lab: Lab, report: Report) -> bool:
@@ -129,17 +148,6 @@ def _build(lab: Lab, report: Report) -> bool:
         report.fail("images: build the host and the runner image", traceback.format_exc())
         return False
     return True
-
-
-def _make_fixture(lab: Lab, generator, seed: int, history: bool = True) -> str:
-    """Make the large fixture below the lab folder. Return the blocks `schema` for the configuration `large`."""
-    profile = generator.PROFILES["large"]
-    files = generator.build(seed, profile, marker=False, history=history)
-    generator.write(files, lab.path("fixture"))
-    blocks = generator.hcl_blocks(profile, "/srv/fixture/schemas")
-    lab.fixture_digest = generator.tree_digest(files)
-    lab.fixture_counts = generator.counts(files)
-    return blocks
 
 
 if __name__ == "__main__":

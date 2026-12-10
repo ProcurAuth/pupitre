@@ -1,0 +1,11 @@
+---
+- name: restart service
+  hosts: "{{ target_group }}"
+  gather_facts: false
+  vars:
+    # Group of hosts that this playbook targets (the hosts: of its play).
+    target_group: jobs
+    # Seconds to wait after the restart.
+    restart_wait: 10
+  roles:
+    - ops_common

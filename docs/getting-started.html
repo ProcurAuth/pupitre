@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="Run Pupitre on one machine with the example. Make the keys, load an inventory, change a value, and start a check run and an apply run.">
+<meta name="description" content="Run Pupitre on one machine with the example. Make the keys, change a value in the page, and start the first Check.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Pupitre">
 <meta property="og:title" content="Getting started | Pupitre">
-<meta property="og:description" content="Run Pupitre on one machine with the example. Make the keys, load an inventory, change a value, and start a check run and an apply run.">
+<meta property="og:description" content="Run Pupitre on one machine with the example. Make the keys, change a value in the page, and start the first Check.">
 <meta property="og:url" content="https://procurauth.github.io/pupitre/getting-started.html">
 <meta property="og:image" content="https://procurauth.github.io/pupitre/assets/og.png">
 <meta property="og:image:width" content="1200">
@@ -16,7 +16,7 @@
 <meta property="og:image:alt" content="Pupitre: configuration and Ansible runs for services on many hosts. One static binary.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Getting started | Pupitre">
-<meta name="twitter:description" content="Run Pupitre on one machine with the example. Make the keys, load an inventory, change a value, and start a check run and an apply run.">
+<meta name="twitter:description" content="Run Pupitre on one machine with the example. Make the keys, change a value in the page, and start the first Check.">
 <meta name="twitter:image" content="https://procurauth.github.io/pupitre/assets/og.png">
 <meta name="twitter:image:alt" content="Pupitre: configuration and Ansible runs for services on many hosts.">
 <link rel="canonical" href="https://procurauth.github.io/pupitre/getting-started.html">
@@ -43,63 +43,81 @@
   </div>
 </header>
 <main id="main">
-<div class="page-head"><div class="wrap"><p class="eyebrow"><span class="badge">Version 0.1.0</span> A test in ten minutes</p><h1>Getting started</h1><p class="lede">Run Pupitre on one machine with the example. Make the keys, load an inventory, change a value, and start a check run and an apply run.</p></div></div><div class="wrap doc-layout"><nav class="toc" aria-label="On this page"><details class="toc-details" open><summary>On this page</summary><ol><li><a href="#what-you-need">What you need</a></li><li><a href="#1-download-pupitre">1. Download Pupitre</a></li><li><a href="#2-make-the-folder-of-the-example">2. Make the folder of the example</a></li><li><a href="#3-make-the-keys">3. Make the keys</a></li><li><a href="#4-check-the-configuration">4. Check the configuration</a></li><li><a href="#5-make-the-store-and-load-the-inventory">5. Make the store and load the inventory</a></li><li><a href="#6-start-the-server">6. Start the server</a></li><li><a href="#7-change-a-value-and-start-a-run">7. Change a value and start a run</a></li><li><a href="#8-stop-and-clean">8. Stop and clean</a></li><li><a href="#next-steps">Next steps</a></li></ol></details></nav><article class="doc"><p class="src">This page comes from <a href="https://github.com/ProcurAuth/pupitre/blob/main/docs/GETTING-STARTED.md"><code>docs/GETTING-STARTED.md</code></a> in the repository.</p><p>This guide runs Pupitre on one machine in about ten minutes. It uses the example in <code>examples/local</code>. The example has synthetic schemas and playbooks. Nothing in it is a real service.</p>
+<div class="page-head"><div class="wrap"><p class="eyebrow"><span class="badge">Version 0.1.1</span> A test in ten minutes</p><h1>Getting started</h1><p class="lede">Run Pupitre on one machine with the example. Make the keys, change a value in the page, and start the first Check.</p></div></div><div class="wrap doc-layout"><nav class="toc" aria-label="On this page"><details class="toc-details" open><summary>On this page</summary><ol><li><a href="#what-you-need">What you need</a></li><li><a href="#1-download-pupitre">1. Download Pupitre</a></li><li><a href="#2-make-the-user-and-the-folders">2. Make the user and the folders</a></li><li><a href="#3-make-the-keys">3. Make the keys</a></li><li><a href="#4-check-the-configuration">4. Check the configuration</a></li><li><a href="#5-start-the-server">5. Start the server</a></li><li><a href="#6-start-the-first-check">6. Start the first Check</a></li><li><a href="#7-read-the-result">7. Read the result</a></li><li><a href="#8-stop-and-clean">8. Stop and clean</a></li><li><a href="#next-steps">Next steps</a></li></ol></details></nav><article class="doc"><p class="src">This page comes from <a href="https://github.com/ProcurAuth/pupitre/blob/main/docs/GETTING-STARTED.md"><code>docs/GETTING-STARTED.md</code></a> in the repository.</p><p>This guide takes the profile <code>volume</code> from zero to the first Check. It uses the example in <code>examples/volume</code>. The example has one configuration file and a small Ansible folder. All data are synthetic.</p>
+<p>Pupitre has two profiles. The profile <code>volume</code> serves one Ansible folder on disk, with one instance. This guide uses it. The profile <code>postgres</code> is for several instances. <a href="operations.html">Operations</a> tells how to run it.</p>
 <h2 id="what-you-need"><a class="self" href="#what-you-need">What you need</a></h2>
-<ul><li>A Linux machine with the architecture amd64 or arm64.</li><li><code>ansible-playbook</code> of ansible-core 2.19 or later on this machine. It is the program that Pupitre starts for each run. Pupitre checks its version at start and stops with an older version. The key <code>runner.ansible_playbook</code> holds its absolute path (the example uses <code>/usr/bin/ansible-playbook</code>).</li><li>One test host with Python 3 that accepts an SSH login of the account <code>deploy</code> with a key. The playbooks of the example write two files in <code>/tmp/pupitre-example</code> on this host.</li><li><code>curl</code>, <code>tar</code>, <code>sha256sum</code> and <code>openssl</code>.</li></ul>
+<ul><li>A Linux machine with the architecture amd64. It is the runner node. For arm64, build the binary from the source (see <a href="development.html">Development</a>).</li><li>Linux 6.12 or later with Landlock. A kernel that cannot enforce Landlock of ABI 6 stops the start (4.20 of the <a href="specification.html">specification</a>).</li><li><code>ansible-playbook</code> of ansible-core 2.19 or 2.20 on this machine. Pupitre checks the version at start. With the sandbox <code>landlock</code>, ansible-core 2.21 stops the start.</li><li>The <code>ssh</code> client of OpenSSH 8.9 or later on this machine, and <code>ssh-keygen</code> and <code>ssh-keyscan</code>.</li><li>One test host with Python 3 and OpenSSH 9.6 or later. It accepts an SSH login of the account <code>deploy</code> with a key. The role of the example writes one file in <code>/tmp</code> on this host.</li><li>A browser on the same machine. The page needs a secure context: <code>localhost</code> works, and plain HTTP to another name does not (11.14 of the specification).</li><li><code>curl</code>, <code>tar</code>, <code>sha256sum</code>, <code>openssl</code> and <code>sudo</code>.</li></ul>
+<p>The user of Pupitre has no login session and no user manager of systemd. The start stops when <code>/run/user/&lt;uid&gt;/bus</code> or <code>/run/user/&lt;uid&gt;/systemd/private</code> exists for this user (6.15). So this guide makes a system user.</p>
 <h2 id="1-download-pupitre"><a class="self" href="#1-download-pupitre">1. Download Pupitre</a></h2>
-<p>Download the archive and the checksum file. Check the archive, then unpack it.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/download/v0.1.0/pupitre_0.1.0_linux_amd64.tar.gz
-curl -fsSLO https://github.com/ProcurAuth/pupitre/releases/download/v0.1.0/SHA256SUMS
+<p>Download the archive and the checksum file. Check the archive, then unpack it. Put the binary in a folder of your <code>PATH</code>.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>VERSION=0.1.1
+curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/pupitre_${VERSION}_linux_amd64.tar.gz"
+curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
-tar -xzf pupitre_0.1.0_linux_amd64.tar.gz
-pupitre_0.1.0_linux_amd64/pupitre --version</code></pre></div>
-<p>The last command prints <code>pupitre 0.1.0</code> and the licence. The binary is static. It needs no library. To build it from the source, read <a href="development.html">DEVELOPMENT.md</a>.</p>
-<h2 id="2-make-the-folder-of-the-example"><a class="self" href="#2-make-the-folder-of-the-example">2. Make the folder of the example</a></h2>
-<p>The example config file has the root <code>/opt/pupitre-example</code>. Copy the folder of the example there. To use another root, change the path in each line of <code>pupitre.hcl</code>.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>git clone --depth 1 https://github.com/ProcurAuth/pupitre.git
-sudo mkdir -p /opt/pupitre-example
-sudo chown "$USER" /opt/pupitre-example
-cp -R pupitre/examples/local/. /opt/pupitre-example/
-mkdir -p /opt/pupitre-example/ssh /dev/shm/pupitre-example
-chmod 0700 /dev/shm/pupitre-example</code></pre></div>
-<p>The folder <code>/dev/shm</code> is a <code>tmpfs</code>. The runner writes the secrets of a run there, and it removes them at the end of the run. A folder on a disk stops the start.</p>
+tar -xzf "pupitre_${VERSION}_linux_amd64.tar.gz"
+sudo install -m 0755 "pupitre_${VERSION}_linux_amd64/pupitre" /usr/local/bin/pupitre
+pupitre --version</code></pre></div>
+<p>The last command prints <code>pupitre 0.1.1</code> and the licence. The binary is static. It needs no library. To build it from the source, read <a href="development.html">DEVELOPMENT.md</a>.</p>
+<h2 id="2-make-the-user-and-the-folders"><a class="self" href="#2-make-the-user-and-the-folders">2. Make the user and the folders</a></h2>
+<p>The example file names these paths. Make them, and give them to the user <code>pupitre</code>.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>sudo useradd --system --home-dir /var/lib/pupitre --shell /usr/sbin/nologin pupitre
+git clone --depth 1 https://github.com/ProcurAuth/pupitre.git
+sudo install -d -o pupitre -m 0700 /etc/pupitre /var/lib/pupitre /var/lib/pupitre/runner /run/pupitre
+sudo install -d -o pupitre -m 0755 /srv/ansible
+sudo cp -R pupitre/examples/volume/ansible/. /srv/ansible/
+sudo chown -R pupitre /srv/ansible
+sudo install -o pupitre -m 0600 pupitre/examples/volume/pupitre.hcl /etc/pupitre/pupitre.hcl</code></pre></div>
+<p>The folder <code>/srv/ansible</code> is the Ansible folder. Pupitre edits its files, so the user <code>pupitre</code> owns it. It must be a folder mount. A single-file bind mount stops the start.</p>
+<p>The folder <code>/run/pupitre</code> is <code>runner.secrets_dir</code>. It must be on <code>tmpfs</code>, outside <code>/dev/shm</code>, with the mode 0700. The folder <code>/run</code> is a <code>tmpfs</code> on most systems. This folder goes away at a reboot, so make it again after a reboot. <a href="operations.html">Operations</a> has a service unit that makes it.</p>
+<p>The key <code>runner.ansible_python</code> of the example is <code>/usr/bin/python3</code>. It MUST be the interpreter that Ansible uses. Run <code>ansible-playbook --version</code> and read the path in the line <code>python version</code>. Change the key in <code>/etc/pupitre/pupitre.hcl</code> when the path is not the same.</p>
 <h2 id="3-make-the-keys"><a class="self" href="#3-make-the-keys">3. Make the keys</a></h2>
-<p>The store needs a key of 32 random bytes in 64 hexadecimal characters. The configuration names the file, never the value. Pupitre derives the key of the secret cipher and the key of the fingerprints from it.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>openssl rand -hex 32 &gt; /opt/pupitre-example/store-key
-chmod 0600 /opt/pupitre-example/store-key</code></pre></div>
-<p>The runner needs an SSH key and the host keys of the hosts. Use a key that only the test hosts accept. Change the addresses in the last two commands to the addresses of your test hosts.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>ssh-keygen -t ed25519 -N "" -f /opt/pupitre-example/ssh/id_ed25519
-ssh-keyscan -t ed25519 203.0.113.10 | awk '{print "production.host-a", $2, $3}' &gt; /opt/pupitre-example/ssh/known_hosts
-ssh-keyscan -t ed25519 203.0.113.11 | awk '{print "production.host-b", $2, $3}' &gt;&gt; /opt/pupitre-example/ssh/known_hosts</code></pre></div>
-<p>Add the public key <code>id_ed25519.pub</code> to the account <code>deploy</code> on the test hosts. Pupitre finds the key of a host by the name <code>&lt;environment&gt;.&lt;host&gt;</code>, not by its address (4.12 of the <a href="specification.html">specification</a>). Step 5 makes the hosts <code>host-a</code> and <code>host-b</code> in the environment <code>production</code>, so each line starts with <code>production.host-a</code> or <code>production.host-b</code>. Pupitre refuses a host that has no line in <code>known_hosts</code> (7.8). If one machine is the two test hosts, scan its address two times.</p>
+<p><strong>The key of the store.</strong> The store needs a key of 32 random bytes, as 64 hexadecimal characters. The configuration names the file and never holds the value. Pupitre uses the key for the MAC of the run records.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>openssl rand -hex 32 | sudo -u pupitre tee /etc/pupitre/store-key &gt;/dev/null
+sudo chmod 0600 /etc/pupitre/store-key</code></pre></div>
+<p>Keep a copy of this file. A store that a different key made stops the start with the message <code>storage.secret_key does not match the key of the store</code>.</p>
+<p><strong>The SSH key.</strong> The page signs each SSH login, so the server needs no SSH key. You make a key for the page. The page accepts only an OpenSSH key with a passphrase, with 100 <code>bcrypt</code> rounds or more. The example sets <code>runner.key_require_passphrase = true</code> and <code>runner.key_min_kdf_rounds = 100</code>.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>ssh-keygen -t ed25519 -a 100 -f "$HOME/pupitre-example-key"</code></pre></div>
+<p>Type a passphrase when the command asks. Add the public key <code>pupitre-example-key.pub</code> to <code>~deploy/.ssh/authorized_keys</code> on each test host. The private key stays on this machine, and the page reads it from the file.</p>
+<p><strong>The host keys.</strong> The broker connects only to hosts with a pinned key. The file <code>runner.known_hosts_file</code> has one line for each host, with the inventory host name and not the address. Change the addresses in the commands to the addresses of your test hosts. Change the same addresses in <code>/srv/ansible/inventories/production/hosts.yml</code>.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>{
+  ssh-keyscan -t ed25519 192.0.2.10 | awk '{print "web-01", $2, $3}'
+  ssh-keyscan -t ed25519 192.0.2.11 | awk '{print "web-02", $2, $3}'
+} | sudo -u pupitre tee /etc/pupitre/known_hosts &gt;/dev/null</code></pre></div>
+<p>If one machine is the two test hosts, scan its address two times. Each line gives the key of one machine only.</p>
 <h2 id="4-check-the-configuration"><a class="self" href="#4-check-the-configuration">4. Check the configuration</a></h2>
-<p>The command <code>check-config</code> runs the three stages of the checks. It sends nothing on the network. It prints each error with the key, the expected type and the value.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>export PATH="$PWD/pupitre_0.1.0_linux_amd64:$PATH"
-pupitre check-config --config /opt/pupitre-example/pupitre.hcl
-pupitre print-config --config /opt/pupitre-example/pupitre.hcl</code></pre></div>
-<p>The second command prints the value of each key and its source: <code>file</code>, <code>default</code>, <code>env:VAR</code> or <code>file:/path</code>. A secret shows as <code>&lt;hidden&gt;</code>. Try a mistake: change <code>max_hosts = 10</code> to <code>"10"</code> and run the first command again. Pupitre stops, and the message names the key and the expected type. Remove the mistake.</p>
-<p>The command <code>check-config</code> does not check the tmpfs folder, the SSH key file or the known hosts file. The command <code>serve</code> checks them at start.</p>
-<h2 id="5-make-the-store-and-load-the-inventory"><a class="self" href="#5-make-the-store-and-load-the-inventory">5. Make the store and load the inventory</a></h2>
-<p>The command <code>migrate</code> makes the store. The command <code>import</code> reads the output of <code>ansible-inventory --list --export</code> and makes the documents of a new environment. Without <code>--write</code>, it only prints a report.</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>pupitre migrate --config /opt/pupitre-example/pupitre.hcl
-pupitre import --config /opt/pupitre-example/pupitre.hcl \
-  --inventory-json /opt/pupitre-example/inventory.json --environment production
-pupitre import --config /opt/pupitre-example/pupitre.hcl \
-  --inventory-json /opt/pupitre-example/inventory.json --environment production --write</code></pre></div>
-<p>The file <code>inventory.json</code> has two hosts and two groups: <code>canary</code> and <code>relay_hosts</code>. The schema <code>relay</code> names this group, so the import makes the unit <code>relay</code>. Change the addresses in the file to the addresses of your test hosts before you run the third command.</p>
-<h2 id="6-start-the-server"><a class="self" href="#6-start-the-server">6. Start the server</a></h2>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>pupitre serve --config /opt/pupitre-example/pupitre.hcl</code></pre></div>
-<p>The log goes to the standard error, one JSON object on each line. Open <code>http://127.0.0.1:8080/</code> in a browser. The configuration has the mode <code>open</code>, so the page asks for no login. A reverse proxy guards the page in a real deployment (see <a href="access.html">ACCESS.md</a>). Pupitre writes the warnings <code>access.mode_open</code> and <code>runner.apply_in_open_mode</code> at each start.</p>
-<h2 id="7-change-a-value-and-start-a-run"><a class="self" href="#7-change-a-value-and-start-a-run">7. Change a value and start a run</a></h2>
-<ol><li>Open the environment <code>production</code>, then the unit <code>relay</code>. The page shows each key of the schema with its value and its layer.</li><li>Change <code>limits.max_clients</code> on the unit. Save the change. The store keeps the old version in the history.</li><li>Open the page of the run of the unit. Choose the hosts. Start a check run. The runner builds a snapshot, runs the render playbook, then runs the deploy playbook with <code>--check --diff</code>.</li><li>Read the result of the check. When it has the status <code>passed</code>, start the apply run. It needs the check run of the same snapshot hash.</li><li>Start the status run. It shows the state of each host.</li><li>Open the commands of the environment. Launch <code>restart-relay</code> with a grace period. The command has <code>check = false</code>, so the page asks you to confirm.</li></ol>
-<p>The example sets <code>runner.allow_apply_in_open_mode = true</code>. Without this key, the mode <code>open</code> refuses each apply and each command. A check run and a status run still work.</p>
-<p>The playbooks write <code>/tmp/pupitre-example/relay.conf</code> on the test hosts. After the apply, read this file on a host. It holds the value that you saved.</p>
+<p>The command <code>check-config</code> runs the three stages of the checks. It sends nothing on the network. It prints each error with the key, the expected type or range, and the value.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>sudo -u pupitre pupitre check-config --config /etc/pupitre/pupitre.hcl
+sudo -u pupitre pupitre print-config --config /etc/pupitre/pupitre.hcl</code></pre></div>
+<p>The first command prints <code>the configuration is valid</code>. The second command prints the value of each key and its source: <code>file</code>, <code>default</code>, <code>env:VAR</code> or <code>file:/path</code>. A secret shows as <code>&lt;hidden&gt;</code>.</p>
+<div class="code-wrap"><span class="label">text</span><pre data-copy tabindex="0" aria-label="Code example: text"><code>server.listen = "127.0.0.1:8080"  # file
+server.max_connections = 1024  # default
+storage.profile = volume (derived)
+storage.secret_key = &lt;hidden&gt;  # file:/etc/pupitre/store-key</code></pre></div>
+<p>Try a mistake. Change <code>max_hosts = 100</code> to <code>max_hosts = "100"</code> and run the first command again. Pupitre stops, and the message names the key and the expected type. Remove the mistake.</p>
+<p>The command <code>check-config</code> does not read the Ansible folder. It does not check the <code>tmpfs</code> folder, the known hosts file, the kernel or <code>ansible-playbook</code>. The command <code>serve</code> checks them at start.</p>
+<h2 id="5-start-the-server"><a class="self" href="#5-start-the-server">5. Start the server</a></h2>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>sudo -u pupitre pupitre serve --config /etc/pupitre/pupitre.hcl</code></pre></div>
+<p>The log goes to the standard error, one JSON object on each line. The line <code>server.config</code> holds the effective configuration. The configuration has the mode <code>open</code>, so the page asks for no login. A reverse proxy guards the page in a real deployment (see <a href="access.html">ACCESS.md</a>). Pupitre writes the warning <code>access.mode_open</code> at each start.</p>
+<p>The listeners are on <code>127.0.0.1</code>. The main listener serves the page at port 8080. The ops listener at port 9090 serves <code>/livez</code>, <code>/readyz</code> and <code>/metrics</code>.</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>curl -s http://127.0.0.1:9090/readyz</code></pre></div>
+<p>The probe prints <code>ok</code> when each check holds: the store, the model of the volume and the runner loop. Else it gives <code>503</code> with the name of the first check that fails. Open <code>http://localhost:8080/</code> in the browser.</p>
+<h2 id="6-start-the-first-check"><a class="self" href="#6-start-the-first-check">6. Start the first Check</a></h2>
+<p>The page shows a header, four tabs and the Run tab. The selector at the left of the header shows the pair: <code>production / site.yml</code>. The inventory <code>production</code> has the hosts <code>web-01</code> and <code>web-02</code>. The playbook <code>site.yml</code> targets the group <code>web</code>.</p>
+<ol><li>Read the host chip at the right of the tab row. It shows <code>2 / 2 hosts</code>: both targeted hosts are selected. A press on the chip opens the list of hosts.</li><li>Read the card of the Run variables. It has <code>app_greeting</code> and <code>app_port</code>. They come from the <code>vars:</code> of the first play of <code>site.yml</code>.</li><li>Change <code>app_greeting</code> to another text. Press Enter, or click outside the field. The page writes the value into <code>playbooks/site.yml</code>, and a toast shows <code>written to playbooks/site.yml</code>. There is no Save button.</li><li>Read the command in the run panel. It is the command that Pupitre starts. It has one <code>-e</code> block with the Run variables. It changes when you type in a field.</li><li>Click Check. A popup opens, because the hosts use SSH. The popup has the key block.</li><li>In the key block, choose the key file <code>pupitre-example-key</code>. Type the passphrase. The popup shows the type and the fingerprint of the key. The key stays in the page and never goes to the server.</li><li>Click the confirm button. The popup closes and the run starts.</li></ol>
+<p>The run panel shows the output of <code>ansible-playbook --check --diff</code>. The header of the run shows <code>Signing from this page</code>. <strong>Keep this page open until the run ends.</strong> The page signs each SSH login. A run that loses its page stops after <code>runner.signer_lost_grace</code>, which is 10 minutes by default.</p>
+<p>The task of the role changes nothing in a Check. It shows the difference: the file <code>/tmp/pupitre-example.conf</code> is new, with the text of the template. The run ends with the word <code>Passed</code>. The run is in the History tab at once.</p>
+<h2 id="7-read-the-result"><a class="self" href="#7-read-the-result">7. Read the result</a></h2>
+<ul><li><strong>Run.</strong> The terminal keeps the output until you reload the page, start another run or change the pair.</li><li><strong>History.</strong> The list has the run, with its status, its hosts and its duration. A click opens the record: the command, the variables, the options and the output. The button <code>Copy params</code> copies the variables of the run.</li><li><strong>Hosts.</strong> The table shows the variables that the playbook uses, for each selected host. A cell names the file and the layer of the value.</li><li><strong>Details.</strong> The tree shows the files that the pair reads. A click on a variable name opens its file at its line.</li><li><strong>Rules.</strong> The kebab menu at the right of the header opens the Rules page. It lists the rules of the safe subset of Ansible, the permitted modules and the refused variables.</li></ul>
+<p>The example has the key <code>runner.allow_apply_in_open_mode = false</code>. So the page refuses an Apply. To start an Apply, read <a href="access.html">Access</a> first. In the mode <code>open</code>, each person who reaches the page can write each file of the folder, so can change code.</p>
 <h2 id="8-stop-and-clean"><a class="self" href="#8-stop-and-clean">8. Stop and clean</a></h2>
-<p>Press Ctrl+C in the terminal of Pupitre. The server stops after the grace time of <code>server.shutdown_grace</code>. To remove the example, delete these folders and files:</p>
-<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>rm -rf /opt/pupitre-example /dev/shm/pupitre-example</code></pre></div>
-<p>On the test host, remove the folder <code>/tmp/pupitre-example</code>.</p>
+<p>Press Ctrl+C in the terminal of Pupitre. The server stops after <code>server.shutdown_grace</code> at most. A run in progress ends with the terminal, because the signal reaches its processes. A service unit with <code>KillMode=process</code> keeps it alive (see <a href="operations.html">Operations</a>).</p>
+<p>To remove the example, delete these files and folders:</p>
+<div class="code-wrap"><span class="label">sh</span><pre data-copy tabindex="0" aria-label="Code example: sh"><code>sudo rm -rf /etc/pupitre /var/lib/pupitre /run/pupitre /srv/ansible
+sudo userdel pupitre
+rm -f "$HOME/pupitre-example-key" "$HOME/pupitre-example-key.pub"</code></pre></div>
+<p>On the test hosts, remove the file <code>/tmp/pupitre-example.conf</code> and the public key of the example.</p>
 <h2 id="next-steps"><a class="self" href="#next-steps">Next steps</a></h2>
-<ul><li><a href="configuration.html">Configuration</a>: the rules of the file, the blocks and the commands.</li><li><a href="architecture.html">Architecture</a>: the layers, the snapshot and the guard of an apply.</li><li><a href="access.html">Access</a>: the modes <code>open</code> and <code>authzen</code>.</li><li><a href="operations.html">Operations</a>: the service, the probes, the backup and the upgrade.</li></ul></article></div>
+<ul><li><a href="configuration.html">Configuration</a>: the rules of the file and the blocks.</li><li><a href="architecture.html">Architecture</a>: the folder, the two profiles, the runner and the broker.</li><li><a href="access.html">Access</a>: the modes <code>open</code> and <code>authzen</code>.</li><li><a href="operations.html">Operations</a>: the service, the probes, the stores and the upgrade.</li></ul></article></div>
 </main>
 <footer class="site-footer">
   <div class="wrap">
@@ -143,7 +161,7 @@ pupitre import --config /opt/pupitre-example/pupitre.hcl \
       </div>
     </div>
     <div class="foot-legal">
-      <p>Pupitre, version 0.1.0. Part of <a href="https://procurauth.github.io/">ProcurAuth</a>.</p>
+      <p>Pupitre, version 0.1.1. Part of <a href="https://procurauth.github.io/">ProcurAuth</a>.</p>
       <p>Licence: <a href="https://github.com/ProcurAuth/pupitre/blob/main/LICENSE-MIT">MIT</a> or <a href="https://github.com/ProcurAuth/pupitre/blob/main/LICENSE-APACHE">Apache-2.0</a>.</p>
       <p><a href="https://github.com/ProcurAuth/pupitre/blob/main/SECURITY.md">Security policy</a></p>
     </div>

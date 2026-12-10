@@ -32,7 +32,7 @@ static KEYS: [KeyDesc; 13] = [
     KeyDesc::new("app.extra.level", Kind::Integer { min: 0, max: 9 }, "The level.").both(Ref::Int(1)),
     KeyDesc::new("app.flagged.note", Kind::Text { min: 1, max: 9, rule: TextRule::Any }, "A note."),
     KeyDesc::new("source.url", Kind::Text { min: 1, max: 99, rule: TextRule::Any }, "The URL."),
-    KeyDesc::new("source.tls.ca", Kind::Path, "The CA file."),
+    KeyDesc::new("source.tls.ca", Kind::Path { max: 4096 }, "The CA file."),
     KeyDesc::new("source.limit", Kind::Size { min: 0, max: 1000 }, "The limit."),
     KeyDesc::new("source.token", Kind::Text { min: 1, max: 9, rule: TextRule::Any }, "A token.")
         .secret()

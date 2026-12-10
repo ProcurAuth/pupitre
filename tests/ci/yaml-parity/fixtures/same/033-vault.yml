@@ -1,0 +1,5 @@
+a: !vault |
+  $ANSIBLE_VAULT;1.1;AES256
+  3139
+b: !vault "quoted"
+c: [!vault plain, !vault 'single']

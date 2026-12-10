@@ -4,7 +4,10 @@
 # The file ansible-constraints.txt pins ansible-core and each dependency to one exact version.
 # The harness builds it with the user id of the host user, so that the bind-mounted files have the owner of the process.
 # Build it with the folder of this file as the context. Never push this image to a registry.
-FROM debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+# BASE is the base image. The default is the pinned Debian 13. The harness gives another local Debian 13 image
+# when the pinned image is not in the local cache, so that a build never pulls an image.
+ARG BASE=debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2
+FROM ${BASE}
 
 ARG RUNNER_UID=2100
 
@@ -16,6 +19,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/* \
  && python3 -m venv /opt/ansible \
  && /opt/ansible/bin/pip install --no-cache-dir --disable-pip-version-check --constraint /tmp/ansible-constraints.txt ansible-core \
+ && if getent passwd "${RUNNER_UID}" >/dev/null; then userdel --remove "$(getent passwd "${RUNNER_UID}" | cut -d: -f1)"; fi \
  && useradd --create-home --shell /bin/bash --uid "${RUNNER_UID}" pupitre \
  && mkdir -p /var/lib/pupitre /etc/pupitre /srv/ansible \
  && chown pupitre:pupitre /var/lib/pupitre

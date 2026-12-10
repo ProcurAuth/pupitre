@@ -1,148 +1,222 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
-"""Helpers shared by the scenarios: a fleet of hosts with one unit, the run requests of 4.4, and the checks."""
-import json
-import re
+"""The frame of the scenarios: the registry, the context that holds the lab, and the checks.
 
-from harness.client import ApiError, Client
-from harness.lab import host_address
+A scenario is a function of the context. It raises `Failure` (or `AssertionError`) when a check fails, and `Skip` when it
+cannot run, for example when a local image is missing. After a scenario that has `scan`, the context searches the lab for
+the private key, the passphrase and the vault password (8.12). A secret that is found is a failure of the scenario.
+"""
+import fnmatch
+import time
+import traceback
 
-UNKNOWN_RUN = "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42"
-SCHEMA = "demo"
-PLAYBOOKS = {"deploy": "deploy-demo", "render": "render-demo", "status": "status-demo"}
-FINGERPRINT = re.compile(r"^[0-9a-f]{16}$")
-SNAPSHOT = re.compile(r"^sha256:[0-9a-f]{64}$")
+from harness import scan
+from harness.client import ApiError
+from harness.flow import Flow
+from harness.report import FAIL, OK, SKIP
 
+REGISTRY: list = []
 
-class Fleet:
-    """One environment with some hosts and one unit of the schema `demo`. The ids carry the name of the scenario."""
-
-    def __init__(self, client: Client, env: str, hosts=("host-a", "host-b"), unit: str = "demo") -> None:
-        self.client = client
-        self.env = env
-        self.unit = unit
-        self.hosts = list(hosts)
-
-    @property
-    def base(self) -> str:
-        return "/api/environments/%s" % self.env
-
-    @property
-    def unit_path(self) -> str:
-        return "%s/units/%s" % (self.base, self.unit)
-
-    @property
-    def node(self) -> str:
-        """The node path of the unit (3.8)."""
-        return "environment:%s/unit:%s" % (self.env, self.unit)
-
-    def create(self, banner: str = "hello", max_clients: int = 250, with_banner: bool = True) -> "Fleet":
-        """Write the environment, the host documents, the unit and its values. The order follows 2.16."""
-        c = self.client
-        c.create_environment(self.env, "Acceptance %s" % self.env)
-        for host in self.hosts:
-            c.create_document("%s/hosts/%s" % (self.base, host), {"address": host_address(host), "format": 1, "labels": []}, "acceptance")
-        unit = {
-            "format": 1,
-            "hosts": sorted(self.hosts),
-            "label": "Demo unit",
-            "playbooks": PLAYBOOKS,
-            "schema": SCHEMA,
-        }
-        c.create_document(self.unit_path, unit, "acceptance")
-        values = {"limits.max_clients": max_clients}
-        if with_banner:
-            values["banner"] = banner
-        c.create_document(self.unit_path + "/values", {"format": 1, "values": values}, "acceptance")
-        return self
-
-    def set_values(self, **values) -> None:
-        """Save the document `unit_values` with new values. `limits_max_clients` stands for `limits.max_clients`."""
-        document, etag = self.client.get_document(self.unit_path + "/values")
-        for name, value in values.items():
-            document["values"][name.replace("__", ".")] = value
-        self.client.save_document(self.unit_path + "/values", document, etag, "acceptance")
-
-    def set_secret(self, name: str, value: str) -> dict:
-        return self.client.put_secret(self.unit_path, name, value)
-
-    # -- the run requests (4.4) -----------------------------------------------------------------------------------
-
-    def check_body(self, hosts=None, message: str = "acceptance check") -> dict:
-        return {"kind": "deploy", "mode": "check", "node": self.node, "hosts": sorted(hosts or self.hosts), "message": message}
-
-    def status_body(self, hosts=None) -> dict:
-        return {"kind": "status", "mode": "apply", "node": self.node, "hosts": sorted(hosts or self.hosts)}
-
-    def command_body(self, command: str, mode: str, params: dict, hosts=None) -> dict:
-        return {"kind": "command", "mode": mode, "command": command, "node": self.node, "hosts": sorted(hosts or self.hosts), "params": params}
-
-    @staticmethod
-    def apply_body(check_run: str, message: str = "acceptance apply") -> dict:
-        return {"kind": "deploy", "mode": "apply", "check_run": check_run, "message": message}
-
-    # -- the steps ------------------------------------------------------------------------------------------------
-
-    def run_and_wait(self, body: dict, timeout: float = 180.0, expect_status: str = "passed") -> dict:
-        """Start a run, wait for its end, and check the final status. Return the final record."""
-        answer = self.client.start_run(body)
-        record = answer.json()
-        assert record["status"] == "queued", "a new run has the status queued, not %r" % record["status"]
-        assert answer.headers["location"].endswith("/api/runs/%s" % record["id"]), answer.headers.get("location")
-        final = self.client.wait_run(record["id"], timeout=timeout)
-        assert final["status"] == expect_status, "run %s ended %s (%s), expected %s\n%s" % (
-            record["id"], final["status"], final.get("reason"), expect_status, output_tail(self.client, record["id"]),
-        )
-        return final
-
-    def deploy(self) -> dict:
-        """A check, then its apply. Return the record of the apply."""
-        check = self.run_and_wait(self.check_body())
-        return self.run_and_wait(self.apply_body(check["id"]))
+PLAYBOOKS = ("status", "deploy", "slow", "hold", "vault/site", "vault/hold", "vault/slow", "sandbox/probe")
 
 
-def output_tail(client: Client, run: str, size: int = 2500) -> str:
-    try:
-        return client.output(run).decode("utf-8", "replace")[-size:]
-    except Exception as error:  # the tail is a help for the reader; a failure here must not hide the real error
-        return "(no output: %s)" % error
+class Failure(AssertionError):
+    """A check of a scenario failed."""
 
 
-def expect_error(expected_status: int, code: str, call) -> ApiError:
-    """Call a function that must fail with this status and this error code (5.4). Return the error."""
+class Skip(Exception):
+    """A scenario cannot run here. The text says why."""
+
+
+class Scenario:
+    def __init__(self, fn, name: str, group: str, scan: bool, description: str) -> None:
+        self.fn = fn
+        self.name = name
+        self.group = group
+        self.scan = scan
+        self.description = description
+
+
+def scenario(name: str, group: str, scan: bool = True):
+    """Register a scenario. With `scan`, the context searches the lab for the secrets after it."""
+
+    def register(fn):
+        REGISTRY.append(Scenario(fn, name, group, scan, (fn.__doc__ or "").strip().splitlines()[0] if fn.__doc__ else ""))
+        return fn
+
+    return register
+
+
+def expect(condition, text: str) -> None:
+    if not condition:
+        raise Failure(text)
+
+
+def expect_equal(actual, wanted, text: str) -> None:
+    if actual != wanted:
+        raise Failure("%s: expected %r, got %r" % (text, wanted, actual))
+
+
+def wait_for(check, timeout: float, what: str, step: float = 0.5):
+    """Call `check()` until it gives a true value. Return the value. Raise `Failure` after `timeout` seconds."""
+    deadline = time.monotonic() + timeout
+    last = None
+    while True:
+        try:
+            last = check()
+        except ApiError as error:
+            last = error
+            value = None
+        else:
+            value = last
+        if value:
+            return value
+        if time.monotonic() >= deadline:
+            raise Failure("timeout after %ss while waiting for %s (last: %r)" % (timeout, what, last))
+        time.sleep(step)
+
+
+def api_code(call) -> tuple:
+    """Run a call that must fail with an `ApiError`. Return (status, code, body)."""
     try:
         call()
     except ApiError as error:
-        assert error.status == expected_status and error.code == code, "expected %d %s, got %d %s: %s" % (expected_status, code, error.status, error.code, error.body)
-        return error
-    raise AssertionError("expected %d %s, but the call succeeded" % (expected_status, code))
+        return error.status, error.code, error.body
+    raise Failure("the call did not fail")
 
 
-def process_exists(container_exec, pid: int) -> bool:
-    """True when the process `pid` exists in the container."""
-    return container_exec(["test", "-d", "/proc/%d" % pid], check=False).code == 0
+def host_result_states(events: list) -> dict:
+    """The last state of each host from the events of a run (4.27): the event `stats`, else the last `host_result`."""
+    states: dict = {}
+    for event in events:
+        if event.get("kind") == "host_result":
+            states[event.get("host")] = event.get("status")
+    return states
 
 
-def event_kinds(events: list) -> list:
-    return [event["kind"] for event in events]
+class Context:
+    """The lab, the report and the shared instances of one acceptance run."""
 
+    def __init__(self, lab, args, log) -> None:
+        self.lab = lab
+        self.args = args
+        self.log = log
+        self.flow = None
+        self.volume_instance = None
+        self.pg_instances: dict = {}
+        self.table: list = []
+        self.hosts_fresh = False
+        self.extra_pages: list = []
+        self.vault_runs: set = set()  # runs whose raw files may hold the vault password (7.13 item 13)
 
-def assert_contiguous_events(events: list) -> None:
-    """The numbers `seq` of the stored events are 1, 2, 3 and so on, with no gap and no copy (4.20, 2.28)."""
-    seqs = [event["seq"] for event in events]
-    assert seqs == list(range(1, len(seqs) + 1)), "the event numbers are not contiguous: %s" % seqs[:40]
+    # -- shared parts ---------------------------------------------------------------------------------------------
 
+    def hosts(self):
+        """Start the host containers one time."""
+        if not self.hosts_fresh:
+            self.lab.start_hosts()
+            self.hosts_fresh = True
 
-def hosts_state(lab, hosts, path: str) -> dict:
-    """The content of a file on each host, or None when the file does not exist."""
-    state = {}
-    for host in hosts:
-        state[host] = lab.host_file(host, path) if lab.host_has_file(host, path) else None
-    return state
+    def page(self) -> Flow:
+        if self.flow is None:
+            self.flow = Flow(self.lab, "page")
+        return self.flow
 
+    def volume(self):
+        """The instance of the profile `volume`: SQLite and the folder of the fixture. It is also the runner node."""
+        if self.volume_instance is None:
+            self.hosts()
+            self.volume_instance = self.lab.start_instance("v1", "volume")
+        return self.volume_instance
 
-def config_on(lab, host: str):
-    """The parsed `/etc/demo-service/config.json` of a host, or None."""
-    if not lab.host_has_file(host, "/etc/demo-service/config.json"):
-        return None
-    return json.loads(lab.host_file(host, "/etc/demo-service/config.json"))
+    def postgres(self):
+        """PostgreSQL and the instances `p2` and `p1`, on one database. `p2` starts first and takes the lease."""
+        if not self.pg_instances:
+            self.hosts()
+            self.lab.start_postgres()
+            second = self.lab.make_instance("p2", "postgres", execute=True)
+            self.lab.import_volume(second)
+            second.start()
+            second.wait_ready()
+            first = self.lab.make_instance("p1", "postgres", execute=True)
+            first.start()
+            first.wait_ready()
+            self.pg_instances = {"p1": first, "p2": second}
+        return self.pg_instances
 
+    # -- the cleaning ---------------------------------------------------------------------------------------------
+
+    def cancel_live(self, inst) -> None:
+        """Stop each live run of the lab pair list and wait until none is live."""
+        client = inst.client()
+        for name in PLAYBOOKS:
+            try:
+                items = client.list_runs("lab", "playbooks/%s.yml" % name)["items"]
+            except ApiError:
+                continue
+            for item in items:
+                if item["status"] in ("starting", "running"):
+                    try:
+                        client.cancel_run(item["id"], expect=(200, 409))
+                    except ApiError:
+                        pass
+                    try:
+                        client.wait_run(item["id"], timeout=60)
+                    except TimeoutError:
+                        pass
+
+    def clean_hosts(self) -> None:
+        """Remove the marks that the playbooks write on the hosts, and stop a leftover `sleep`."""
+        for host in ("host-a", "host-b", "host-c"):
+            if self.hosts_fresh:
+                self.lab.docker.exec(self.lab.host(host), ["sh", "-c", "pkill -x sleep; rm -f /tmp/pupitre-acc-*; rm -rf /etc/pupitre-acc"], user="0", check=False)
+
+    # -- the run --------------------------------------------------------------------------------------------------
+
+    def run(self, report, selected=None) -> list:
+        """Run the scenarios in order. A scenario that fails never stops the next one."""
+        for item in REGISTRY:
+            if selected and not any(item.group == s or fnmatch.fnmatchcase(item.name, s) for s in selected):
+                continue
+            started = time.monotonic()
+            status, detail = OK, ""
+            try:
+                item.fn(self)
+                problems = self._scan(item)
+                if problems:
+                    status, detail = FAIL, "secrets found after the scenario:\n" + "\n".join(problems)
+            except Skip as error:
+                status, detail = SKIP, str(error)
+            except AssertionError as error:
+                status, detail = FAIL, "%s" % error
+            except Exception:  # a defect of the harness or of Docker: report it with the traceback
+                status, detail = FAIL, traceback.format_exc()
+            finally:
+                self._after(item)
+            seconds = time.monotonic() - started
+            self.table.append((item.name, status, seconds, detail))
+            if status == OK:
+                report.ok(item.name, "%.0fs" % seconds)
+            elif status == SKIP:
+                report.skip(item.name, detail)
+            else:
+                report.fail(item.name, detail)
+        return self.table
+
+    def _scan(self, item) -> list:
+        if not item.scan:
+            return []
+        return scan.scan_lab(self.lab, list(self.lab.instances.values()), raw_runs=self.vault_runs)
+
+    def _after(self, item) -> None:
+        """Leave the shared parts clean for the next scenario."""
+        if self.volume_instance is not None and self.volume_instance.alive():
+            self.cancel_live(self.volume_instance)
+        for inst in self.pg_instances.values():
+            if inst.alive():
+                self.cancel_live(inst)
+        self.clean_hosts()
+        if self.hosts_fresh:
+            self.lab.reset_sshd()
+        for page in self.extra_pages:
+            page.kill()
+        self.extra_pages = []

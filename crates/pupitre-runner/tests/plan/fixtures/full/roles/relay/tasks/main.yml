@@ -1,0 +1,8 @@
+---
+- name: The main task of the role
+  ansible.builtin.debug:
+    msg: "{{ relay_port }} {{ instance | default('none') }}"
+- name: The same file two times
+  ansible.builtin.import_tasks: shared.yml
+- name: The same file again
+  ansible.builtin.import_tasks: shared.yml

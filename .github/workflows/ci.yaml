@@ -38,7 +38,8 @@ jobs:
           fi
 
   rust:
-    # Format, lint and the unit tests of the workspace (scripts/check.sh --rust).
+    # The hash of the vendored Argon2id file (8.9), format, lint and the unit tests of the workspace
+    # (scripts/check.sh --rust).
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:

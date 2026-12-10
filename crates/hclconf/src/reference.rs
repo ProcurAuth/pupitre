@@ -15,6 +15,10 @@ fn ref_value_text(r: &Ref) -> Option<String> {
             let parts: Vec<String> = items.iter().map(|i| json_string(i)).collect();
             Some(format!("[{}]", parts.join(", ")))
         }
+        Ref::IntList(items) => {
+            let parts: Vec<String> = items.iter().map(u64::to_string).collect();
+            Some(format!("[{}]", parts.join(", ")))
+        }
         Ref::File(_) => None,
     }
 }

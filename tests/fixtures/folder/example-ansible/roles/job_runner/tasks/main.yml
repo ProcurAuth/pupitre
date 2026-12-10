@@ -1,0 +1,32 @@
+---
+- name: Find the target commit
+  ansible.builtin.command: git -C {{ job_dir }} rev-parse HEAD
+  register: _job_commit
+  changed_when: false
+  check_mode: false
+
+- name: Build the job on the host
+  when: job_build | bool
+  block:
+    - name: Pull the repository
+      ansible.builtin.git:
+        repo: "{{ job_image }}"
+        dest: "{{ job_dir }}"
+        version: "{{ job_commit }}"
+
+    - name: Build each feature
+      ansible.builtin.command: cargo build --locked --features {{ item }}
+      loop: "{{ job_features }}"
+
+- name: Write config.toml
+  ansible.builtin.template:
+    src: config.toml.j2
+    dest: "{{ job_dir }}/config.toml"
+
+- name: Restart the session
+  ansible.builtin.include_tasks: restart_tmux.yml
+  when: (restart | bool) and job_restart_mode == 'tmux'
+
+- name: Wait for the settle time
+  ansible.builtin.pause:
+    seconds: "{{ job_settle_seconds }}"

@@ -1,195 +1,98 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The manifest of a snapshot and the snapshot hash (4.16).
+//! The manifest and the hash of a run (4.17).
 
 use std::collections::BTreeMap;
 use std::fmt;
 
-use sha2::{Digest, Sha256};
-
-use crate::etag::{parse_hex32, to_hex};
-use crate::ids::{EnvId, KeyPath, PlaybookId};
+use crate::etag::sha256_hex;
+use crate::folder::model::RelPath;
 use crate::json::{self, Json};
-use crate::run::RunKind;
 
-/// The snapshot hash: `sha256:` and 64 lower-case hexadecimal characters (4.16).
-#[derive(Clone, Copy, PartialEq, Eq, Hash)]
-pub struct SnapshotHash([u8; 32]);
-
-impl SnapshotHash {
-    /// The SHA-256 of bytes.
-    pub fn of_bytes(bytes: &[u8]) -> SnapshotHash {
-        let mut out = [0u8; 32];
-        out.copy_from_slice(&Sha256::digest(bytes));
-        SnapshotHash(out)
-    }
-
-    /// Read the text form.
-    pub fn parse(text: &str) -> Option<SnapshotHash> {
-        text.strip_prefix("sha256:").and_then(parse_hex32).map(SnapshotHash)
-    }
-}
-
-impl fmt::Display for SnapshotHash {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "sha256:{}", to_hex(&self.0))
-    }
-}
-
-impl fmt::Debug for SnapshotHash {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "SnapshotHash({self})")
-    }
-}
-
-/// One playbook of a manifest.
+/// The size and the SHA-256 of one file of the run copy (4.17).
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ManifestPlaybook {
-    /// The id.
-    pub id: PlaybookId,
-    /// The absolute path, as the configuration gives it.
-    pub path: String,
-    /// The SHA-256 of the file, 64 hexadecimal characters.
+pub struct ManifestFile {
+    /// The size in bytes.
+    pub size: u64,
+    /// The SHA-256 as 64 lower-case hexadecimal characters.
     pub sha256: String,
 }
 
-/// The settings of `ansible.cfg` that are not paths of the run folder (4.15, 4.16).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ManifestSettings {
-    /// `runner.forks`
-    pub forks: u64,
-    /// The SHA-256 of `runner.known_hosts_file`.
-    pub known_hosts_sha256: String,
-    /// `runner.ssh_key_file`
-    pub ssh_key_file: String,
-    /// `runner.ssh_user`
-    pub ssh_user: String,
-}
-
-/// The manifest of a snapshot (4.16).
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// The manifest of a run copy (4.17): the integer `format` 1 and the files by path.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Manifest {
-    /// The environment.
-    pub environment: EnvId,
-    /// The kind of the run.
-    pub kind: RunKind,
-    /// The SHA-256 of each file of `snapshot/`, except the manifest and the plugin.
-    pub files: BTreeMap<String, String>,
-    /// The SHA-256 of the callback plugin.
-    pub callback_plugin: String,
-    /// The playbooks, by role: `render`, `deploy`, `status` or `command`.
-    pub playbooks: BTreeMap<String, ManifestPlaybook>,
-    /// The fingerprints of the secrets, by scope and by key path.
-    pub secrets: BTreeMap<String, BTreeMap<KeyPath, String>>,
-    /// The settings.
-    pub settings: ManifestSettings,
+    /// The files of the copy, in the byte order of their paths.
+    pub files: BTreeMap<RelPath, ManifestFile>,
 }
 
-impl Manifest {
-    /// The manifest as JSON (4.16).
-    pub fn to_json(&self) -> Json {
-        let playbooks = self
-            .playbooks
-            .iter()
-            .map(|(role, p)| {
-                (
-                    role.clone(),
-                    Json::object([
-                        ("id", Json::str(p.id.as_str())),
-                        ("path", Json::str(p.path.clone())),
-                        ("sha256", Json::str(p.sha256.clone())),
-                    ]),
-                )
-            })
-            .collect();
-        let secrets = self
-            .secrets
-            .iter()
-            .map(|(scope, keys)| {
-                (
-                    scope.clone(),
-                    Json::Obj(keys.iter().map(|(k, fp)| (k.as_str().to_string(), Json::str(fp.clone()))).collect()),
-                )
-            })
-            .collect();
-        Json::object([
-            ("callback_plugin", Json::str(self.callback_plugin.clone())),
-            ("environment", Json::str(self.environment.as_str())),
-            ("files", Json::Obj(self.files.iter().map(|(k, v)| (k.clone(), Json::str(v.clone()))).collect())),
-            ("format", Json::Int(1)),
-            ("kind", Json::str(self.kind.name())),
-            ("playbooks", Json::Obj(playbooks)),
-            ("secrets", Json::Obj(secrets)),
-            (
-                "settings",
-                Json::object([
-                    ("forks", Json::Int(self.settings.forks)),
-                    ("known_hosts_sha256", Json::str(self.settings.known_hosts_sha256.clone())),
-                    ("ssh_key_file", Json::str(self.settings.ssh_key_file.clone())),
-                    ("ssh_user", Json::str(self.settings.ssh_user.clone())),
-                ]),
-            ),
-        ])
+/// The run hash (4.17): the text `sha256:` and 64 lower-case hexadecimal characters.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunHash(String);
+
+impl RunHash {
+    /// Read the text form. Any other form is `None`.
+    pub fn parse(text: &str) -> Option<RunHash> {
+        let hex = text.strip_prefix("sha256:")?;
+        crate::etag::parse_hex32(hex).map(|_| RunHash(text.to_string()))
     }
 
-    /// The canonical bytes of `manifest.json`.
-    pub fn canonical(&self) -> Vec<u8> {
-        json::to_canonical(&self.to_json())
+    /// The text form.
+    pub fn as_str(&self) -> &str {
+        &self.0
     }
+}
 
-    /// The snapshot hash: the SHA-256 of the canonical bytes (4.16).
-    pub fn hash(&self) -> SnapshotHash {
-        SnapshotHash::of_bytes(&self.canonical())
+impl fmt::Display for RunHash {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
     }
+}
+
+/// The canonical bytes of a manifest (2.9, 4.17).
+///
+/// The object has the members `files` and `format` (the integer 1). Each file is an object with
+/// the members `sha256` and `size`. The writer of 2.9 sorts the members.
+pub fn canonical_bytes(manifest: &Manifest) -> Vec<u8> {
+    let files = manifest.files.iter().map(|(path, file)| {
+        // A file has at most `limits.max_file_bytes` bytes (6.14: 4 MiB), so the size always
+        // fits in the integer range of 2.9.
+        let size = i64::try_from(file.size).unwrap_or(i64::MAX);
+        let entry = Json::object([("sha256", Json::str(file.sha256.as_str())), ("size", Json::Int(size))]);
+        (path.as_str().to_string(), entry)
+    });
+    let files = Json::Obj(files.collect());
+    json::to_canonical(&Json::object([("files", files), ("format", Json::Int(1))]))
+}
+
+/// The run hash of a manifest: `sha256:` and the SHA-256 of its canonical bytes (4.17).
+pub fn hash(manifest: &Manifest) -> RunHash {
+    RunHash(format!("sha256:{}", sha256_hex(&canonical_bytes(manifest))))
+}
+
+/// The run hash of the bytes of a manifest file. The runner node writes `<run>/manifest.json` in the canonical form
+/// (4.17), so the hash of its bytes is the run hash. An adoption (4.31) uses it for a run that the restart left in the
+/// status `starting`.
+pub fn hash_of_bytes(bytes: &[u8]) -> RunHash {
+    RunHash(format!("sha256:{}", sha256_hex(bytes)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::etag::sha256_hex;
 
-    fn manifest() -> Manifest {
-        let mut files = BTreeMap::new();
-        files.insert("inventory/hosts.yml".to_string(), sha256_hex(b"{}"));
-        let mut playbooks = BTreeMap::new();
-        playbooks.insert(
-            "deploy".to_string(),
-            ManifestPlaybook {
-                id: PlaybookId::parse("deploy-relay").unwrap(),
-                path: "/srv/d.yml".into(),
-                sha256: sha256_hex(b"d"),
-            },
-        );
-        Manifest {
-            environment: EnvId::parse("production").unwrap(),
-            kind: RunKind::Deploy,
-            files,
-            callback_plugin: sha256_hex(b"plugin"),
-            playbooks,
-            secrets: BTreeMap::new(),
-            settings: ManifestSettings {
-                forks: 5,
-                known_hosts_sha256: sha256_hex(b"kh"),
-                ssh_key_file: "/run/secrets/ssh/id_ed25519".into(),
-                ssh_user: "deploy".into(),
-            },
-        }
+    #[test]
+    fn p4_17_the_hash_of_the_manifest_bytes_is_the_run_hash() {
+        let mut manifest = Manifest::default();
+        let path = RelPath::parse("playbooks/site.yml", 12).unwrap();
+        manifest.files.insert(path, ManifestFile { size: 3, sha256: "a".repeat(64) });
+        assert_eq!(hash_of_bytes(&canonical_bytes(&manifest)), hash(&manifest));
     }
 
     #[test]
-    fn the_hash_is_stable_and_follows_each_input() {
-        let a = manifest();
-        assert_eq!(a.hash(), manifest().hash());
-        let text = a.hash().to_string();
-        assert!(text.starts_with("sha256:") && text.len() == 71);
-        assert_eq!(SnapshotHash::parse(&text), Some(a.hash()));
-        let mut b = manifest();
-        b.settings.forks = 6;
-        assert_ne!(a.hash(), b.hash());
-        let mut c = manifest();
-        c.secrets
-            .entry("environment:production".into())
-            .or_default()
-            .insert(KeyPath::parse("pw").unwrap(), "0123456789abcdef".into());
-        assert_ne!(a.hash(), c.hash());
+    fn p4_17_the_run_hash_has_one_form() {
+        let ok = format!("sha256:{}", "a".repeat(64));
+        assert_eq!(RunHash::parse(&ok).unwrap().as_str(), ok);
+        for bad in ["", "sha256:", "sha256:ABC", &"a".repeat(64), &format!("sha256:{}", "A".repeat(64))] {
+            assert!(RunHash::parse(bad).is_none(), "{bad}");
+        }
     }
 }

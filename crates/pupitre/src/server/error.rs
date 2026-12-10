@@ -8,253 +8,90 @@ use http::StatusCode;
 use pupitre_core::error::{FieldError, errors_json};
 use pupitre_core::json::{self, Json};
 
-/// A code of 5.4.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum Code {
-    /// `400 bad_request`
-    BadRequest,
-    /// `400 invalid_options_request` (3.16)
-    InvalidOptionsRequest,
-    /// `401 unauthenticated` (3.4)
-    Unauthenticated,
-    /// `403 forbidden` (3.21)
-    Forbidden,
-    /// `403 approval_cannot_wait` (3.19)
-    ApprovalCannotWait,
-    /// `403 ceiling_exceeded` (3.10)
-    CeilingExceeded,
-    /// `403 apply_disabled` (3.22)
-    ApplyDisabled,
-    /// `403 cross_site_request` (7.4)
-    CrossSiteRequest,
-    /// `404 not_found`
-    NotFound,
-    /// `421 misdirected_request` (7.4)
-    MisdirectedRequest,
-    /// `405 method_not_allowed` (5.3)
-    MethodNotAllowed,
-    /// `408 request_timeout` (7.10)
-    RequestTimeout,
-    /// `409 conflict` (2.20)
-    Conflict,
-    /// `409 already_exists` (2.20)
-    AlreadyExists,
-    /// `409 in_use` (2.16)
-    InUse,
-    /// `409 not_empty` (2.16)
-    NotEmpty,
-    /// `409 check_required` (4.24)
-    CheckRequired,
-    /// `409 check_used` (4.24)
-    CheckUsed,
-    /// `409 check_too_old` (4.24)
-    CheckTooOld,
-    /// `409 run_finished` (4.27)
-    RunFinished,
-    /// `413 payload_too_large` (7.10)
-    PayloadTooLarge,
-    /// `414 uri_too_long` (7.10)
-    UriTooLong,
-    /// `415 unsupported_media_type` (7.4)
-    UnsupportedMediaType,
-    /// `422 invalid_document` (2.7 to 2.16)
-    InvalidDocument,
-    /// `422 invalid_secret` (2.24, 2.25)
-    InvalidSecret,
-    /// `422 invalid_run_request` (4.4)
-    InvalidRunRequest,
-    /// `422 limit_exceeded` (2.42)
-    LimitExceeded,
-    /// `428 precondition_required` (5.5)
-    PreconditionRequired,
-    /// `431 headers_too_large` (7.10)
-    HeadersTooLarge,
-    /// `500 internal_error`
-    InternalError,
-    /// `503 server_busy` (7.10)
-    ServerBusy,
-    /// `503 pdp_unavailable` (3.18)
-    PdpUnavailable,
-    /// `503 store_unavailable`
-    StoreUnavailable,
-    /// `503 store_over_limit` (2.41): the store holds more than a limit. Not retryable.
-    StoreOverLimit,
-    /// `503 run_queue_full` (4.5)
-    RunQueueFull,
+/// The codes of 5.4. One row is the variant, the text of `error`, the HTTP status, the fixed
+/// text of `message` and the doc comment. The rows follow the order of the table of 5.4 of the
+/// specification, grouped by status.
+macro_rules! codes {
+    ($($variant:ident, $text:literal, $status:ident, $message:literal, $doc:literal;)*) => {
+        /// A code of 5.4.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+        pub enum Code {
+            $(#[doc = $doc] $variant,)*
+        }
+
+        impl Code {
+            /// The codes of 5.4, in the order of its table.
+            pub const ALL: &'static [Code] = &[$(Code::$variant),*];
+
+            /// The text of the member .
+            pub fn as_str(self) -> &'static str {
+                match self { $(Code::$variant => $text,)* }
+            }
+
+            /// The HTTP status of the code (5.4).
+            pub fn status(self) -> StatusCode {
+                match self { $(Code::$variant => StatusCode::$status,)* }
+            }
+
+            /// The fixed English text of the member  (5.4).
+            pub fn message(self) -> &'static str {
+                match self { $(Code::$variant => $message,)* }
+            }
+        }
+    };
+}
+
+codes! {
+    BadRequest, "bad_request", BAD_REQUEST, "The request does not have the shape of its route.", "A request that does not have the shape of its route (5.3).";
+    InvalidOptionsRequest, "invalid_options_request", BAD_REQUEST, "The query string of the options request is not valid.", "A query of the options route that is not valid (3.16).";
+    Unauthenticated, "unauthenticated", UNAUTHORIZED, "A valid identity token is necessary.", "No valid token (3.4).";
+    Forbidden, "forbidden", FORBIDDEN, "You have no right for this operation.", "The PDP refuses the action, or the route has no rule (3.21). Has `action`.";
+    ApprovalCannotWait, "approval_cannot_wait", FORBIDDEN, "This operation needs an approval and cannot wait for it.", "The PDP asks for an approval (3.19). The body is a fixed text.";
+    CeilingExceeded, "ceiling_exceeded", FORBIDDEN, "The run reaches more hosts than the ceiling permits.", "More hosts than the effective `max_hosts` (3.11, 4.4). Has `ceiling` and `limit`.";
+    ApplyDisabled, "apply_disabled", FORBIDDEN, "An apply is off in the mode open.", "The mode `open` with `runner.allow_apply_in_open_mode = false` (3.22, 4.4).";
+    CrossSiteRequest, "cross_site_request", FORBIDDEN, "The request comes from another site.", "A write that comes from another site (7.4).";
+    WrongChannel, "wrong_channel", FORBIDDEN, "The channel does not match the run.", "The channel of the signer route does not match the run (4.24).";
+    NotFound, "not_found", NOT_FOUND, "No such item.", "An unknown route, file, inventory, playbook, run or key (3.14).";
+    MethodNotAllowed, "method_not_allowed", METHOD_NOT_ALLOWED, "The route does not accept this method.", "A known path with another method (5.3).";
+    RequestTimeout, "request_timeout", REQUEST_TIMEOUT, "The body did not arrive in time.", "The body is too slow (7.10).";
+    Conflict, "conflict", CONFLICT, "The file changed after your read.", "The file changed after the read of the caller (5.5, 2.12). Has `etag` and `value`.";
+    AlreadyExists, "already_exists", CONFLICT, "The item already exists.", "A create where the file, the key or the host name exists (2.13, 2.14, 5.25).";
+    HostBusy, "host_busy", CONFLICT, "A live run holds a host of the request.", "A live run holds a host of the request (4.5). Has `hosts`.";
+    RunnerBusy, "runner_busy", CONFLICT, "The runner has reached the cap of live runs.", "The cap of live runs is reached (4.6). Has `limit`.";
+    SealKeyChanged, "seal_key_changed", CONFLICT, "The sealed inputs use another seal key.", "The sealed inputs use another seal key (4.9, 5.24).";
+    RunFinished, "run_finished", CONFLICT, "The run has already ended.", "A stop or a reply for a run that has ended (4.24, 4.29).";
+    PayloadTooLarge, "payload_too_large", PAYLOAD_TOO_LARGE, "The body is larger than the limit.", "A body above its cap (7.10).";
+    UriTooLong, "uri_too_long", URI_TOO_LONG, "The request target is longer than 8,192 bytes.", "The request target is too long (7.10).";
+    UnsupportedMediaType, "unsupported_media_type", UNSUPPORTED_MEDIA_TYPE, "The body must have the media type application/json.", "The body has another media type (5.3).";
+    MisdirectedRequest, "misdirected_request", MISDIRECTED_REQUEST, "The header Host is not in the list of hosts that the server serves.", "The header `Host` is not on the list (7.4).";
+    InvalidFile, "invalid_file", UNPROCESSABLE_ENTITY, "The text of the file is not valid.", "The text of a file is not valid (2.4, 2.5, 2.13, 2.14). Has `errors`.";
+    EditUnsupported, "edit_unsupported", UNPROCESSABLE_ENTITY, "The file or the value cannot take a value edit.", "The file or the value cannot take a value edit (2.13). Has `reason`.";
+    FileRefused, "file_refused", UNPROCESSABLE_ENTITY, "A file of the run is refused.", "A file of the run is refused (2.7, 4.4). Has `files`.";
+    InvalidRunRequest, "invalid_run_request", UNPROCESSABLE_ENTITY, "The run request is not valid.", "The run request is not valid (4.4). Has `errors`.";
+    InvalidKey, "invalid_key", UNPROCESSABLE_ENTITY, "The stored key is not valid.", "The stored key is not valid (5.25, 11.5). Has `errors`.";
+    LimitExceeded, "limit_exceeded", UNPROCESSABLE_ENTITY, "A count or a size is above a limit.", "A count or a size is above a limit (7.10). Has `limit`.";
+    PlanFailed, "plan_failed", UNPROCESSABLE_ENTITY, "The helper cannot make the plan.", "The helper cannot make the plan of the pair (10.20). Has `reason`.";
+    PreconditionRequired, "precondition_required", PRECONDITION_REQUIRED, "The request needs one precondition header.", "A write has no precondition header (5.5).";
+    HeadersTooLarge, "headers_too_large", REQUEST_HEADER_FIELDS_TOO_LARGE, "The headers are larger than the limit.", "The headers are too large (7.10).";
+    InternalError, "internal_error", INTERNAL_SERVER_ERROR, "The server has a defect. The log has the details.", "A defect that the code finds and reports.";
+    ServerBusy, "server_busy", SERVICE_UNAVAILABLE, "The server is busy. Try again.", "The server has no room for the request (7.10).";
+    PdpUnavailable, "pdp_unavailable", SERVICE_UNAVAILABLE, "The decision service did not answer in time.", "The PDP does not answer (3.18).";
+    StoreUnavailable, "store_unavailable", SERVICE_UNAVAILABLE, "The store did not answer.", "The store does not answer (2.11).";
+    StoreOverLimit, "store_over_limit", SERVICE_UNAVAILABLE, "The store holds more than a limit. Delete items, or ask the operator.", "The store is above a limit. Not retryable (2.30). Has `limit`.";
+    RunnerUnavailable, "runner_unavailable", SERVICE_UNAVAILABLE, "No runner node is ready.", "No runner node holds the lease, or the runner is off (4.7).";
 }
 
 impl Code {
-    /// The codes of 5.4, in the order of its table.
-    pub const ALL: [Code; 35] = [
-        Code::BadRequest,
-        Code::InvalidOptionsRequest,
-        Code::Unauthenticated,
-        Code::Forbidden,
-        Code::ApprovalCannotWait,
-        Code::CeilingExceeded,
-        Code::ApplyDisabled,
-        Code::CrossSiteRequest,
-        Code::NotFound,
-        Code::MisdirectedRequest,
-        Code::MethodNotAllowed,
-        Code::RequestTimeout,
-        Code::Conflict,
-        Code::AlreadyExists,
-        Code::InUse,
-        Code::NotEmpty,
-        Code::CheckRequired,
-        Code::CheckUsed,
-        Code::CheckTooOld,
-        Code::RunFinished,
-        Code::PayloadTooLarge,
-        Code::UriTooLong,
-        Code::UnsupportedMediaType,
-        Code::InvalidDocument,
-        Code::InvalidSecret,
-        Code::InvalidRunRequest,
-        Code::LimitExceeded,
-        Code::PreconditionRequired,
-        Code::HeadersTooLarge,
-        Code::InternalError,
-        Code::ServerBusy,
-        Code::PdpUnavailable,
-        Code::StoreUnavailable,
-        Code::StoreOverLimit,
-        Code::RunQueueFull,
-    ];
-
-    /// The text of the member `error`.
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Code::BadRequest => "bad_request",
-            Code::InvalidOptionsRequest => "invalid_options_request",
-            Code::Unauthenticated => "unauthenticated",
-            Code::Forbidden => "forbidden",
-            Code::ApprovalCannotWait => "approval_cannot_wait",
-            Code::CeilingExceeded => "ceiling_exceeded",
-            Code::ApplyDisabled => "apply_disabled",
-            Code::CrossSiteRequest => "cross_site_request",
-            Code::NotFound => "not_found",
-            Code::MisdirectedRequest => "misdirected_request",
-            Code::MethodNotAllowed => "method_not_allowed",
-            Code::RequestTimeout => "request_timeout",
-            Code::Conflict => "conflict",
-            Code::AlreadyExists => "already_exists",
-            Code::InUse => "in_use",
-            Code::NotEmpty => "not_empty",
-            Code::CheckRequired => "check_required",
-            Code::CheckUsed => "check_used",
-            Code::CheckTooOld => "check_too_old",
-            Code::RunFinished => "run_finished",
-            Code::PayloadTooLarge => "payload_too_large",
-            Code::UriTooLong => "uri_too_long",
-            Code::UnsupportedMediaType => "unsupported_media_type",
-            Code::InvalidDocument => "invalid_document",
-            Code::InvalidSecret => "invalid_secret",
-            Code::InvalidRunRequest => "invalid_run_request",
-            Code::LimitExceeded => "limit_exceeded",
-            Code::PreconditionRequired => "precondition_required",
-            Code::HeadersTooLarge => "headers_too_large",
-            Code::InternalError => "internal_error",
-            Code::ServerBusy => "server_busy",
-            Code::PdpUnavailable => "pdp_unavailable",
-            Code::StoreUnavailable => "store_unavailable",
-            Code::StoreOverLimit => "store_over_limit",
-            Code::RunQueueFull => "run_queue_full",
-        }
-    }
-
-    /// The HTTP status of the code (5.4).
-    pub fn status(self) -> StatusCode {
-        match self {
-            Code::BadRequest | Code::InvalidOptionsRequest => StatusCode::BAD_REQUEST,
-            Code::Unauthenticated => StatusCode::UNAUTHORIZED,
-            Code::Forbidden
-            | Code::ApprovalCannotWait
-            | Code::CeilingExceeded
-            | Code::ApplyDisabled
-            | Code::CrossSiteRequest => StatusCode::FORBIDDEN,
-            Code::NotFound => StatusCode::NOT_FOUND,
-            Code::MisdirectedRequest => StatusCode::MISDIRECTED_REQUEST,
-            Code::MethodNotAllowed => StatusCode::METHOD_NOT_ALLOWED,
-            Code::RequestTimeout => StatusCode::REQUEST_TIMEOUT,
-            Code::Conflict
-            | Code::AlreadyExists
-            | Code::InUse
-            | Code::NotEmpty
-            | Code::CheckRequired
-            | Code::CheckUsed
-            | Code::CheckTooOld
-            | Code::RunFinished => StatusCode::CONFLICT,
-            Code::PayloadTooLarge => StatusCode::PAYLOAD_TOO_LARGE,
-            Code::UriTooLong => StatusCode::URI_TOO_LONG,
-            Code::UnsupportedMediaType => StatusCode::UNSUPPORTED_MEDIA_TYPE,
-            Code::InvalidDocument | Code::InvalidSecret | Code::InvalidRunRequest | Code::LimitExceeded => {
-                StatusCode::UNPROCESSABLE_ENTITY
-            }
-            Code::PreconditionRequired => StatusCode::PRECONDITION_REQUIRED,
-            Code::HeadersTooLarge => StatusCode::REQUEST_HEADER_FIELDS_TOO_LARGE,
-            Code::InternalError => StatusCode::INTERNAL_SERVER_ERROR,
-            Code::ServerBusy
-            | Code::PdpUnavailable
-            | Code::StoreUnavailable
-            | Code::StoreOverLimit
-            | Code::RunQueueFull => StatusCode::SERVICE_UNAVAILABLE,
-        }
-    }
-
-    /// The fixed English text of the member `message` (5.4).
-    pub fn message(self) -> &'static str {
-        match self {
-            Code::BadRequest => "The request does not have the shape of its route.",
-            Code::InvalidOptionsRequest => "The query string of the options request is not valid.",
-            Code::Unauthenticated => "A valid identity token is necessary.",
-            Code::Forbidden => "You have no right for this operation.",
-            Code::ApprovalCannotWait => "This operation needs an approval and cannot wait for it.",
-            Code::CeilingExceeded => "The run reaches more hosts than the ceiling permits.",
-            Code::ApplyDisabled => "An apply and a command are off in the mode open.",
-            Code::CrossSiteRequest => "The request comes from another site.",
-            Code::NotFound => "No such item.",
-            Code::MisdirectedRequest => "The header Host is not in the list of hosts that the server serves.",
-            Code::MethodNotAllowed => "The route does not accept this method.",
-            Code::RequestTimeout => "The body did not arrive in time.",
-            Code::Conflict => "The document changed after your read.",
-            Code::AlreadyExists => "The document already exists.",
-            Code::InUse => "Another document uses this item.",
-            Code::NotEmpty => "The item still holds other documents.",
-            Code::CheckRequired => "The check run is not a check run that passed.",
-            Code::CheckUsed => "Another apply already uses this check run.",
-            Code::CheckTooOld => "The check run is too old.",
-            Code::RunFinished => "The run is already finished.",
-            Code::PayloadTooLarge => "The body is larger than the limit.",
-            Code::UriTooLong => "The request target is longer than 8,192 bytes.",
-            Code::UnsupportedMediaType => "The body must have the media type application/json.",
-            Code::InvalidDocument => "The document is not valid.",
-            Code::InvalidSecret => "The secret is not valid.",
-            Code::InvalidRunRequest => "The run request is not valid.",
-            Code::LimitExceeded => "The write goes above a limit of the store.",
-            Code::PreconditionRequired => "The request needs one precondition header.",
-            Code::HeadersTooLarge => "The headers are larger than the limit.",
-            Code::InternalError => "The server has a defect. The log has the details.",
-            Code::ServerBusy => "The server is busy. Try again.",
-            Code::PdpUnavailable => "The decision service did not answer in time.",
-            Code::StoreUnavailable => "The store did not answer, or the catalog is not ready.",
-            Code::StoreOverLimit => "The store holds more than a limit. Delete documents, or ask the operator.",
-            Code::RunQueueFull => "The queue of runs is full.",
-        }
-    }
-
     /// True for the codes of 503, except `store_over_limit` (5.4). A try again cannot help while
     /// the store holds more than a limit: a person must reduce the count.
     pub fn retryable(self) -> bool {
         self.status() == StatusCode::SERVICE_UNAVAILABLE && self != Code::StoreOverLimit
     }
 
-    /// The value of `Retry-After` in seconds (7.10, 4.5).
+    /// The value of `Retry-After` in seconds (5.4): only `server_busy` has the header.
     pub fn retry_after(self) -> Option<u64> {
         match self {
             Code::ServerBusy => Some(1),
-            Code::RunQueueFull => Some(5),
             _ => None,
         }
     }
@@ -305,7 +142,7 @@ impl ApiError {
         ApiError::new(code).with("errors", errors_json(errors))
     }
 
-    /// `409 conflict`, with the current etag when the document has one.
+    /// `409 conflict`, with the current etag when the file has one.
     pub fn conflict(current: Option<&pupitre_core::etag::Etag>) -> ApiError {
         let e = ApiError::new(Code::Conflict);
         match current {
@@ -314,12 +151,30 @@ impl ApiError {
         }
     }
 
+    /// `409 conflict` of a value edit: the current etag and the current value (2.13).
+    pub fn conflict_value(current: &pupitre_core::etag::Etag, value: Json) -> ApiError {
+        ApiError::new(Code::Conflict).with("etag", Json::str(current.to_hex())).with("value", value)
+    }
+
+    /// `403 ceiling_exceeded` with the ceiling and the limit (3.11).
+    pub fn ceiling_exceeded(ceiling: &str, limit: u32) -> ApiError {
+        ApiError::new(Code::CeilingExceeded)
+            .with("ceiling", Json::str(ceiling))
+            .with("limit", Json::Int(i64::from(limit)))
+    }
+
     /// `422 limit_exceeded` with the key of the limit.
     pub fn limit_exceeded(limit: &str) -> ApiError {
         ApiError::new(Code::LimitExceeded).with("limit", Json::str(limit))
     }
 
-    /// `503 store_over_limit` with the key of the limit (2.41).
+    /// `422 plan_failed` with the reason of the failed plan (10.20). The reason is a name of the closed list of
+    /// 10.20 other than `limit`: it is never a line of `helper.log`.
+    pub fn plan_failed(reason: &str) -> ApiError {
+        ApiError::new(Code::PlanFailed).with("reason", Json::str(reason))
+    }
+
+    /// `503 store_over_limit` with the key of the limit (2.30).
     pub fn store_over_limit(limit: &str) -> ApiError {
         ApiError::new(Code::StoreOverLimit).with("limit", Json::str(limit))
     }

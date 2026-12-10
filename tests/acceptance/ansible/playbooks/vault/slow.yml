@@ -1,0 +1,29 @@
+---
+- name: Hold the hosts and open a second connection, with a vault file
+  hosts: lab
+  gather_facts: false
+  vars_files:
+    - vars.yml
+  vars:
+    hold_seconds: 20
+    mark: slow
+  tasks:
+    - name: First contact
+      ansible.builtin.ping:
+    - name: Write the start mark
+      ansible.builtin.copy:
+        content: "{{ mark }}\n"
+        dest: "/tmp/pupitre-acc-slow-{{ mark }}"
+        mode: "0644"
+    - name: Wait on the host
+      ansible.builtin.command: "sleep {{ hold_seconds }}"
+      changed_when: false
+    - name: Close the connection
+      ansible.builtin.meta: reset_connection
+    - name: Second contact on a new connection
+      ansible.builtin.ping:
+    - name: Write the end mark
+      ansible.builtin.copy:
+        content: "{{ mark }}\n"
+        dest: "/tmp/pupitre-acc-slow-end-{{ mark }}"
+        mode: "0644"

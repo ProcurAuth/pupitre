@@ -1,0 +1,4 @@
+web:
+db:
+  hosts:
+    db-01:

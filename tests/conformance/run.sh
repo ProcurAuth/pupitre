@@ -4,22 +4,23 @@
 #
 # Use: PROCURAUTH_DIR=<local checkout of ProcurAuth/procurauth> tests/conformance/run.sh
 #
-# The script never reads the network. It does these steps:
+# The script never reads the network, and it makes no Docker volume. It does these steps:
 #   1. It reads the pinned commit of `procurauth-pep` from Cargo.toml (8.9).
 #   2. It exports the source of that commit from the local checkout with `git archive`.
 #      The checkout is only read. The export goes to a temporary folder that the script removes.
-#   3. It builds the runner `access-conformance` in a container with no network. The cargo
-#      registry of this build is a copy of the Docker volume `procurauth-cargo-registry`
-#      (the variable CONFORMANCE_SEED_VOLUME names another volume). If the copy does not hold
-#      each crate, the build stops: the script never fetches a crate.
-#   4. It builds the service under test (the test `access_conformance_service`) in a container
-#      with no network, then it runs the service and the runner in that container, on the
-#      loopback address.
+#   3. It starts one container with no network. The build folders are two tmpfs mounts (RAM), so
+#      no disk grows. The cargo registry is a read-only copy of the Docker volume of the
+#      development image. The variable CONFORMANCE_SEED_DIR can name a host folder with a cargo
+#      home (a folder with `registry` and `git`): the script then adds its crates to the copy.
+#      If the copy does not hold each crate, the build stops: the script never fetches a crate.
+#   4. In the container it builds the runner `access-conformance`, then the service under test (the
+#      test `access_conformance_service`), runs the service and the runner on the loopback address.
 #   5. It compares the failed cases with `tests/conformance/known-failures.txt`. A required
 #      case that fails and is not in the list stops the run with a non-zero code. A listed case
 #      that passes also stops the run, so that the list never grows stale.
 #
 # No image is published. The development image is the local image of `scripts/Dockerfile.dev`.
+# The variable CONFORMANCE_TSIZE sets the size of each build folder in RAM (default 8g).
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
@@ -27,9 +28,7 @@ source "$root/scripts/docker-env.sh"
 ensure_image
 
 : "${PROCURAUTH_DIR:?set PROCURAUTH_DIR to a local checkout of the ProcurAuth repository}"
-seed_volume="${CONFORMANCE_SEED_VOLUME:-procurauth-cargo-registry}"
-conf_cargo="pupitre-conformance-cargo"
-conf_target="pupitre-conformance-target"
+tsize="${CONFORMANCE_TSIZE:-8g}"
 listen="127.0.0.1:8000"
 
 pin="$(grep -o 'rev = "[0-9a-f]\{40\}"' "$root/Cargo.toml" | head -1 | grep -o '[0-9a-f]\{40\}')"
@@ -48,39 +47,32 @@ mkdir "$work/src" "$work/out"
 git -C "$PROCURAUTH_DIR" archive "$pin" | tar -x -C "$work/src"
 echo "conformance: pinned commit $pin exported from the local checkout"
 
-# The registry of the build: a copy of the volume of the ProcurAuth repository, made one time.
-for volume in "$conf_cargo" "$conf_target"; do
-    docker volume inspect "$volume" >/dev/null 2>&1 || docker volume create "$volume" >/dev/null
-done
-if [ -z "$(docker run --rm --user 0:0 -v "$conf_cargo:/c:ro" "$image" ls -A /c)" ]; then
-    if ! docker volume inspect "$seed_volume" >/dev/null 2>&1; then
-        echo "conformance: the volume $seed_volume does not exist, so the runner cannot be built with no network" >&2
-        exit 2
-    fi
-    docker run --rm --user 0:0 -v "$seed_volume:/from:ro" -v "$conf_cargo:/to" "$image" cp -a /from/. /to/
+if ! docker volume inspect "$registry_volume" >/dev/null 2>&1; then
+    echo "conformance: the volume $registry_volume does not exist, so nothing builds with no network" >&2
+    exit 2
 fi
-docker run --rm --user 0:0 -v "$conf_cargo:/c" -v "$conf_target:/t" "$image" chown -R "$uid:$gid" /c /t
-ensure_volumes
+seed=(--volume "$registry_volume:/ro-cargo:ro")
+if [ -n "${CONFORMANCE_SEED_DIR:-}" ]; then
+    seed+=(--volume "$CONFORMANCE_SEED_DIR:/ro-extra:ro")
+fi
 
-common=(--rm --network none --user "$uid:$gid" --env HOME=/cargo-home --env CARGO_TERM_COLOR=never)
-
-echo "conformance: build the runner (no network)"
-docker run "${common[@]}" \
-    -v "$work/src:/src:ro" -v "$conf_cargo:/cargo-home" -v "$conf_target:/cargo-target" \
-    --env CARGO_HOME=/cargo-home --env CARGO_TARGET_DIR=/cargo-target -w /src \
-    "$image" cargo build --release --offline --locked -p access-conformance
-
-echo "conformance: build the service under test, run it and run the series U (no network)"
-docker run "${common[@]}" \
-    -v "$root:/work" -v "$registry_volume:/cargo-home" -v "$target_volume:/cargo-target" \
-    -v "$conf_target:/runner:ro" -v "$work/out:/out" \
-    --env CARGO_HOME=/cargo-home --env CARGO_TARGET_DIR=/cargo-target -w /work \
+echo "conformance: build the runner and the service, run the series U (no network, build in RAM)"
+docker run --rm --network none --user "$uid:$gid" \
+    --tmpfs "/tr:size=$tsize,mode=1777,exec" --tmpfs "/tp:size=$tsize,mode=1777,exec" \
+    --tmpfs /ch:size=3g,mode=1777 \
+    --volume "$work/src:/src:ro" --volume "$root:/work:ro" --volume "$work/out:/out" "${seed[@]}" \
+    --env HOME=/ch --env CARGO_HOME=/ch --env CARGO_INCREMENTAL=0 --env CARGO_TERM_COLOR=never \
     --env PUPITRE_CONFORMANCE_PROFILE=/work/tests/conformance/pep-profile.json \
     --env PUPITRE_CONFORMANCE_LISTEN="$listen" \
+    --workdir /src \
     "$image" bash -c '
         set -euo pipefail
-        cargo test -p pupitre --test access_conformance_service --no-run --locked --offline 2>&1 | tail -3
-        bin="$(ls -t /cargo-target/debug/deps/access_conformance_service-* | grep -v "\.d$" | head -1)"
+        cp -r /ro-cargo/. /ch/
+        if [ -d /ro-extra ]; then cp -rn /ro-extra/. /ch/ 2>/dev/null || true; fi
+        CARGO_TARGET_DIR=/tr cargo build --release --offline --locked -p access-conformance 2>&1 | tail -3
+        cd /work
+        CARGO_TARGET_DIR=/tp cargo test -p pupitre --test access_conformance_service --no-run --locked --offline 2>&1 | tail -3
+        bin="$(ls -t /tp/debug/deps/access_conformance_service-* | grep -v "\.d$" | head -1)"
         "$bin" --ignored --nocapture serve > /out/service.log 2>&1 &
         service=$!
         for _ in $(seq 1 100); do
@@ -88,7 +80,7 @@ docker run "${common[@]}" \
             sleep 0.1
         done
         status=0
-        /runner/release/access-conformance --role pep --profile /work/tests/conformance/pep-profile.json \
+        /tr/release/access-conformance --role pep --profile /work/tests/conformance/pep-profile.json \
             --url http://'"$listen"' > /out/report.txt || status=$?
         kill "$service" 2>/dev/null || true
         echo "$status" > /out/status

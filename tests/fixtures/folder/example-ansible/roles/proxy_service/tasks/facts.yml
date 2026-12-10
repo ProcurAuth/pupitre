@@ -1,0 +1,44 @@
+---
+- name: Validate the version tag and durations
+  ansible.builtin.assert:
+    that:
+      - version is match('^v[0-9]+\.[0-9]+\.[0-9]+([-.][0-9A-Za-z.-]+)?$')
+      - proxy_service_zone is match('^[A-Z]{2,5}$')
+      - proxy_service_http_listen is match('^[0-9.:\[\]a-fA-F]+:[0-9]+$')
+      - proxy_service_shutdown_grace is match('^[0-9]+s$')
+      - proxy_service_keep_versions | int >= 2
+    fail_msg: "Invalid version / proxy_service_zone / proxy_service_http_listen / proxy_service_shutdown_grace / proxy_service_keep_versions"
+    quiet: true
+
+- name: Collect the upstream endpoints of the proxy group
+  ansible.builtin.set_fact:
+    _proxy_service_upstreams: >-
+      {{ (_proxy_service_upstreams | default([])) + [{'zone': hostvars[item].proxy_service_zone,
+         'endpoint': hostvars[item].proxy_service_upstream_endpoint, 'name': item}] }}
+  loop: "{{ groups[proxy_service_group] }}"
+
+- name: Derive version paths and service settings
+  ansible.builtin.set_fact:
+    _proxy_service_upstreams: "{{ _proxy_service_upstreams + proxy_service_extra_upstreams }}"
+    _proxy_service_version_dir: "{{ proxy_service_root }}/versions/{{ version }}"
+    _proxy_service_local_binary: "{{ proxy_service_version_cache_dir }}/{{ version }}/proxy-service"
+    _proxy_service_listen_port: "{{ proxy_service_http_listen.rsplit(':', 1)[1] | int }}"
+    _proxy_service_stop_timeout_seconds: "{{ (proxy_service_shutdown_grace[:-1] | int) + 20 }}"
+
+- name: Validate the upstream list
+  ansible.builtin.assert:
+    that:
+      - _proxy_service_upstreams | map(attribute='zone') | select('match', '^[A-Z]{2,5}$') | list | length == _proxy_service_upstreams | length
+      - _proxy_service_upstreams | map(attribute='name') | select('match', '^[A-Za-z0-9._-]{1,64}$') | list | length == _proxy_service_upstreams | length
+      - _proxy_service_upstreams | map(attribute='name') | unique | list | length == _proxy_service_upstreams | length
+      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^https?://[^/@?#]+$') | list | length == _proxy_service_upstreams | length
+      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^http://[^/]+:80$') | list | length == 0
+      - _proxy_service_upstreams | map(attribute='endpoint') | select('match', '^https://[^/]+:443$') | list | length == 0
+      - _proxy_service_upstreams | map(attribute='endpoint') | unique | list | length == _proxy_service_upstreams | length
+      - proxy_service_zone in (_proxy_service_upstreams | map(attribute='zone'))
+      - inventory_hostname in (_proxy_service_upstreams | map(attribute='name'))
+    fail_msg: >-
+      Upstreams must have [A-Z]{2,5} zones, unique labels from [A-Za-z0-9._-]{1,64},
+      unique http://host:port or https://host:port endpoints with no path, no "@" and no default port (80 for http, 443 for https), and include {{ proxy_service_zone }}
+      and the host {{ inventory_hostname }}
+    quiet: true

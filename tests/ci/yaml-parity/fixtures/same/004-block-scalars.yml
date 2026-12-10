@@ -1,0 +1,22 @@
+literal: |
+  line one
+    indented
+  line three
+folded: >
+  folded one
+  folded two
+
+  after blank
+strip: |-
+  no final newline
+keep: |+
+  keep newlines
+
+indent: |2
+    two extra
+  base
+folded_strip: >-
+  a
+  b
+empty_literal: |
+after: x

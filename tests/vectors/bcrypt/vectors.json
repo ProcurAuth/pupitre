@@ -1,0 +1,77 @@
+{
+  "note": "bcrypt_pbkdf vectors. Source: bcrypt.kdf of pyca/bcrypt 4.2.0, which wraps the reference code of OpenBSD. The first row is the vector of the OpenBSD regress test. Command: python3 -c 'import bcrypt; print(bcrypt.kdf(password, salt, desired_key_bytes=N, rounds=R).hex())'.",
+  "vectors": [
+    {
+      "name": "password-salt-4-32",
+      "password_hex": "70617373776f7264",
+      "salt_hex": "73616c74",
+      "rounds": 4,
+      "key_len": 32,
+      "key_hex": "5bbf0cc293587f1c3635555c27796598d47e579071bf427e9d8fbe842aba34d9"
+    },
+    {
+      "name": "password-salt-16-48",
+      "password_hex": "70617373776f7264",
+      "salt_hex": "73616c74",
+      "rounds": 16,
+      "key_len": 48,
+      "key_hex": "c339d704ec235f27690d3f12167c05a55bf86d572f270adbf9fe04c379da5f8c7942a939245dbb39ebe26fc2bd19b88b"
+    },
+    {
+      "name": "one-byte-key",
+      "password_hex": "70617373776f7264",
+      "salt_hex": "73616c74",
+      "rounds": 4,
+      "key_len": 1,
+      "key_hex": "5b"
+    },
+    {
+      "name": "utf8-passphrase-aes256-gcm-size",
+      "password_hex": "706173732070687261736520c3a9",
+      "salt_hex": "000102030405060708090a0b0c0d0e0f",
+      "rounds": 16,
+      "key_len": 44,
+      "key_hex": "2aaf495484ecc216e462d81c04d55a102390a246f44609426b83bf9d1ff451ad64fa1ba081abe926f0c60122"
+    },
+    {
+      "name": "aes256-ctr-size-100-rounds",
+      "password_hex": "636f727265637420686f7273652062617474657279",
+      "salt_hex": "101112131415161718191a1b1c1d1e1f",
+      "rounds": 100,
+      "key_len": 48,
+      "key_hex": "913e537c2ca4945ef00b408687c9701a276fd5d81f2e14cbb8ae0e2cc6e3c94962ad6a29f93d4bc80e90572b9cd1326c"
+    },
+    {
+      "name": "long-password-two-rounds",
+      "password_hex": "0102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f6061626364",
+      "salt_hex": "73616c74",
+      "rounds": 2,
+      "key_len": 100,
+      "key_hex": "b221701bd44914778c495b42425dab5553d0cb899f941c7421ec876c385f87282dea580da2b4e9697d2338194760030780f0fe6ef23f74c80462b2475dba525d9ad5e1a2e9c4d6b1138e25f5ba1fc7baecfbaafb765443717f65cb68f186d635cb4f514e"
+    },
+    {
+      "name": "key-of-512-bytes",
+      "password_hex": "70617373776f7264",
+      "salt_hex": "73616c74",
+      "rounds": 1,
+      "key_len": 512,
+      "key_hex": "7aec9b2bb1f02e7008e54e8542e5f26ef4a38f915c564ad45b0bb7c17924e3b7148069088d85f93b8ecf709520b5c4df69a4c2eecb8f3f4d22d47cce6b7cda19e52b463a47c88c7267bad9168524de1928a0d00bd747b44fc22f10e45ea4bb7860c49da544e0cdcb49b8818eddf7d9b2da058bb31fc8b4b61e4003f5d15f52de492eddacce542f436572d6926fb69a3dde724d0db6afaca50cac5bd8709b4e9dbf0c02b9289085e0c0ec26d82ab637e6aa4f44776ceb0abd910972c85f40ec796a2ae0b6f8d331b32928e5645669221e4e5f8a377de163092cb8e63fa743312f1252940aae725870f8b8327ac2d9478ba24cd82ef11bf049530baba24bf2537ecb8a6b39150ba1650ccedbc212af5c558507592f5ef7238a5e4da3596ebaf2837baa80611ed5540b512982e55736c6bb90b65a6edf42f9aadffedc903c5c1cf17b3ad95ab6c3c1d80dc10798a4beabca2bd176094a01c8df55e5bac2880015c0b2bb1e2fc28f025831408fe3104cfb370d1cce21828d86fb442b82e385c7831f2935d8af608b7fc796a3baa92b89ce82020417052e8120f0a191b48d7728abb6a9f92cd351459dc5a3bf6cb4555fcfb3cc8ff9998cd753f22c859f7b2eed99d7d44299693a766f9335e1f9db348a770824c82e98b63a445c94cc6cb7d5245cddad77343387ddd65df94a935e4904171bb1792b9669a6d023ffb56d7bc8bbde05"
+    },
+    {
+      "name": "key-of-33-bytes-stride",
+      "password_hex": "70617373776f7264",
+      "salt_hex": "73616c74",
+      "rounds": 3,
+      "key_len": 33,
+      "key_hex": "cc1db52f08dc020975ff3593a9dd6287f5d391edd43aa725eeb6a0d58f11e1c65e"
+    },
+    {
+      "name": "one-byte-password-one-byte-salt",
+      "password_hex": "00",
+      "salt_hex": "00",
+      "rounds": 1,
+      "key_len": 32,
+      "key_hex": "8e5b5accb09bd14edeb91d7f11530bc2a94efa1917e8348d69fa1816eebecb71"
+    }
+  ]
+}

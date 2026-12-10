@@ -1,23 +1,24 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The command line (6.24).
+//! The command line (6.26).
 //!
 //! The parser is written by hand. A subcommand is one variant of `Command`, one case of
 //! `parse` and one case of `run_command`.
 //!
 //! Exit codes: 0 success, 1 configuration error or failure, 2 command line error.
 //!
-//! The store commands are in `store_cmds` and the command `import` is in `import`.
+//! Each command of another part has its own file: `sandbox_exec`, `ssh_broker`, `ssh_signer` and `volume_cmds`.
+//! The body of `serve` is the work of the server (6.26).
 
-mod import;
-mod store_cmds;
+mod sandbox_exec;
+mod ssh_broker;
+mod ssh_signer;
+mod volume_cmds;
 
 use std::ffi::OsString;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use pupitre_core::ids::EnvId;
-
-use crate::config::{self, CapturedEnvironment, LoadedConfig, Profile, ReadMode, ReferenceFormat};
+use crate::config::{self, CapturedEnvironment, LoadedConfig, ReferenceFormat, StorageProfile};
 
 /// Exit code of a success.
 pub const EXIT_OK: u8 = 0;
@@ -31,12 +32,13 @@ commands:\n\
 \x20 serve --config <path>\n\
 \x20 check-config --config <path>\n\
 \x20 print-config --config <path>\n\
-\x20 print-reference --format hcl --profile local|distributed\n\
+\x20 print-reference --format hcl --profile volume|postgres\n\
 \x20 print-reference --format markdown\n\
-\x20 migrate --config <path>\n\
-\x20 import --config <path> --inventory-json <path> --environment <id> [--write]\n\
-\x20 export --config <path> --to <folder>\n\
-\x20 copy-store --from <path> --to <path>\n\
+\x20 import-volume --config <path> --from <folder>\n\
+\x20 export-volume --config <path> --to <folder>\n\
+\x20 sandbox-exec --rules <path> -- <program> [<argument>]...   (the runner only)\n\
+\x20 ssh-signer --rules <path>                                   (the runner only)\n\
+\x20 ssh-broker --rules <path> --run <folder>                    (the runner only)\n\
 \x20 version                           (also --version and -V)\n\
 \x20 help                              (also --help and -h)\n\
 each path is absolute; the short form of --config is -c\n\
@@ -53,11 +55,11 @@ enum Command {
     Serve { config: PathBuf },
     CheckConfig { config: PathBuf },
     PrintConfig { config: PathBuf },
-    PrintReference { format: ReferenceFormat, profile: Option<Profile> },
-    Migrate { config: PathBuf },
-    Import { config: PathBuf, inventory_json: PathBuf, environment: EnvId, write: bool },
-    Export { config: PathBuf, to: PathBuf },
-    CopyStore { from: PathBuf, to: PathBuf },
+    PrintReference { format: ReferenceFormat, profile: Option<StorageProfile> },
+    SandboxExec(sandbox_exec::Args),
+    SshSigner { rules: PathBuf },
+    SshBroker(ssh_broker::Args),
+    VolumeTransfer(volume_cmds::Args),
 }
 
 /// A command line that is not valid. The text is the message for the standard error.
@@ -72,7 +74,6 @@ fn usage<T>(message: impl Into<String>) -> Result<T, UsageError> {
 #[derive(Debug, Default)]
 struct Options {
     values: Vec<(&'static str, String)>,
-    write: bool,
 }
 
 impl Options {
@@ -82,27 +83,14 @@ impl Options {
     }
 }
 
-/// Read the options of a command. `accepts` lists the options with a value. `--write` is a
-/// flag that only `import` accepts.
-fn parse_options(
-    command: &str,
-    args: &[OsString],
-    accepts: &[&'static str],
-    flag_write: bool,
-) -> Result<Options, UsageError> {
+/// Read the options of a command. `accepts` lists the options with a value.
+fn parse_options(command: &str, args: &[OsString], accepts: &[&'static str]) -> Result<Options, UsageError> {
     let mut options = Options::default();
     let mut iter = args.iter();
     while let Some(arg) = iter.next() {
         let Some(text) = arg.to_str() else {
             return usage(format!("{command}: an argument is not valid UTF-8"));
         };
-        if text == "--write" && flag_write {
-            if options.write {
-                return usage(format!("{command}: the option --write is given two times"));
-            }
-            options.write = true;
-            continue;
-        }
         let (flag, inline) = match text.split_once('=') {
             Some((f, v)) if f.starts_with("--") => (f, Some(v.to_string())),
             _ => (text, None),
@@ -149,24 +137,23 @@ fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         return usage("the command is not valid UTF-8");
     };
     let config_only = |command: &str| -> Result<PathBuf, UsageError> {
-        let mut o = parse_options(command, rest, &["--config"], false)?;
+        let mut o = parse_options(command, rest, &["--config"])?;
         need_path(command, &mut o, "--config")
     };
     match name {
         "help" | "--help" | "-h" => {
-            parse_options(name, rest, &[], false)?;
+            parse_options(name, rest, &[])?;
             Ok(Command::Help)
         }
         "version" | "--version" | "-V" => {
-            parse_options(name, rest, &[], false)?;
+            parse_options(name, rest, &[])?;
             Ok(Command::Version)
         }
         "serve" => Ok(Command::Serve { config: config_only("serve")? }),
         "check-config" => Ok(Command::CheckConfig { config: config_only("check-config")? }),
         "print-config" => Ok(Command::PrintConfig { config: config_only("print-config")? }),
-        "migrate" => Ok(Command::Migrate { config: config_only("migrate")? }),
         "print-reference" => {
-            let mut o = parse_options(name, rest, &["--format", "--profile"], false)?;
+            let mut o = parse_options(name, rest, &["--format", "--profile"])?;
             let format = match o.take("--format").as_deref() {
                 Some("hcl") => ReferenceFormat::Hcl,
                 Some("markdown") => ReferenceFormat::Markdown,
@@ -174,10 +161,10 @@ fn parse(args: &[OsString]) -> Result<Command, UsageError> {
                 None => return usage("print-reference: the option --format is necessary"),
             };
             let profile = match o.take("--profile").as_deref() {
-                Some("local") => Some(Profile::Local),
-                Some("distributed") => Some(Profile::Distributed),
+                Some("volume") => Some(StorageProfile::Volume),
+                Some("postgres") => Some(StorageProfile::Postgres),
                 Some(other) => {
-                    return usage(format!("print-reference: unknown profile {other:?}; use local or distributed"));
+                    return usage(format!("print-reference: unknown profile {other:?}; use volume or postgres"));
                 }
                 None => None,
             };
@@ -191,24 +178,14 @@ fn parse(args: &[OsString]) -> Result<Command, UsageError> {
                 _ => Ok(Command::PrintReference { format, profile }),
             }
         }
-        "import" => {
-            let mut o = parse_options(name, rest, &["--config", "--inventory-json", "--environment"], true)?;
-            let config = need_path(name, &mut o, "--config")?;
-            let inventory_json = need_path(name, &mut o, "--inventory-json")?;
-            let environment = match o.take("--environment") {
-                Some(e) => EnvId::parse(&e).or_else(|e| usage(format!("import: --environment: {e}")))?,
-                None => return usage("import: the option --environment <id> is necessary"),
-            };
-            Ok(Command::Import { config, inventory_json, environment, write: o.write })
+        "sandbox-exec" => sandbox_exec::parse(rest).map(Command::SandboxExec),
+        "ssh-signer" => {
+            let mut o = parse_options(name, rest, &["--rules"])?;
+            Ok(Command::SshSigner { rules: need_path(name, &mut o, "--rules")? })
         }
-        "export" => {
-            let mut o = parse_options(name, rest, &["--config", "--to"], false)?;
-            Ok(Command::Export { config: need_path(name, &mut o, "--config")?, to: need_path(name, &mut o, "--to")? })
-        }
-        "copy-store" => {
-            let mut o = parse_options(name, rest, &["--from", "--to"], false)?;
-            Ok(Command::CopyStore { from: need_path(name, &mut o, "--from")?, to: need_path(name, &mut o, "--to")? })
-        }
+        "ssh-broker" => ssh_broker::parse(rest).map(Command::SshBroker),
+        "import-volume" => volume_cmds::parse(volume_cmds::Direction::Import, rest).map(Command::VolumeTransfer),
+        "export-volume" => volume_cmds::parse(volume_cmds::Direction::Export, rest).map(Command::VolumeTransfer),
         other => usage(format!("unknown command {other:?}")),
     }
 }
@@ -220,16 +197,11 @@ fn write_errors(errors: &[config::ConfigError]) {
     }
 }
 
-fn load(path: &Path, env: &CapturedEnvironment, mode: ReadMode) -> Result<LoadedConfig, u8> {
-    config::load(path, env, mode).map_err(|errors| {
+fn load(path: &Path, env: &CapturedEnvironment) -> Result<LoadedConfig, u8> {
+    config::load(path, env).map_err(|errors| {
         write_errors(&errors);
         EXIT_FAILURE
     })
-}
-
-fn failure(message: impl std::fmt::Display) -> u8 {
-    let _ = writeln!(std::io::stderr().lock(), "{message}");
-    EXIT_FAILURE
 }
 
 fn run_command(command: Command, env: &CapturedEnvironment) -> u8 {
@@ -244,10 +216,15 @@ fn run_command(command: Command, env: &CapturedEnvironment) -> u8 {
             EXIT_OK
         }
         Command::PrintReference { format, profile } => {
-            let _ = write!(out, "{}", config::render_reference(format, profile.unwrap_or(Profile::Local)));
+            // `parse` makes sure that the profile is present for the format `hcl`.
+            let _ = write!(out, "{}", config::render_reference(format, profile.unwrap_or(StorageProfile::Volume)));
             EXIT_OK
         }
-        Command::CheckConfig { config } => match load(&config, env, ReadMode::All) {
+        Command::Serve { config } => match load(&config, env) {
+            Ok(loaded) => serve(loaded),
+            Err(code) => code,
+        },
+        Command::CheckConfig { config } => match load(&config, env) {
             Ok(loaded) => {
                 for w in &loaded.warnings {
                     let _ = writeln!(std::io::stderr().lock(), "warning: {}: {}", w.event, w.message);
@@ -257,53 +234,24 @@ fn run_command(command: Command, env: &CapturedEnvironment) -> u8 {
             }
             Err(code) => code,
         },
-        Command::PrintConfig { config } => match load(&config, env, ReadMode::All) {
+        Command::PrintConfig { config } => match load(&config, env) {
             Ok(loaded) => {
                 let _ = write!(out, "{}", config::render_print_config(&loaded));
                 EXIT_OK
             }
             Err(code) => code,
         },
-        Command::Serve { config } => {
-            let loaded = match load(&config, env, ReadMode::All) {
-                Ok(l) => l,
-                Err(code) => return code,
-            };
-            match runtime() {
-                Ok(rt) => match rt.block_on(crate::server::serve(loaded)) {
-                    Ok(()) => EXIT_OK,
-                    Err(e) => failure(e),
-                },
-                Err(e) => failure(e),
-            }
-        }
-        Command::Migrate { config } => match load(&config, env, ReadMode::Storage) {
-            Ok(loaded) => store_cmds::migrate(&loaded),
-            Err(code) => code,
-        },
-        Command::Export { config, to } => match load(&config, env, ReadMode::Storage) {
-            Ok(loaded) => store_cmds::export(&loaded, &to),
-            Err(code) => code,
-        },
-        Command::Import { config, inventory_json, environment, write } => match load(&config, env, ReadMode::Storage) {
-            Ok(loaded) => import::import(&loaded, &inventory_json, &environment, write),
-            Err(code) => code,
-        },
-        Command::CopyStore { from, to } => {
-            let from = match load(&from, env, ReadMode::Storage) {
-                Ok(l) => l,
-                Err(code) => return code,
-            };
-            match load(&to, env, ReadMode::Storage) {
-                Ok(to) => store_cmds::copy_store(&from, &to),
-                Err(code) => code,
-            }
-        }
+        Command::SandboxExec(args) => sandbox_exec::run(&args),
+        Command::SshSigner { rules } => ssh_signer::run(&ssh_signer::Args { rules }),
+        Command::SshBroker(args) => ssh_broker::run(&args),
+        Command::VolumeTransfer(args) => volume_cmds::run(&args, env),
     }
 }
 
-fn runtime() -> std::io::Result<tokio::runtime::Runtime> {
-    tokio::runtime::Builder::new_multi_thread().enable_all().build()
+/// The command `serve` (6.26). The configuration is valid here. The start order, the signals and
+/// the stop are in `server::startup`.
+fn serve(loaded: LoadedConfig) -> u8 {
+    crate::server::startup::run(loaded)
 }
 
 /// Run the command line. The answer is the exit code.
@@ -327,8 +275,7 @@ mod tests {
     }
 
     #[test]
-    fn the_commands_of_6_24() {
-        assert_eq!(p("serve --config /etc/pupitre.hcl"), Ok(Command::Serve { config: "/etc/pupitre.hcl".into() }));
+    fn p6_26_the_commands() {
         assert_eq!(
             p("check-config -c /etc/pupitre.hcl"),
             Ok(Command::CheckConfig { config: "/etc/pupitre.hcl".into() })
@@ -340,21 +287,23 @@ mod tests {
         assert_eq!(p("--version"), Ok(Command::Version));
         assert_eq!(p("-h"), Ok(Command::Help));
         assert_eq!(
-            p("print-reference --format hcl --profile distributed"),
-            Ok(Command::PrintReference { format: ReferenceFormat::Hcl, profile: Some(Profile::Distributed) })
+            p("print-reference --format hcl --profile postgres"),
+            Ok(Command::PrintReference { format: ReferenceFormat::Hcl, profile: Some(StorageProfile::Postgres) })
         );
+        assert_eq!(p("serve --config /etc/pupitre.hcl"), Ok(Command::Serve { config: "/etc/pupitre.hcl".into() }));
+        // The commands of the runner (6.26): the parser reads their command lines.
         assert_eq!(
-            p("import --config /c.hcl --inventory-json /i.json --environment production --write"),
-            Ok(Command::Import {
-                config: "/c.hcl".into(),
-                inventory_json: "/i.json".into(),
-                environment: EnvId::parse("production").unwrap(),
-                write: true
-            })
+            p("sandbox-exec --rules /run/sandbox.json -- /usr/bin/ansible-playbook --check /p.yml"),
+            Ok(Command::SandboxExec(sandbox_exec::Args {
+                rules: "/run/sandbox.json".into(),
+                program: "/usr/bin/ansible-playbook".into(),
+                args: vec!["--check".into(), "/p.yml".into()],
+            }))
         );
+        assert_eq!(p("ssh-signer --rules /r.json"), Ok(Command::SshSigner { rules: "/r.json".into() }));
         assert_eq!(
-            p("copy-store --from /a.hcl --to /b.hcl"),
-            Ok(Command::CopyStore { from: "/a.hcl".into(), to: "/b.hcl".into() })
+            p("ssh-broker --rules /r.json --run /w/runs/1"),
+            Ok(Command::SshBroker(ssh_broker::Args { rules: "/r.json".into(), run: "/w/runs/1".into() }))
         );
     }
 
@@ -363,17 +312,111 @@ mod tests {
         for bad in [
             "",
             "serve",
-            "serve --config pupitre.hcl",
-            "serve --config /a --config /b",
-            "serve --config /a --write",
-            "serve --other /a",
+            "serve --config etc/pupitre.hcl",
+            "check-config",
+            "check-config --config pupitre.hcl",
+            "check-config --config /a --config /b",
+            "check-config --other /a",
             "print-reference --format hcl",
             "print-reference --format markdown --profile local",
-            "import --config /c --inventory-json /i --environment Bad",
-            "export --config /c --to relative",
+            "ssh-signer",
+            "ssh-signer --rules r.json",
+            "sandbox-exec --rules /r.json",
+            "sandbox-exec --rules /r.json --",
+            "sandbox-exec --rules r.json -- /bin/true",
+            "fetch --rules /r.json --run /w/runs/1",
             "unknown",
         ] {
             assert!(p(bad).is_err(), "{bad}");
         }
+    }
+
+    fn args(line: &str) -> Vec<OsString> {
+        line.split_whitespace().map(OsString::from).collect()
+    }
+
+    /// A folder with a valid file of the profile `volume`. The file names a store key that exists.
+    fn valid_file() -> (tempfile::TempDir, PathBuf) {
+        let dir = tempfile::tempdir().expect("temporary folder");
+        let key = dir.path().join("store-key");
+        std::fs::write(&key, "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff").expect("key file");
+        let text = config::render_reference(ReferenceFormat::Hcl, StorageProfile::Volume)
+            .replace("/run/secrets/pupitre/store-key", &key.display().to_string());
+        let file = dir.path().join("pupitre.hcl");
+        std::fs::write(&file, text).expect("configuration file");
+        (dir, file)
+    }
+
+    #[test]
+    fn p6_26_the_exit_code_0_is_a_success() {
+        let env = CapturedEnvironment::from_pairs([]);
+        let (_dir, file) = valid_file();
+        let file = file.display();
+        for line in [
+            "version".to_string(),
+            "--version".to_string(),
+            "-V".to_string(),
+            "help".to_string(),
+            "--help".to_string(),
+            "print-reference --format markdown".to_string(),
+            "print-reference --format hcl --profile volume".to_string(),
+            format!("check-config --config {file}"),
+            format!("print-config --config {file}"),
+        ] {
+            assert_eq!(run(args(&line), &env), EXIT_OK, "{line}");
+        }
+    }
+
+    #[test]
+    fn p6_26_the_exit_code_1_is_a_configuration_error_or_a_failure() {
+        let env = CapturedEnvironment::from_pairs([]);
+        let dir = tempfile::tempdir().expect("temporary folder");
+        let missing = dir.path().join("absent.hcl");
+        let bad = dir.path().join("bad.hcl");
+        std::fs::write(&bad, "unknown {\n}\n").expect("file");
+        let empty = dir.path().join("empty.hcl");
+        std::fs::write(&empty, "").expect("file");
+        for command in ["check-config", "print-config"] {
+            for file in [&missing, &bad, &empty] {
+                assert_eq!(
+                    run(args(&format!("{command} --config {}", file.display())), &env),
+                    EXIT_FAILURE,
+                    "{command} {file:?}"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn p6_26_the_exit_code_2_is_a_command_line_that_is_not_valid() {
+        let env = CapturedEnvironment::from_pairs([]);
+        for line in [
+            "",
+            "unknown",
+            "check-config",
+            "check-config --config relative.hcl",
+            "check-config --config /a.hcl --config /b.hcl",
+            "check-config --unknown /a.hcl",
+            "print-config --config",
+            "print-reference",
+            "print-reference --format hcl",
+            "print-reference --format markdown --profile volume --profile postgres",
+            "version extra",
+            "help extra",
+        ] {
+            assert_eq!(run(args(line), &env), EXIT_USAGE, "{line:?}");
+        }
+    }
+
+    #[test]
+    fn p6_26_a_valid_file_is_checked_with_no_secret_in_the_output() {
+        // The command `print-config` never prints a secret (6.22): the line has the hidden value.
+        let env = CapturedEnvironment::from_pairs([]);
+        let (dir, file) = valid_file();
+        let loaded = load(&file, &env).expect("valid");
+        let text = config::render_print_config(&loaded);
+        assert!(text.contains("storage.secret_key = <hidden>"));
+        assert!(!text.contains("00112233"));
+        drop(dir);
     }
 }

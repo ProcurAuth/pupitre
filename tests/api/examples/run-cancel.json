@@ -1,0 +1,66 @@
+{
+  "id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42",
+  "mode": "apply",
+  "volume": "main",
+  "inventory": "production",
+  "playbook": "playbooks/site.yml",
+  "inventory_path": "inventories/production/hosts.yml",
+  "hosts": [
+    "web-01"
+  ],
+  "users": {
+    "web-01": "deploy"
+  },
+  "vars": [
+    {
+      "name": "target_group",
+      "value": "web"
+    }
+  ],
+  "command": "ansible-playbook ...",
+  "options": [
+    {
+      "section": "defaults",
+      "key": "forks",
+      "value": "5",
+      "source": "file"
+    }
+  ],
+  "key": {
+    "type": "ed25519",
+    "public_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIAABAgMEBQYHCAkKCwwNDg8QERITFBUWFxgZGhscHR4f",
+    "fingerprint": "SHA256:ZkAslGjFiUHdGf/WUL8rQvkib4PTvQatUV0OUQSncCA",
+    "place": "page"
+  },
+  "channel_hash": "a79bbe6897498338f3d98f9107cca06789d05193280bb515cd01f9e82000af11",
+  "vault": false,
+  "created_at": "2026-12-09T09:10:00.000Z",
+  "versions": {
+    "ansible": "2.19.4",
+    "pupitre": "0.1.1",
+    "callback": "4bb57129fcebd1c3f83a36ca26dd1b67eb51cb3024a02501c08c875c4b014ef2",
+    "sandbox": "landlock"
+  },
+  "started_at": "2026-12-09T09:10:01.000Z",
+  "node": "node-1",
+  "mac": "7dafc6a3b4cb0856b8e471a6e99b51fbb12ca712b98e9954762fe52113995b93d84a13567c5eb2d8db988a24e4d62adbb50540dbc08dacec3ecc6103b4b02b5c",
+  "status": "running",
+  "counts": [
+    {
+      "host": "web-01",
+      "state": "running",
+      "counts": {
+        "ok": 9,
+        "changed": 4,
+        "unreachable": 0,
+        "failed": 0,
+        "skipped": 0,
+        "rescued": 0,
+        "ignored": 0
+      }
+    }
+  ],
+  "relay": {
+    "state": "attached"
+  }
+}

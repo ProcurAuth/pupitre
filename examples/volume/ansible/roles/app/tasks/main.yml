@@ -1,0 +1,6 @@
+---
+- name: Write the settings file
+  ansible.builtin.template:
+    src: app.conf.j2
+    dest: /tmp/pupitre-example.conf
+    mode: "0644"

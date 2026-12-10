@@ -49,6 +49,18 @@ pub enum Kind {
         /// The rule on the characters of an item.
         rule: TextRule,
     },
+    /// A list of whole numbers. The list has a count range, and each item has a range. A list
+    /// accepts the form V only.
+    IntList {
+        /// The fewest items.
+        min_items: usize,
+        /// The most items.
+        max_items: usize,
+        /// The lowest value of an item.
+        item_min: u64,
+        /// The highest value of an item.
+        item_max: u64,
+    },
     /// One text of a closed list.
     Enum(&'static [&'static str]),
     /// A whole number with a range.
@@ -74,8 +86,11 @@ pub enum Kind {
     },
     /// A boolean.
     Bool,
-    /// An absolute path of 1 to 4096 bytes with no NUL byte (6.6).
-    Path,
+    /// An absolute path of 1 to `max` bytes with no NUL byte (6.6). The most is 4096.
+    Path {
+        /// The most bytes of the path.
+        max: usize,
+    },
     /// An IP address and a port in canonical form.
     SocketAddr,
 }
@@ -107,6 +122,9 @@ impl Kind {
                 };
                 format!("a list of {min_items} to {max_items} texts, each of {item}")
             }
+            Kind::IntList { min_items, max_items, item_min, item_max } => {
+                format!("a list of {min_items} to {max_items} integers, each from {item_min} to {item_max}")
+            }
             Kind::Enum(values) => {
                 let quoted: Vec<String> = values.iter().map(|v| json_string(v)).collect();
                 match quoted.split_last() {
@@ -121,14 +139,14 @@ impl Kind {
                 format!("a duration from {} to {}", format_duration(*min_ms), format_duration(*max_ms))
             }
             Kind::Bool => "a boolean".to_string(),
-            Kind::Path => "an absolute path of 1 to 4096 bytes".to_string(),
+            Kind::Path { max } => format!("an absolute path of 1 to {max} bytes"),
             Kind::SocketAddr => "an IP address and a port in canonical form".to_string(),
         }
     }
 
     /// True when the kind is a text kind: the only kinds that accept `_env` and `_file`.
     pub fn is_text_like(&self) -> bool {
-        matches!(self, Kind::Text { .. } | Kind::Path)
+        matches!(self, Kind::Text { .. } | Kind::Path { .. })
     }
 }
 
@@ -182,6 +200,8 @@ pub enum Ref {
     Bool(bool),
     /// A list of texts, written in brackets.
     StrList(&'static [&'static str]),
+    /// A list of whole numbers, written in brackets.
+    IntList(&'static [u64]),
     /// The form `<name>_file = "<path>"`.
     File(&'static str),
 }
@@ -382,6 +402,14 @@ impl BlockDesc {
         self
     }
 
+    /// Set the terms of a mode that only forbids: the block is optional when each term holds, and
+    /// the block is not permitted otherwise. Give the text of the column "Necessary when".
+    pub const fn when_optional(mut self, terms: &'static [Term], necessary: &'static str) -> Self {
+        self.applies = Applies::WhenOptional(terms);
+        self.necessary_text = necessary;
+        self
+    }
+
     /// Mark the rule as checked by the code of the program, with the two texts.
     pub const fn manual(mut self, necessary: &'static str, forbidden: &'static str) -> Self {
         self.applies = Applies::Manual;
@@ -520,7 +548,9 @@ impl Schema {
                 if matches!(r, Ref::File(_)) && key.forms == Forms::V {
                     return Err(format!("key {} has a file reference but does not accept _file", key.path));
                 }
-                if matches!(r, Ref::Str(_) | Ref::Int(_) | Ref::Bool(_) | Ref::StrList(_)) && key.forms == Forms::Ef {
+                if matches!(r, Ref::Str(_) | Ref::Int(_) | Ref::Bool(_) | Ref::StrList(_) | Ref::IntList(_))
+                    && key.forms == Forms::Ef
+                {
                     return Err(format!("key {} has a clear reference value (profile {i})", key.path));
                 }
             }
@@ -533,13 +563,17 @@ impl Schema {
             if !block.parent_path().is_empty() && self.block(block.parent_path()).is_none() {
                 return Err(format!("block {} has no parent", block.path));
             }
-            // A labelled block is at the top, or directly inside a labelled block at the top (6.12).
+            // A labelled block is at the top, directly inside a labelled block at the top (6.12), or inside a
+            // block with no label that has no labelled block above it.
             if block.labelled && !block.parent_path().is_empty() {
                 let parent = block.parent_path();
-                let parent_is_top_labelled = !parent.contains('.') && self.block(parent).is_some_and(|p| p.labelled);
-                if !parent_is_top_labelled {
+                let allowed = match self.block(parent) {
+                    Some(p) if p.labelled => !parent.contains('.'),
+                    _ => !self.path_has_label(parent),
+                };
+                if !allowed {
                     return Err(format!(
-                        "labelled block {} must be at the top or directly inside a labelled block at the top",
+                        "labelled block {} must be at the top, directly inside a labelled block at the top, or inside a block with no label",
                         block.path
                     ));
                 }
@@ -559,13 +593,13 @@ impl Schema {
                     let ok = match k.kind {
                         Kind::Bool => t.equals == "true" || t.equals == "false",
                         Kind::Enum(values) => values.contains(&t.equals),
-                        Kind::Text { .. } | Kind::Path => true,
+                        Kind::Text { .. } | Kind::Path { .. } => true,
                         _ => false,
                     };
                     if !ok {
                         return Err(format!("{path}: the term on {} has a value that cannot match", t.key));
                     }
-                    if self.block_has_labels(k.block_path()) {
+                    if self.path_has_label(k.block_path()) {
                         return Err(format!("{path}: the term key {} is in a labelled block", t.key));
                     }
                 }
@@ -578,7 +612,16 @@ impl Schema {
         Ok(())
     }
 
-    fn block_has_labels(&self, block_path: &str) -> bool {
-        self.block(Self::root_of(block_path)).is_some_and(|b| b.labelled)
+    /// True when the block `path`, or a block above it, has a label.
+    pub fn path_has_label(&self, path: &str) -> bool {
+        let mut end = 0;
+        for part in path.split('.') {
+            end += part.len();
+            if self.block(&path[..end]).is_some_and(|b| b.labelled) {
+                return true;
+            }
+            end += 1;
+        }
+        false
     }
 }

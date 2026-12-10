@@ -1,5 +1,7 @@
-# Development image: the official Rust image of rust-toolchain.toml, with fmt, clippy and the two musl targets.
+# Development image: the official Rust image of rust-toolchain.toml, with fmt, clippy and the two gnu targets.
+# The image is Debian: its gcc and libc6-dev give the static glibc library (libc.a) of the release build (8.3).
+# rust-toolchain.toml lists both targets. The image holds both, so that rustup never fetches one at run time.
 # The digest pins the base image. Never push this image to a registry.
 FROM rust:1.99.1-trixie@sha256:8a4e90c7946b74626488b1446f712c0fe0ed1a596cbd3d871684bc9c5433ae07
 RUN rustup component add rustfmt clippy \
- && rustup target add x86_64-unknown-linux-musl aarch64-unknown-linux-musl
+ && rustup target add x86_64-unknown-linux-gnu aarch64-unknown-linux-gnu

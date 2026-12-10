@@ -17,12 +17,29 @@ pub struct FieldError {
     pub message: String,
     /// The layer of the value, when the error belongs to one (2.14).
     pub layer: Option<&'static str>,
+    /// The place in a text of HCL (5.5a), when the error has one.
+    pub position: Option<Position>,
+}
+
+/// A place in a text: the line and the column, from 1. The column counts characters.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Position {
+    /// The line, from 1.
+    pub line: u32,
+    /// The column, from 1.
+    pub column: u32,
 }
 
 impl FieldError {
     /// Make an error with no layer.
     pub fn new(path: impl Into<String>, message: impl Into<String>) -> FieldError {
-        FieldError { path: path.into(), message: message.into(), layer: None }
+        FieldError { path: path.into(), message: message.into(), layer: None, position: None }
+    }
+
+    /// The same error with its place in a text of HCL.
+    pub fn at(mut self, position: Option<Position>) -> FieldError {
+        self.position = position;
+        self
     }
 
     /// The item of 5.4.
@@ -30,6 +47,10 @@ impl FieldError {
         let mut pairs = vec![("message", Json::str(self.message.clone())), ("path", Json::str(self.path.clone()))];
         if let Some(layer) = self.layer {
             pairs.push(("layer", Json::str(layer)));
+        }
+        if let Some(p) = self.position {
+            pairs.push(("line", Json::Int(i64::from(p.line))));
+            pairs.push(("column", Json::Int(i64::from(p.column))));
         }
         Json::object(pairs)
     }

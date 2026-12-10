@@ -1,0 +1,2 @@
+# The fixtures hold exact bytes, also a U+000D and the YAML 1.1 line ends. Git must not change them.
+fixtures/** -text

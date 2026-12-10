@@ -1,0 +1,12 @@
+---
+- name: Report the state of the lab hosts
+  hosts: lab
+  gather_facts: false
+  tasks:
+    - name: Look for the banner file
+      ansible.builtin.stat:
+        path: /etc/pupitre-acc/banner
+      register: banner_file
+    - name: Show the state of the banner file
+      ansible.builtin.debug:
+        msg: "banner file exists: {{ banner_file.stat.exists }}"

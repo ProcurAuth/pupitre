@@ -1,0 +1,12 @@
+all:
+  hosts:
+    h-all:
+  children:
+    web:
+      hosts:
+        web-01:
+          ansible_port: 2222
+        h-all:
+    app:
+      children:
+        web:

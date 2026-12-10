@@ -30,7 +30,7 @@ DOCS = ROOT / "docs"
 
 # Files that are not documents of this project, or that hold a fixed standard text.
 NOT_STE = {"CODE_OF_CONDUCT.md", "THIRD-PARTY-NOTICES.md"}
-NOT_CHECKED_DIRS = ("target/", "dist/", "tests/fixtures/")
+NOT_CHECKED_DIRS = ("target/", "dist/", "tests/fixtures/", "vendor/")
 
 
 def tracked_and_new() -> list[Path]:
@@ -312,11 +312,10 @@ def check_online(report: Report, public: dict[str, list[str]]) -> None:
 
 NAV_PAGES = ["index.html", "getting-started.html", "configuration.html", "architecture.html",
              "security.html", "operations.html", "reference.html", "changelog.html"]
-EXTRA_PAGES = ["access.html", "specification.html", "development.html"] + [f"spec-0{n}.html" for n in range(1, 9)]
+EXTRA_PAGES = ["access.html", "specification.html", "development.html"] + [f"spec-{n:02d}.html" for n in range(1, 13)]
 REQUIRED_FILES = (".nojekyll", "robots.txt", "404.html", "site.webmanifest", "assets/og.png", "assets/og.svg",
                   "assets/favicon.svg", "assets/favicon.ico", "assets/favicon-32.png", "assets/apple-touch-icon.png",
-                  "assets/icon-192.png", "assets/icon-512.png", "assets/banner.svg", "assets/logo.svg",
-                  "assets/architecture.svg", "assets/layers.svg", "assets/run-flow.svg", "assets/access-model.svg",
+                  "assets/icon-192.png", "assets/icon-512.png", "assets/logo.svg",
                   "assets/site.css", "assets/site.js")
 
 
@@ -593,7 +592,7 @@ HYGIENE = [
     (re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"), "an IP address"),
     (re.compile(r"docker\s+push|ghcr\.io|docker\.io/[a-z]+/", re.I), "an image registry"),
     (re.compile(r"\b(?:ghp_|github_pat_|gho_|AKIA|xox[bp]-|sk-[A-Za-z0-9]{20})[A-Za-z0-9_]{8,}"), "a token"),
-    (re.compile(r"\blot [A-Z]{1,2}[0-9]\b"), "an internal lot name"),
+    (re.compile(r"\b[Ll]ot [A-Z]{1,2}[0-9]{1,2}[a-z]?\b"), "an internal lot name"),
 ]
 
 def _load_private_patterns() -> None:
@@ -625,7 +624,7 @@ ALLOWED_IPS = {"127.0.0.1", "0.0.0.0"}
 # The host names that a URL in a document can have.
 ALLOWED_HOSTS = (
     "github.com", "procurauth.github.io", "img.shields.io", "keepachangelog.com", "semver.org", "www.rfc-editor.org",
-    "example.org", "example.com", "www.w3.org", "www.sitemaps.org", "127.0.0.1", "localhost",
+    "example.org", "example.com", "www.w3.org", "www.sitemaps.org", "127.0.0.1", "localhost", "paulmillr.com",
 )
 URL_HOST = re.compile(r"https?://([A-Za-z0-9.-]+)")
 # Public test keys. The SECURITY.md file lists them.
@@ -647,47 +646,50 @@ def check_hygiene(report: Report) -> None:
         except UnicodeDecodeError:
             continue
         report.count("files")
-        code = rel.startswith(CODE_DIRS)
-        if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/=]{40,}", text) and not PUBLIC_KEY_FILES.search(rel):
-            report.add("hygiene", f"{rel}: a private key")
-        if rel in ("LICENSE-MIT", "LICENSE-APACHE", "scripts/check-docs.py", "CODE_OF_CONDUCT.md", "THIRD-PARTY-NOTICES.md"):
-            continue
-        for number, line in enumerate(text.splitlines(), 1):
-            for pattern, what in HYGIENE:
-                if code and what in ("an IP address", "an e-mail address", "an AI mention", "a company name"):
-                    continue  # Code and test data hold such values on purpose. The review reads them.
-                if code and what == "an internal lot name":
-                    for match in pattern.finditer(line):
-                        report.warn("hygiene", f"{rel}:{number}: {what}: {match.group(0)}")
-                    continue  # A stub names the lot that replaces it. The merge removes the stub.
-                for match in pattern.finditer(line):
-                    value = match.group(0)
-                    if what == "an IP address":
-                        if "RFC" in line or value in ALLOWED_IPS or value.startswith(("203.0.113.", "127.", "192.0.2.", "198.51.100.", "10.", "172.16.", "192.168.")):
-                            continue
-                        if re.search(r"version|\d+\.\d+\.\d+\.\d+-", line, re.I) or rel.endswith((".lock", ".json")) and "ip" not in line.lower():
-                            continue
-                    if what == "an image registry" and ("No image push" in line or rel.startswith((".github/", "scripts/", "tools/"))):
-                        continue  # The policy checks name what they forbid.
-                    if what == "an e-mail address":
-                        before = line[max(0, match.start() - 60):match.start()]
-                        if "git@github.com" in value or value.endswith((".example", ".invalid", ".test", ".example.com")):
-                            continue
-                        if "://" in before:
-                            continue  # The user information of a URL.
-                    if what == "a token" and value == "AKIAIOSFODNN7EXAMPLE":
+        check_hygiene_text(rel, text, report)
+
+
+def check_hygiene_text(rel: str, text: str, report: Report) -> None:
+    """Check the text of one file. A lot name is a problem in each file: the tree tells no history."""
+    code = rel.startswith(CODE_DIRS)
+    if re.search(r"-----BEGIN [A-Z ]*PRIVATE KEY-----\s+[A-Za-z0-9+/=]{40,}", text) and not PUBLIC_KEY_FILES.search(rel):
+        report.add("hygiene", f"{rel}: a private key")
+    if rel in ("LICENSE-MIT", "LICENSE-APACHE", "scripts/check-docs.py", "CODE_OF_CONDUCT.md", "THIRD-PARTY-NOTICES.md"):
+        return
+    for number, line in enumerate(text.splitlines(), 1):
+        for pattern, what in HYGIENE:
+            if code and what in ("an IP address", "an e-mail address", "an AI mention", "a company name"):
+                continue  # Code and test data hold such values on purpose. The review reads them.
+            for match in pattern.finditer(line):
+                value = match.group(0)
+                if what == "an IP address":
+                    if "RFC" in line or value in ALLOWED_IPS or value.startswith(("203.0.113.", "127.", "192.0.2.", "198.51.100.", "10.", "172.16.", "192.168.")):
                         continue
-                    report.add("hygiene", f"{rel}:{number}: {what}: {value}")
-            if path.suffix in (".md", ".html", ".sh", ".py", ".hcl", ".yml", ".yaml", ".toml") and not code:
-                for match in URL_HOST.finditer(line):
-                    host = match.group(1).rstrip(".")
-                    if not (host in ALLOWED_HOSTS or host.endswith((".example.org", ".example.com", ".invalid", ".example"))):
-                        report.add("hygiene", f"{rel}:{number}: a host name that is not on the list: {host}")
-        if rel in PRODUCT_TEXTS:
-            for number, line in enumerate(text.splitlines(), 1):
-                found = UNFINISHED.search(line)
-                if found:
-                    report.add("hygiene", f"{rel}:{number}: unfinished wording: {found.group(0)}")
+                    if re.search(r"version|\d+\.\d+\.\d+\.\d+-", line, re.I) or rel.endswith((".lock", ".json")) and "ip" not in line.lower():
+                        continue
+                if what == "an image registry" and ("No image push" in line or rel.startswith((".github/", "scripts/", "tools/"))):
+                    continue  # The policy checks name what they forbid.
+                if what == "an e-mail address":
+                    before = line[max(0, match.start() - 60):match.start()]
+                    if "git@github.com" in value or value.endswith((".example", ".invalid", ".test", ".example.com")):
+                        continue
+                    if value.endswith("@openssh.com"):
+                        continue  # The name of an OpenSSH extension, for example `aes256-gcm@openssh.com`.
+                    if "://" in before:
+                        continue  # The user information of a URL.
+                if what == "a token" and value == "AKIAIOSFODNN7EXAMPLE":
+                    continue
+                report.add("hygiene", f"{rel}:{number}: {what}: {value}")
+        if Path(rel).suffix in (".md", ".html", ".sh", ".py", ".hcl", ".yml", ".yaml", ".toml") and not code:
+            for match in URL_HOST.finditer(line):
+                host = match.group(1).rstrip(".")
+                if not (host in ALLOWED_HOSTS or host.endswith((".example.org", ".example.com", ".invalid", ".example"))):
+                    report.add("hygiene", f"{rel}:{number}: a host name that is not on the list: {host}")
+    if rel in PRODUCT_TEXTS:
+        for number, line in enumerate(text.splitlines(), 1):
+            found = UNFINISHED.search(line)
+            if found:
+                report.add("hygiene", f"{rel}:{number}: unfinished wording: {found.group(0)}")
 
 
 # -------------------------------------------------------------- versions
@@ -721,6 +723,12 @@ HCL_BLOCK = re.compile(r"^```hcl\n(.*?)^```", re.M | re.S)
 ABS_VALUE = re.compile(r'^(\s*)([a-z_]+)(\s*=\s*)"(/[^"\n]*)"(.*)$')
 ENV_VALUE = re.compile(r'^\s*([a-z_]+)_env\s*=\s*"([A-Za-z_][A-Za-z0-9_]*)"')
 STORE_KEY = "0123456789abcdef" * 4
+# A public Ed25519 key for a key that stage 2 reads as PEM text (6.15 item 6). It is a test value.
+PUBLIC_KEY_PEM = (
+    "-----BEGIN PUBLIC KEY-----\n"
+    "MCowBQYDK2VwAyEArJcT39Ppx/qg4kgWq5FWTY2VnPTMl3XkNxqi16gY3z4=\n"
+    "-----END PUBLIC KEY-----\n"
+)
 
 
 def hcl_blocks(text: str) -> list[str]:
@@ -757,18 +765,18 @@ def prepare_example(text: str, root: Path) -> tuple[str, dict[str, str]]:
         if match and match.group(2) != "base_path":
             indent, key, equals, value, rest = match.groups()
             target = root / value.lstrip("/")
-            if key == "path" and value.endswith(".json"):
-                found = list((ROOT / "examples").glob("*/schemas/" + Path(value).name))
-                if not found:
-                    raise ValueError(f"no schema file {Path(value).name} in examples/*/schemas")
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes(found[0].read_bytes())
+            if key == "secrets_dir":
+                # The path of `runner.secrets_dir` has 25 bytes at most (6.12): put the folder next to the root.
+                target = root / "s"
+                target.mkdir(parents=True, exist_ok=True)
             elif key.endswith("_file") or key == "ca_file":
                 target.parent.mkdir(parents=True, exist_ok=True)
                 if key == "ca_file":
                     target.write_bytes((ROOT / "tests" / "fixtures" / "config" / "ca-a.pem").read_bytes())
                 elif key == "secret_key_file":
                     target.write_text(STORE_KEY + "\n", encoding="utf-8")
+                elif key == "public_keys_file":
+                    target.write_text(PUBLIC_KEY_PEM, encoding="utf-8")
                 else:
                     target.write_text("placeholder\n", encoding="utf-8")
             line = f'{indent}{key}{equals}"{target}"{rest}'

@@ -1,0 +1,148 @@
+---
+- name: Read the install root
+  ansible.builtin.stat:
+    path: "{{ proxy_service_root }}"
+  register: _proxy_service_root_stat
+
+- name: Create the service group
+  ansible.builtin.group:
+    name: "{{ proxy_service_user }}"
+    system: true
+
+- name: Create the service user
+  ansible.builtin.user:
+    name: "{{ proxy_service_user }}"
+    group: "{{ proxy_service_user }}"
+    system: true
+    shell: /usr/sbin/nologin
+    home: "{{ proxy_service_root }}"
+    create_home: false
+
+- name: Create install directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "{{ proxy_service_root }}", group: root, mode: "0755"}
+    - {path: "{{ proxy_service_root }}/versions", group: root, mode: "0755"}
+    - {path: "{{ _proxy_service_version_dir }}", group: root, mode: "0755"}
+    # 0550 = the mode the secrets archive carries for its directories.
+    - {path: "{{ proxy_service_root }}/secrets", group: "{{ proxy_service_user }}", mode: "0550"}
+
+# A check-mode run on a host without the install root cannot inspect files
+# that would only be created virtually; later steps are previewed only.
+- name: Note whether this run can only simulate the install
+  ansible.builtin.set_fact:
+    _proxy_service_simulated: "{{ ansible_check_mode and not _proxy_service_root_stat.stat.exists }}"
+
+# One transfer for all the secrets: the deterministic archive built by
+# secrets_local.yml only changes (and is unpacked) when a secret changes.
+- name: Ship the secrets archive
+  ansible.builtin.copy:
+    src: "{{ proxy_service_secrets_archive }}"
+    dest: "{{ proxy_service_root }}/secrets.tgz"
+    owner: root
+    group: root
+    mode: "0400"
+  register: _proxy_service_secrets
+  when: not _proxy_service_simulated
+
+- name: Unpack the secrets (files 0440, directories 0550)
+  ansible.builtin.unarchive:
+    src: "{{ proxy_service_root }}/secrets.tgz"
+    dest: "{{ proxy_service_root }}/secrets"
+    remote_src: true
+  when:
+    - _proxy_service_secrets is changed
+    - not ansible_check_mode
+
+- name: Give the service group read access to the secrets
+  ansible.builtin.file:
+    path: "{{ proxy_service_root }}/secrets"
+    state: directory
+    recurse: true
+    owner: root
+    group: "{{ proxy_service_user }}"
+  when: not _proxy_service_simulated
+
+- name: Install the version binary
+  ansible.builtin.copy:
+    src: "{{ _proxy_service_local_binary }}"
+    dest: "{{ _proxy_service_version_dir }}/proxy-service"
+    owner: root
+    group: root
+    mode: "0755"
+  register: _proxy_service_binary
+  when: not _proxy_service_simulated
+
+# When the version does not change, the service runs this version directory,
+# and the template below replaces the live config.hcl. So keep a copy of the
+# live file first. When the start fails, the rescue of activate.yml restores
+# the copy (note N58). The role does not replace a copy that exists: such a
+# copy is from a rollout that stopped before the restart of this host, so it
+# holds the config of the service that runs. activate.yml deletes the copy
+# after a restart and a good start.
+- name: Read the current version link
+  ansible.builtin.stat:
+    path: "{{ proxy_service_root }}/current"
+  register: _proxy_service_current_link
+
+- name: Read the live configuration
+  ansible.builtin.stat:
+    path: "{{ _proxy_service_version_dir }}/config.hcl"
+    get_checksum: false
+  register: _proxy_service_live_config
+  when:
+    - not _proxy_service_simulated
+    - _proxy_service_current_link.stat.lnk_target | default('') == _proxy_service_version_dir
+
+- name: Preview the change of the live configuration
+  ansible.builtin.template:
+    src: config.hcl.j2
+    dest: "{{ _proxy_service_version_dir }}/config.hcl"
+    owner: root
+    group: "{{ proxy_service_user }}"
+    mode: "0440"
+  check_mode: true
+  diff: false
+  register: _proxy_service_config_preview
+  when: _proxy_service_live_config.stat.exists | default(false)
+
+- name: Keep a copy of the live configuration (the rescue puts it back)
+  ansible.builtin.copy:
+    src: "{{ _proxy_service_version_dir }}/config.hcl"
+    dest: "{{ _proxy_service_version_dir }}/config.hcl.rollback"
+    remote_src: true
+    force: false
+    owner: root
+    group: "{{ proxy_service_user }}"
+    mode: "0440"
+  when: _proxy_service_config_preview is changed
+
+- name: Render the configuration, validated by this version's binary
+  ansible.builtin.template:
+    src: config.hcl.j2
+    dest: "{{ _proxy_service_version_dir }}/config.hcl"
+    owner: root
+    group: "{{ proxy_service_user }}"
+    mode: "0440"
+    validate: "{{ _proxy_service_version_dir }}/proxy-service --check-config --config %s"
+  register: _proxy_service_config
+  when: not _proxy_service_simulated
+
+- name: Install the systemd unit
+  ansible.builtin.template:
+    src: proxy-service.service.j2
+    dest: "/etc/systemd/system/{{ proxy_service_service_name }}.service"
+    owner: root
+    group: root
+    mode: "0644"
+  register: _proxy_service_unit
+
+- name: Reload systemd after a unit change
+  ansible.builtin.systemd_service:
+    daemon_reload: true
+  when: _proxy_service_unit.changed and not ansible_check_mode

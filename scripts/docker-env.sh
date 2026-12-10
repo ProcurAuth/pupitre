@@ -1,7 +1,7 @@
 # shellcheck shell=bash disable=SC2034
 # SPDX-License-Identifier: MIT OR Apache-2.0
 # Shared settings of the scripts that run Docker. Source this file. Do not run it.
-# It sets: root, image, registry_volume, target_volume, uid and gid.
+# It sets: root, image, registry_volume, target_volume, cargo_incremental, uid and gid.
 # The scripts that source this file use these variables, so SC2034 does not apply.
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,6 +10,8 @@ image="pupitre-dev:$(sha256sum "$root/scripts/Dockerfile.dev" | cut -c1-12)"
 registry_volume="pupitre-cargo-registry"
 # One target volume for each checkout: a worktree never shares build files with another.
 target_volume="pupitre-target-$(printf %s "$root" | sha1sum | cut -c1-8)"
+# No incremental build: it makes the target volume much larger and gains little in a container.
+cargo_incremental=0
 uid="$(id -u)"
 gid="$(id -g)"
 

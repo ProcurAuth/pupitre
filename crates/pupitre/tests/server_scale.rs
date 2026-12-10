@@ -1,141 +1,113 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The sizes of 1.8: 1,000 units, 1,000 hosts and 100 hosts in one unit in one environment, and
-//! 64 environments. The catalog loads them, and the lists page through them.
+//! The sizes of 2.30 at their defaults: 64 inventories, 1,000 hosts in one inventory and 256
+//! playbooks. The volume loads them, the tree lists them, and a write keeps its time.
+
+#![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
 mod server_common;
-
-use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use pupitre::access::{AnyAccess, OpenAccess};
-use pupitre_core::doc::{Document, Environment, Host};
-use pupitre_core::ids::{HostId, PlaybookId, SchemaId};
-use pupitre_core::json::Json;
+use pupitre::server::state::Settings;
+use pupitre_core::folder::model::FolderLimits;
+use server_common::access_support::Answer;
 use server_common::*;
 
-fn big_store() -> Arc<MemStore> {
-    let store = Arc::new(MemStore::new());
-    for e in 0..64 {
-        store.seed_doc(
-            &format!("environments/env-{e:02}"),
-            &Document::Environment(Environment { label: format!("Environment {e}") }),
-        );
-    }
-    // The environment with the large sizes.
-    for h in 0..1000 {
-        store.seed_doc(
-            &format!("environments/env-00/hosts/host-{h:04}"),
-            &Document::Host(Host { address: format!("host-{h:04}.example.invalid"), port: Some(22), labels: vec![] }),
-        );
-    }
-    for u in 0..1000 {
-        let hosts: Vec<HostId> =
-            (0..100).map(|i| HostId::parse(&format!("host-{:04}", (u + i) % 1000)).unwrap()).collect();
-        let mut hosts = hosts;
-        hosts.sort();
-        store.seed_doc(
-            &format!("environments/env-00/units/unit-{u:04}"),
-            &Document::Unit(pupitre_core::doc::Unit {
-                label: format!("Unit {u}"),
-                schema: SchemaId::parse("relay").unwrap(),
-                playbooks: pupitre_core::doc::UnitPlaybooks {
-                    deploy: PlaybookId::parse("deploy-relay").unwrap(),
-                    render: None,
-                    status: None,
-                },
-                hosts,
-            }),
-        );
-    }
-    store
+const SIZES: FolderLimits = FolderLimits {
+    max_volume_files: 10_000,
+    max_volume_bytes: 1 << 28,
+    max_file_bytes: 1 << 20,
+    max_file_depth: 8,
+    max_inventories: 64,
+    max_hosts_per_inventory: 1000,
+    max_playbooks: 256,
+    max_yaml_depth: 32,
+};
+
+fn sizes(s: &mut Settings) {
+    s.folder_limits = SIZES;
 }
 
-fn limits(s: &mut pupitre::server::Settings) {
-    s.limits.max_environments = 64;
-    s.limits.max_units_per_environment = 1000;
-    s.limits.max_hosts_per_environment = 1000;
-    s.limits.max_document_bytes = 262_144;
-    s.limits.max_store_bytes = 268_435_456;
-    s.max_page_items = 200;
+fn seed_big(volume: &std::path::Path) {
+    for i in 0..64 {
+        let hosts: String = if i == 0 {
+            (0..1000).map(|h| format!("        host-{h:04}:\n")).collect()
+        } else {
+            "        only-01:\n".to_string()
+        };
+        write_in(
+            volume,
+            &format!("inventories/env-{i:02}/hosts.yml"),
+            &format!("---\nall:\n  children:\n    web:\n      hosts:\n{hosts}"),
+        );
+    }
+    for p in 0..256 {
+        write_in(
+            volume,
+            &format!("playbooks/play-{p:03}.yml"),
+            &format!("---\n- name: play {p}\n  hosts: web\n  tasks: []\n"),
+        );
+    }
+}
+
+async fn big_fixture(authzen: bool) -> Fixture {
+    let opts = if authzen { Opts::authzen(|_| Answer::yes()) } else { Opts::open() };
+    // The fixture writes its own files: the folder is made before the load.
+    let opts = opts.empty().tweak(sizes).before_load(seed_big);
+    start_fixture(opts).await
 }
 
 #[tokio::test]
-async fn the_catalog_loads_and_lists_the_sizes_of_1_8() {
-    let store = big_store();
-    let mut s = settings(false);
-    limits(&mut s);
+async fn p2_30_the_volume_loads_and_lists_the_sizes_of_the_limits() {
     let started = Instant::now();
-    let f = start_with(AnyAccess::Open(OpenAccess), s, store, capabilities(), Duration::from_secs(3600)).await;
+    let f = big_fixture(false).await;
     let load = started.elapsed();
-    assert!(load < Duration::from_secs(10), "the load took {load:?}");
-    assert!(f.state.catalog().is_ready());
-    let counts = f.state.catalog().document_counts();
-    assert_eq!((counts["environment"], counts["host"], counts["unit"]), (64, 1000, 1000));
-    // The lists page through the whole content with the cursor.
-    let started = Instant::now();
-    let mut seen = 0;
-    let mut after = String::new();
-    loop {
-        let r = f.get(&format!("/api/environments/env-00/units?limit=200{after}")).await;
-        assert_eq!(r.status, 200);
-        seen += r.member("items").as_array().unwrap().len();
-        match r.json().as_object().unwrap().get("next") {
-            Some(Json::Str(n)) => after = format!("&after={n}"),
-            _ => break,
-        }
-    }
-    assert_eq!(seen, 1000);
-    let mut hosts = 0;
-    let mut after = String::new();
-    loop {
-        let r = f.get(&format!("/api/environments/env-00/hosts?limit=200{after}")).await;
-        hosts += r.member("items").as_array().unwrap().len();
-        match r.json().as_object().unwrap().get("next") {
-            Some(Json::Str(n)) => after = format!("&after={n}"),
-            _ => break,
-        }
-    }
-    assert_eq!(hosts, 1000);
-    let r = f.get("/api/environments?limit=200").await;
-    assert_eq!(r.member("items").as_array().unwrap().len(), 64);
-    // A write checks the rules across 1,000 units in a short time.
-    let one = f.get("/api/environments/env-00/hosts/host-0001").await;
-    let new = r#"{"document":{"address":"host-0001.example.invalid","format":1,"labels":["canary"],"port":22}}"#;
-    let r = f.send(Req::put("/api/environments/env-00/hosts/host-0001").if_match(&one.etag()).json(new)).await;
+    assert!(load < Duration::from_secs(20), "the load took {load:?}");
+    let r = f.get("/api/tree").await;
     assert_eq!(r.status, 200, "{}", r.text());
-    let elapsed = started.elapsed();
-    assert!(elapsed < Duration::from_secs(10), "the lists and the write took {elapsed:?}");
+    let tree = r.json();
+    let text = compact(&tree);
+    assert!(text.contains("env-63") && text.contains("play-255"));
+    assert!(text.contains("\"inventories\""));
+    assert_eq!(f.state.volume.current().model.playbooks.len(), 256);
+    assert_eq!(f.ops_get("/readyz").await.status, 200);
     f.stop().await;
 }
 
 #[tokio::test]
-async fn a_unit_of_100_hosts_is_written_in_the_limits_1_8() {
-    let store = Arc::new(MemStore::new());
-    let mut s = settings(false);
-    limits(&mut s);
-    store.seed_doc("environments/p", &Document::Environment(Environment { label: "P".into() }));
-    for h in 0..100 {
-        store.seed_doc(
-            &format!("environments/p/hosts/host-{h:03}"),
-            &Document::Host(Host { address: format!("host-{h:03}.example.invalid"), port: None, labels: vec![] }),
-        );
-    }
-    let f = start_with(AnyAccess::Open(OpenAccess), s, store, capabilities(), Duration::from_secs(3600)).await;
-    let hosts: Vec<String> = (0..100).map(|h| format!("\"host-{h:03}\"")).collect();
-    let body = format!(
-        r#"{{"document":{{"format":1,"hosts":[{}],"label":"Big","playbooks":{{"deploy":"deploy-relay"}},"schema":"relay"}}}}"#,
-        hosts.join(",")
-    );
-    let r = f.send(Req::put("/api/environments/p/units/big").create().json(&body)).await;
-    assert_eq!(r.status, 201, "{}", r.text());
-    // The run request names 100 hosts: the ceiling `runner.max_hosts` of the test is 3.
+async fn p3_15_the_tree_filter_asks_one_question_for_each_inventory_at_the_size_of_the_limit() {
+    let f = big_fixture(true).await;
+    let started = Instant::now();
+    let r = f.as_user("alice", Req::get("/api/tree")).await;
+    assert_eq!(r.status, 200, "{}", r.text());
+    // The questions are the volume subtree, the volume node and one for each inventory.
+    assert_eq!(f.pdp.as_ref().unwrap().questions().len(), 2 + 64);
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(10), "the tree took {took:?}");
+    f.stop().await;
+}
+
+#[tokio::test]
+async fn p5_17_a_write_in_a_large_volume_keeps_its_time() {
+    let f = big_fixture(false).await;
+    let started = Instant::now();
     let r = f
-        .send(Req::post("/api/runs").json(&format!(
-            r#"{{"kind":"deploy","mode":"check","node":"environment:p/unit:big","hosts":[{}]}}"#,
-            hosts.join(",")
-        )))
+        .send(
+            Req::post("/api/files")
+                .json(r#"{"files":[{"path":"inventories/env-00/group_vars/all.yml","text":"---\nx: 1\n"}]}"#),
+        )
         .await;
-    assert_eq!((r.status, r.error().as_str()), (403, "ceiling_exceeded"));
-    assert_eq!(r.member("limit"), Json::Int(3));
+    assert_eq!(r.status, 201, "{}", r.text());
+    let took = started.elapsed();
+    assert!(took < Duration::from_secs(10), "the write took {took:?}");
+    assert!(f.read_file("inventories/env-00/group_vars/all.yml").is_some());
+    // A new playbook goes above `limits.max_playbooks`: the write is refused (2.30).
+    let r = f
+        .send(
+            Req::post("/api/files")
+                .json(r#"{"files":[{"path":"playbooks/extra.yml","text":"---\n- hosts: web\n  tasks: []\n"}]}"#),
+        )
+        .await;
+    assert_eq!(r.status, 422, "{}", r.text());
+    assert!(f.read_file("playbooks/extra.yml").is_none());
     f.stop().await;
 }

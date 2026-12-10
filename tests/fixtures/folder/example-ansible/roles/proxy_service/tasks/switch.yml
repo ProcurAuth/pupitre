@@ -1,0 +1,40 @@
+---
+- name: Read the current version link
+  ansible.builtin.stat:
+    path: "{{ proxy_service_root }}/current"
+  register: _proxy_service_current
+
+- name: Read the previous version marker before replacing it
+  ansible.builtin.slurp:
+    src: "{{ proxy_service_root }}/previous"
+  register: _proxy_service_previous_before
+  failed_when: false
+
+- name: Remember the version being replaced (used by rollback)
+  ansible.builtin.copy:
+    content: "{{ _proxy_service_current.stat.lnk_target }}\n"
+    dest: "{{ proxy_service_root }}/previous"
+    owner: root
+    group: root
+    mode: "0644"
+  when:
+    - not _proxy_service_simulated
+    - _proxy_service_current.stat.islnk | default(false)
+    - _proxy_service_current.stat.lnk_target != _proxy_service_version_dir
+
+- name: Point current at the version
+  ansible.builtin.file:
+    src: "{{ _proxy_service_version_dir }}"
+    dest: "{{ proxy_service_root }}/current"
+    state: link
+    force: true
+  register: _proxy_service_switch
+  when: not _proxy_service_simulated
+
+- name: Decide whether the service must restart
+  ansible.builtin.set_fact:
+    _proxy_service_restart_needed: >-
+      {{ (_proxy_service_secrets is changed)
+         or _proxy_service_binary.changed or _proxy_service_config.changed
+         or _proxy_service_unit.changed or _proxy_service_switch.changed }}
+    _proxy_service_skip_runtime: "{{ ansible_check_mode and (_proxy_service_simulated or _proxy_service_unit.changed) }}"

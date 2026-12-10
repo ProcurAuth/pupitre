@@ -32,9 +32,9 @@ fn rule_holds(rule: TextRule, text: &str) -> bool {
     }
 }
 
-/// True for a path of 6.6: absolute, 1 to 4096 bytes, no NUL byte.
-pub fn is_absolute_path(text: &str) -> bool {
-    text.starts_with('/') && text.len() <= 4096 && !text.contains('\0')
+/// True for a path of 6.6: absolute, 1 to `max` bytes, no NUL byte.
+pub fn is_absolute_path(text: &str, max: usize) -> bool {
+    text.starts_with('/') && text.len() <= max && !text.contains('\0')
 }
 
 fn found(secret: bool, shown: impl FnOnce() -> String) -> String {
@@ -71,8 +71,8 @@ pub fn check_string(kind: &Kind, secret: bool, text: &str) -> Result<Value, Stri
                 Err(bad())
             }
         }
-        Kind::Path => {
-            if is_absolute_path(text) {
+        Kind::Path { max } => {
+            if is_absolute_path(text, *max) {
                 Ok(Value::Str(text.to_string()))
             } else {
                 Err(bad())
@@ -86,7 +86,9 @@ pub fn check_string(kind: &Kind, secret: bool, text: &str) -> Result<Value, Stri
             Some(ms) if ms >= *min_ms && ms <= *max_ms => Ok(Value::DurationMs(ms)),
             _ => Err(bad()),
         },
-        Kind::Integer { .. } | Kind::Size { .. } | Kind::Bool | Kind::TextList { .. } => Err(bad()),
+        Kind::Integer { .. } | Kind::Size { .. } | Kind::Bool | Kind::TextList { .. } | Kind::IntList { .. } => {
+            Err(bad())
+        }
     }
 }
 
@@ -111,6 +113,26 @@ pub fn check_literal(kind: &Kind, secret: bool, literal: &Literal) -> Result<Val
                         {
                             values.push(Value::Str(text.clone()));
                         }
+                        Literal::Other { what, text } => {
+                            return Err(format!("expected {expected}, found {what}: {text}; write a literal value"));
+                        }
+                        _ => return Err(bad()),
+                    }
+                }
+                Ok(Value::List(values))
+            }
+            Kind::IntList { min_items, max_items, item_min, item_max } => {
+                let bad = || format!("expected {expected}, found {}", found(secret, || literal.describe()));
+                if items.len() < *min_items || items.len() > *max_items {
+                    return Err(bad());
+                }
+                let mut values = Vec::with_capacity(items.len());
+                for item in items {
+                    match item {
+                        Literal::Number(text) => match parse_whole(text) {
+                            Some(n) if n >= *item_min && n <= *item_max => values.push(Value::Int(n)),
+                            _ => return Err(bad()),
+                        },
                         Literal::Other { what, text } => {
                             return Err(format!("expected {expected}, found {what}: {text}; write a literal value"));
                         }
@@ -222,10 +244,14 @@ mod tests {
             check_string(&k, false, "INFO").unwrap_err(),
             "expected \"error\", \"warn\", \"info\" or \"debug\", found \"INFO\""
         );
-        assert!(check_string(&Kind::Path, false, "/a/b").is_ok());
-        assert!(check_string(&Kind::Path, false, "a/b").is_err());
-        assert!(check_string(&Kind::Path, false, "/a\0b").is_err());
-        assert!(check_string(&Kind::Path, false, &format!("/{}", "a".repeat(4096))).is_err());
+        let path = Kind::Path { max: 4096 };
+        assert!(check_string(&path, false, "/a/b").is_ok());
+        assert!(check_string(&path, false, "a/b").is_err());
+        assert!(check_string(&path, false, "/a\0b").is_err());
+        assert!(check_string(&path, false, &format!("/{}", "a".repeat(4096))).is_err());
+        let short = Kind::Path { max: 25 };
+        assert!(check_string(&short, false, &format!("/{}", "a".repeat(24))).is_ok());
+        assert!(check_string(&short, false, &format!("/{}", "a".repeat(25))).is_err());
     }
 
     #[test]
@@ -258,6 +284,27 @@ mod tests {
             .unwrap_err();
         assert!(e.ends_with("found variable: x; write a literal value"), "{e}");
         assert!(check_string(&k, false, "a").is_err());
+    }
+
+    #[test]
+    fn integer_lists_check_the_count_and_each_item() {
+        let k = Kind::IntList { min_items: 1, max_items: 2, item_min: 1, item_max: 65535 };
+        let list = |items: &[&str]| Literal::List(items.iter().map(|i| Literal::Number(i.to_string())).collect());
+        assert_eq!(
+            check_literal(&k, false, &list(&["22", "2222"])),
+            Ok(Value::List(vec![Value::Int(22), Value::Int(2222)]))
+        );
+        let expected = "a list of 1 to 2 integers, each from 1 to 65535";
+        assert_eq!(k.expected(), expected);
+        for bad in [list(&[]), list(&["1", "2", "3"]), list(&["0"]), list(&["65536"]), list(&["01"]), list(&["1.5"])] {
+            let e = check_literal(&k, false, &bad).unwrap_err();
+            assert_eq!(e, format!("expected {expected}, found {}", bad.describe()));
+        }
+        let texts = Literal::List(vec![Literal::Str("22".into())]);
+        assert!(check_literal(&k, false, &texts).is_err());
+        assert!(check_literal(&k, false, &Literal::Number("22".into())).is_err());
+        assert!(check_string(&k, false, "22").is_err());
+        assert_eq!(Value::List(vec![Value::Int(22)]).print(), "[22]");
     }
 
     #[test]

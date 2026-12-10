@@ -1,0 +1,2 @@
+# The output of ansible-core and the mutated texts. The script yaml-parity.sh writes them.
+/out/

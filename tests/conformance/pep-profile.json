@@ -16,30 +16,30 @@
       "credential_file": "pdp-credential.txt"
     },
     "answer_cache": false,
-    "options_type": "environment",
+    "options_type": "volume",
     "reset": { "method": "POST", "path": "/conformance/reset" },
     "operations": {
       "use_plain": {
         "method": "GET",
         "path": "/conformance/plain",
-        "action": "config.read",
-        "resource_type": "host",
-        "resource_id": "host-a",
+        "action": "file.read",
+        "resource_type": "inventory",
+        "resource_id": "production",
         "ancestors": [
           { "type": "service", "id": "pupitre" },
-          { "type": "environment", "id": "production" },
-          { "type": "unit", "id": "relay" }
+          { "type": "volume", "id": "main" }
         ]
       },
       "use_ceiling": {
         "method": "GET",
         "path": "/conformance/ceiling",
         "action": "run.apply",
-        "resource_type": "unit",
-        "resource_id": "relay",
+        "resource_type": "playbook",
+        "resource_id": "site.yml",
         "ancestors": [
           { "type": "service", "id": "pupitre" },
-          { "type": "environment", "id": "production" }
+          { "type": "volume", "id": "main" },
+          { "type": "inventory", "id": "production" }
         ],
         "ceiling": "max_hosts",
         "ceiling_value": 100
@@ -47,7 +47,7 @@
       "use_service": {
         "method": "GET",
         "path": "/conformance/service",
-        "action": "inventory.write"
+        "action": "key.read"
       }
     }
   },
