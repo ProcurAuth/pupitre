@@ -7,7 +7,7 @@
 import { ApiError, api } from "../api.js";
 import { reportError } from "../errors.js";
 import { el, ic, ico } from "../kit.js";
-import { session } from "../session.js";
+import { readOnly, session } from "../session.js";
 import { getState, setState } from "../state.js";
 import { toast } from "../toast.js";
 import { infoButton, popover, tip } from "../ui.js";
@@ -226,13 +226,18 @@ export function createOptionsBlock(node, { model, onChange }) {
       setState({ opts: on ? "unset" : "open" });
       render();
     });
-    [editLab, editSw] = sw("Edit", O.edit, "data-edit-switch", (on) => {
-      O.edit = on;
-      render();
-    });
+    // With a read-only store the block has no switch `Edit` and the mode stays off (12.3, 12.7).
+    if (readOnly()) {
+      O.edit = false;
+    } else {
+      [editLab, editSw] = sw("Edit", O.edit, "data-edit-switch", (on) => {
+        O.edit = on;
+        render();
+      });
+    }
     const openCfg = el("button", "lnk mono oopen", { type: "button", "data-open-cfg": "" }, "Open ansible.cfg");
     openCfg.addEventListener("click", () => setState({ tab: "details", file: { path: "ansible.cfg", line: 0 } }));
-    ctl.append(search, secBtn, unsetLab, el("span", "spacer"), editLab, openCfg);
+    ctl.append(search, secBtn, unsetLab, el("span", "spacer"), ...(editLab ? [editLab] : []), openCfg);
     bar.appendChild(ctl);
     sec.appendChild(bar);
 

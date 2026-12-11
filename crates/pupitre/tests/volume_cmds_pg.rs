@@ -164,7 +164,7 @@ async fn p2_29_a_refused_file_gives_a_warning_and_is_moved() {
     put(&source, "playbooks/a.yml", "---\n- hosts: all\n  tasks: []\n");
     let output = transfer("import-volume", &setup.config, &source);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
-    assert!(stderr(&output).contains("import-volume: warning: files/Bad Name.txt: "), "{}", stderr(&output));
+    assert!(stderr(&output).contains("import-volume: warning: \"files/Bad Name.txt\": "), "{}", stderr(&output));
     let target = setup.dir.path().join("target");
     let output = transfer("export-volume", &setup.config, &target);
     assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
@@ -198,4 +198,18 @@ async fn p2_27_another_secret_key_stops_the_command() {
     let output = transfer("import-volume", &setup.config, &source);
     assert_eq!(output.status.code(), Some(1));
     assert!(stderr(&output).starts_with("import-volume: storage.postgres: "), "{}", stderr(&output));
+}
+
+/// 6.27, 6.22: the warning for a refused file writes its path with the escapes of the path form.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+#[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
+async fn p6_27_a_warning_writes_the_path_with_the_escapes_of_the_path_form() {
+    let setup = Setup::new().await;
+    let source = setup.folder("source");
+    put(&source, "files/esc\u{1b}[31mred\u{202e}txt.txt", "x\n");
+    let output = transfer("import-volume", &setup.config, &source);
+    assert_eq!(output.status.code(), Some(0), "{}", stderr(&output));
+    let text = stderr(&output);
+    assert!(text.contains("import-volume: warning: \"files/esc\\u001b[31mred\\u202etxt.txt\": "), "{text:?}");
+    assert!(!text.chars().any(|c| matches!(c, '\u{1b}' | '\u{202e}')), "{text:?}");
 }

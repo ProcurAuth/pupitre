@@ -27,12 +27,15 @@ pub struct DocumentFacts {
     pub server_key_store: bool,
     /// `runner.max_hosts`: the `max` of the ceiling `max_hosts` (3.11).
     pub max_hosts: u64,
+    /// `storage.read_only`: with `true`, the action `file.write` does not exist (3.3).
+    pub read_only: bool,
 }
 
 /// The actions that 3.3 publishes, in the order of 3.9.
-pub fn published(runner_enabled: bool, server_key_store: bool) -> Vec<Action> {
+pub fn published(runner_enabled: bool, server_key_store: bool, read_only: bool) -> Vec<Action> {
     Action::ALL
         .into_iter()
+        .filter(|a| !(read_only && *a == Action::FileWrite))
         .filter(|a| runner_enabled || !a.needs_runner())
         .filter(|a| (runner_enabled && server_key_store) || !a.needs_key_store())
         .collect()
@@ -61,7 +64,7 @@ pub fn library_document(audience: &str, facts: DocumentFacts) -> Result<ActionDo
     for (name, parent, description) in TYPES {
         builder = builder.resource_type(name, parent, description);
     }
-    let actions = published(facts.runner_enabled, facts.server_key_store);
+    let actions = published(facts.runner_enabled, facts.server_key_store, facts.read_only);
     for action in &actions {
         let types: Vec<&str> = action.resource_types().iter().map(|t| t.name()).collect();
         builder = builder.action(action.name(), &types, action.description(), action.ceilings());
@@ -96,7 +99,7 @@ pub fn action_document(audience: &str, facts: DocumentFacts) -> Json {
             ])
         })
         .collect();
-    let actions = published(facts.runner_enabled, facts.server_key_store)
+    let actions = published(facts.runner_enabled, facts.server_key_store, facts.read_only)
         .into_iter()
         .map(|a| {
             let mut pairs = vec![
@@ -137,7 +140,8 @@ mod tests {
     use super::*;
     use pupitre_core::json::{self, ReadLimits};
 
-    const FULL: DocumentFacts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100 };
+    const FULL: DocumentFacts =
+        DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100, read_only: false };
 
     /// The JSON block of 3.12 in the specification. The heading `### 3.12 The action document`
     /// starts the search.
@@ -183,7 +187,8 @@ mod tests {
             (true, false, 100),
             (false, false, 100),
         ] {
-            let facts = DocumentFacts { runner_enabled: runner, server_key_store: store, max_hosts: max };
+            let facts =
+                DocumentFacts { runner_enabled: runner, server_key_store: store, max_hosts: max, read_only: false };
             let bytes = action_document_bytes("pupitre", facts).unwrap();
             let expected = json::to_compact(&action_document("pupitre", facts));
             assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(&expected));
@@ -199,13 +204,36 @@ mod tests {
         assert_eq!(names(&action_document("pupitre", FULL)), all);
         let no_store = DocumentFacts { server_key_store: false, ..FULL };
         assert_eq!(names(&action_document("pupitre", no_store)), &all[..4]);
-        let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 };
+        let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false };
         let doc = action_document("pupitre", off);
         assert_eq!(names(&doc), &all[..2]);
         assert!(!doc.as_object().unwrap().contains_key("limits"), "P 5.2a");
         // `runner.server_key_store` has no effect without the runner (3.3).
-        let store_only = DocumentFacts { runner_enabled: false, server_key_store: true, max_hosts: 100 };
+        let store_only =
+            DocumentFacts { runner_enabled: false, server_key_store: true, max_hosts: 100, read_only: false };
         assert_eq!(names(&action_document("pupitre", store_only)), &all[..2]);
+    }
+
+    #[test]
+    fn p3_3_a_read_only_store_does_not_publish_file_write() {
+        let all = ["file.read", "run.check", "run.apply", "key.read", "key.write"];
+        let read_only = DocumentFacts { read_only: true, ..FULL };
+        let doc = action_document("pupitre", read_only);
+        assert_eq!(names(&doc), all);
+        // The library builder accepts the document and serves the same bytes (3.12, 5 actions at most).
+        let bytes = action_document_bytes("pupitre", read_only).unwrap();
+        assert_eq!(String::from_utf8_lossy(&bytes), String::from_utf8_lossy(&json::to_compact(&doc)));
+        assert!(!String::from_utf8_lossy(&bytes).contains("file.write"));
+        assert!(bytes.len() < 8192);
+        // Without the runner, `file.read` is the only action.
+        let off = DocumentFacts { runner_enabled: false, server_key_store: false, read_only: true, ..FULL };
+        assert_eq!(names(&action_document("pupitre", off)), ["file.read"]);
+        assert!(action_document_bytes("pupitre", off).is_ok());
+        // The other actions keep their rules.
+        let no_store = DocumentFacts { server_key_store: false, read_only: true, ..FULL };
+        assert_eq!(names(&action_document("pupitre", no_store)), &all[..3]);
+        // `file.read` still lists the three types.
+        assert!(String::from_utf8_lossy(&json::to_compact(&doc)).contains("\"name\":\"file.read\""));
     }
 
     #[test]
@@ -218,7 +246,11 @@ mod tests {
     #[test]
     fn p3_15_the_most_questions_of_one_item() {
         // Four actions list the volume and the inventory. Two list the playbook.
-        assert_eq!(most_questions_of_one_item(&published(true, true)), 8);
-        assert_eq!(most_questions_of_one_item(&published(false, false)), 4);
+        assert_eq!(most_questions_of_one_item(&published(true, true, false)), 8);
+        assert_eq!(most_questions_of_one_item(&published(false, false, false)), 4);
+        // With `storage.read_only = true`, `file.write` is not published: the number is smaller by one for an item
+        // of the type `volume` or `inventory` (3.15).
+        assert_eq!(most_questions_of_one_item(&published(true, true, true)), 6);
+        assert_eq!(most_questions_of_one_item(&published(false, false, true)), 2);
     }
 }

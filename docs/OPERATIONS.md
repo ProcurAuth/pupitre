@@ -110,6 +110,7 @@ These events are the first ones to watch.
 | `volume.limit_exceeded`, `volume.rescan_rejected` | error, warn | The folder is above a limit, or the rescan refused a changed file. |
 | `store.mac_invalid`, `relay.mac_refused`, `lease.seal_key_refused` | warn | A row of the store has a wrong MAC. Someone wrote the store, or the keys differ. |
 | `file.written`, `file.edit`, `file.changed` | info | A write of a file, a value edit, or an external change that the rescan found. |
+| `store.seed.done` | info | The seed ended at start. It gives `path`, `files`, `created`, `unchanged`, `kept`, `deleted`, the paths of the `kept` files and `duration_ms`. |
 
 Part 6 of the [specification](SPECIFICATION.md) lists each event with its fields.
 
@@ -141,7 +142,7 @@ The folder is the Ansible folder. The SQLite file keeps the run state. Keep both
 
 - At start, Pupitre takes an exclusive `flock` on the root of the folder and on the file `<storage.sqlite.path>.lock`. A second instance on the same folder fails to start with a message that names the key.
 - The folder must be a folder mount. A single-file bind mount stops the start.
-- Pupitre writes the edited files and the folder `.history/`. It writes no other file in the folder. The folder `.history/` holds one file for each version of each path. Add `.history/` to the ignore file of Git if the folder is a repository.
+- With `storage.read_only = false`, Pupitre makes a write probe at start. A folder that it cannot write stops the start. It writes the edited files and the folder `.history/`, and no other file in the folder, except the probe file that it removes at once. With `true`, it writes nothing (see "Run a read-only store"). The folder `.history/` holds one file for each version of each path. Add `.history/` to the ignore file of Git if the folder is a repository.
 - Pupitre ignores each name that starts with a dot. It never reads or writes a folder of `storage.volume.excluded_dirs`.
 - The rescan finds a change that another tool makes, for example `git pull`. The period is `storage.volume.rescan_interval`. The rescan makes no version. The next write of the path stores the external version.
 - A file that a rule of the safe subset refuses stays in the tree, marked in red. It blocks Check and Apply only for the pairs that use it.
@@ -154,12 +155,85 @@ PostgreSQL holds the files, their versions and the run state. Several instances 
 
 - Make an empty database and an account. At the first start, Pupitre makes the base schema in one transaction and writes the key check.
 - Use one database for one volume, and let only Pupitre connect to it. The tables are in the schema `pupitre`. Pupitre stops at start when another account, that is not a superuser, has the right `CREATE` on this schema. Pupitre also stops when the database holds a second volume.
-- Set `storage.postgres.sslmode = "verify-full"` for each database that is not on the same host. Then give the blocks `tls.ca_file` and `tls.server_name`. With `disable`, the password and the data cross the network in clear text.
+- Set `storage.postgres.tls_mode = "verify-full"` for each database that is not on the same host. Then give the keys `ca_file` and, for a host that is an IP address, `server_name`. With `disable`, the password and the data cross the network in clear text.
 - All instances of one store must have the same `storage.secret_key`. A different key stops the start with the message `storage.secret_key does not match the key of the store`.
 - The poll period is `storage.postgres.poll_interval`. An instance sees a change of a file at its next poll. A transaction that stays open can delay the poll up to `storage.postgres.statement_timeout`.
-- The account of `serve` can write files, and files run as code. It can also insert run rows. The MAC of a run record makes the runner refuse a forged run.
+- With `storage.read_only = false`, the account of `serve` can write files, and files run as code. With `true`, it writes no file, but it still writes the run tables. In both cases it can insert run rows. The MAC of a run record makes the runner refuse a forged run.
 - During a failover of PostgreSQL, a wait for a signature can end at `runner.ssh_sign_timeout`. The host then becomes `unreachable`.
 - A folder that is above a limit does not stop the start. The model keeps no file, a write gives `store_over_limit` and `/readyz` fails with `store`. The model loads again at each poll. Remove the extra rows outside the API.
+
+## Seed a PostgreSQL store from the image
+
+Use the seed when the Ansible files are part of a container image. At each start, `serve` creates the files that the store never held. It never changes a file that the store holds.
+
+Pupitre publishes no container image. You build the image and you put the Ansible folder in it. This line of a Dockerfile is an example. `<gid>` is the group of `serve`.
+
+```dockerfile
+COPY --chown=0:<gid> --chmod=u=rwX,g=rX,o= ansible/ /var/lib/pupitre/seed/
+```
+
+Root owns the folder and the group of `serve` can only read it. Pupitre never writes the seed folder, and the user of `serve` has no write right on it. So a process that runs as `serve` cannot change the files that the next start seeds.
+
+To seed a store:
+
+1. Put the Ansible folder in the image, with the owner, the group and the modes of the example line.
+2. Add the key `seed_path` to the block `storage.postgres`. Give the absolute path of the folder.
+3. Start the instances. Read the event `store.seed.done` in the log.
+
+```hcl
+storage {
+  postgres {
+    seed_path = "/var/lib/pupitre/seed"
+  }
+}
+```
+
+The seed reads the folder as `import-volume` does. It uses the layout keys of `storage.volume`. These rules apply to the folder:
+
+- The user of `serve`, or root, owns each file and each folder. Root is the better owner (see the example line). No file and no folder has a write bit for the group or the other users. The mode `u=rwX,g=rX,o=` meets this rule.
+- The folder holds no link, and no file with more than one hard link.
+- The folder has no `.history/`. The seed ignores each name that starts with a dot, but `.history/` makes the image larger.
+- The folder can be read-only. Pupitre never writes to it.
+- A file that breaks a rule of the safe subset stops the start. `import-volume` imports such a file with a warning, but the seed does not.
+- An absent folder, a folder with no file, and a folder above `limits.max_volume_files` or `limits.max_volume_bytes` stop the start. The message names the key `storage.postgres.seed_path` and the path.
+
+The seed does these things:
+
+- It creates each file that the store never held. The version has the kind `create`. The event `store.seed.done` tells the provenance.
+- It never changes, moves or deletes a file that the store holds. A file with the same bytes counts `unchanged`. A file with other bytes counts `kept`, and the event names its path.
+- It does not create a path again after `import-volume` deleted it. The event counts such a path as `deleted`.
+- Two replicas can start at the same time. Each path gets one version. After a crash, the next start completes the seed.
+
+The seed needs `storage.read_only = false`. With `true`, the key `seed_path` stops the start.
+
+An instance that has `seed_path` also needs `runner.enabled = true` when a playbook holds a task. Without the runner, the rule A1 refuses the module of the task, and the start stops.
+
+Three notes help in a cluster. A ConfigMap mount holds symbolic links, and the seed refuses links, so put the files in the image. The ports open after the seed, so a slow first seed needs a startup probe, not only a liveness probe. After an upgrade, a file that a new rule refuses stops the start. Fix the image, or remove `seed_path`.
+
+The seed reads and checks the folder before it opens a connection to the database. A bad folder stops the start with no database access. Run `pupitre check-files --config <file>` as the user of `serve`. Use the line `USER <uid>` of the Dockerfile, or `docker run --user <uid>` on the built image. `<uid>` is the user of `serve`.
+
+The command finds each fault before a deploy. It reads no secret, opens no connection and prints one line for each fault. It prints `ok: N files` and exits with 0 when the folder is good.
+
+**The drift.** The folder of the image and the store are two copies. A file of the folder that changes after the first start is not applied. An edit in the page stays, and the page never writes back to the folder. To apply a changed file, run `import-volume`, or edit the file in the page. `import-volume` makes the store equal to the folder, so it replaces and it deletes.
+
+## Run a read-only store
+
+Use a read-only store when another tool owns the files. Examples are a Git repository that a sidecar keeps current, and a volume that you mount read-only. Set `storage.read_only = true` in the block `storage`.
+
+With `true`, these rules apply:
+
+- Pupitre writes no file of the volume. The routes `PUT`, `PATCH` and `POST` of `/api/files` give `403 read_only_store`.
+- The page shows the tag `read-only` on the volume. It shows no button `New` and no switch `Edit`.
+- In the mode `authzen`, Pupitre does not publish the action `file.write`. Remove it from the grants of this instance.
+- `storage.volume.history_keep` and `storage.postgres.seed_path` are forbidden. The start stops when you set one of them.
+- Checks and Applies work. A run reads a copy of the files, and the run state stays writable in SQLite or in PostgreSQL.
+- `import-volume` stops with exit code 1. `export-volume` works.
+
+In the profile `volume`, mount the folder read-only, or keep it writable and let the tool write it. A read-only mount needs `read_only = true`. With `false`, Pupitre makes the write probe, and a folder that it cannot write stops the start. Version 0.1.1 started on such a folder and gave `503 store_unavailable` to each write.
+
+With `true`, Pupitre makes no probe, removes no temporary file and never makes `.history/`. It takes the lock on the root as with `false`, so a read-only mount works. With a Git sidecar, make the first clone in an init container, because an empty read-only volume stops the start. The rescan still reads each change that the other tool makes, for example `git pull`. The period is `storage.volume.rescan_interval`.
+
+In the profile `postgres`, the account of `serve` still writes the run tables. It needs no other right. Fill the store before the first start of a read-only instance, with `import-volume` and a configuration file that has `read_only = false`. A read-only store that holds no file stops the start, with the message `storage.volume "<id>" is a read-only store and holds no file` or `storage.postgres is a read-only store and holds no file`.
 
 ## The runner lease
 
@@ -253,7 +327,8 @@ pupitre import-volume --config /etc/pupitre/pupitre.hcl --from /srv/ansible
 pupitre export-volume --config /etc/pupitre/pupitre.hcl --to /srv/ansible-export
 ```
 
-- `import-volume` reads the folder with the layout keys of `storage.volume`. In one transaction, it writes each file as a version of kind `import`. It writes each file of the store that the folder does not hold as a version of kind `delete`. A failed import changes nothing.
+- `import-volume` needs `storage.read_only = false`. It makes the store equal to a folder. To only create the files that the store never held, use the seed.
+- `import-volume` reads the folder with the layout keys of `storage.volume`. In one transaction, it writes each file as a version of kind `import`. It also deletes each file that the folder lacks, as a version of kind `delete`. A failed import changes nothing.
 - The import stops before it writes in four cases. The folder holds a file that is not regular. A file is above `limits.max_file_bytes`. A path has more than 1024 bytes. The folder has more files or bytes than `limits.max_volume_files` or `limits.max_volume_bytes` give. The message names the path.
 - A regular file that breaks a rule of the safe subset is imported. It is refused in the store too, and the command prints a warning with its path.
 - `export-volume` writes the current files to an empty folder, from one consistent state. It stops when the folder is not empty.
@@ -281,6 +356,18 @@ To go from 0.1.0 to 0.1.1:
 4. Run `pupitre check-config`, then start the new version.
 
 The 0.1.1 version removes the features of 0.1.0. [CHANGELOG.md](../CHANGELOG.md) lists them.
+
+**Go from 0.1.1 to 0.1.2.** The store keeps its schema, so you keep the SQLite file or the database.
+
+The configuration file changes. Add `storage.read_only`, give each key of the block `storage` its value, and rename `sslmode` and the block `tls`. The table of 6.34 in the [configuration part](06-configuration.md) lists each line.
+
+To go from 0.1.1 to 0.1.2:
+
+1. Rewrite the configuration file with the table of 6.34.
+2. Move the configuration file and each file that a key names out of the data folder. The data folder is `storage.volume.path` (profile `volume`) or `storage.postgres.seed_path` (profile `postgres`). The files are each `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python` and each `ca_file`. A file inside the data folder stops the start. Then change the key that names it.
+3. Profile `volume`: check the mount of the volume folder. With `read_only = false`, the user of `serve` must have the write right on the folder, or the start stops. `pupitre check-config` does not find this fault.
+4. Profile `volume`: for a folder that Pupitre cannot write, set `read_only = true` and remove `history_keep`. Or make the folder writable for the user of `serve`.
+5. Run `pupitre check-config`, then restart. The command `check-config` compares the paths as the file writes them. The start of `serve` compares them again after `realpath`. No check sees a bind mount of the data folder in a second place.
 
 For a later upgrade in the same schema:
 
@@ -317,3 +404,7 @@ A store of a later schema stops the start with the message `the store is newer t
 | A run is `failed` with the event `run.module_refused` | A task used a module that `playbooks.modules` does not list. Add the module to the configuration, or change the task. |
 | The page cannot keep a key | The page is not in a secure context. Use HTTPS or `localhost`. |
 | `store_over_limit` | The folder or the SQLite file is above a limit. Remove files, or change the limit. |
+| The start stops on `storage.postgres.seed_path` | The folder is absent, is not a folder, holds no file, is above a limit, or holds a file that fails a check. The message names the path. Run `pupitre check-files`. |
+| A write of a file gives `403 read_only_store` | `storage.read_only` is `true`. Set it to `false`, or change the file at its source. |
+| The start stops with `is a read-only store and holds no file` | `storage.read_only` is `true` and the store has no file. Fill the store, or the folder, first. |
+| The start stops on `storage.volume.path` with a write error | `storage.read_only` is `false` and the folder is not writable. Fix the mount, or set `true`. |

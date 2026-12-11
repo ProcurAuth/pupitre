@@ -10,7 +10,8 @@ mod access_support;
 use access_support::*;
 use pupitre::access::{Access, AnyAccess, AuthzenAccess, DocumentFacts, OpenAccess};
 
-const FULL: DocumentFacts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100 };
+const FULL: DocumentFacts =
+    DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100, read_only: false };
 
 fn start(facts: DocumentFacts) -> (FakePdp, AuthzenAccess) {
     let pdp = FakePdp::start(|_| Answer::yes());
@@ -60,10 +61,28 @@ fn p3_3_the_document_follows_runner_enabled_and_server_key_store() {
     assert_eq!(served_names(&full), all);
     let (_p2, no_store) = start(DocumentFacts { server_key_store: false, ..FULL });
     assert_eq!(served_names(&no_store), &all[..4]);
-    let (_p3, off) = start(DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 });
+    let (_p3, off) =
+        start(DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false });
     assert_eq!(served_names(&off), &all[..2]);
     let text = String::from_utf8(off.action_document().unwrap().to_vec()).unwrap();
     assert!(!text.contains("\"limits\""), "P 5.2a: no member limits without a ceiling");
+}
+
+#[test]
+fn p3_3_a_read_only_store_serves_a_document_without_file_write() {
+    let all = ["file.read", "run.check", "run.apply", "key.read", "key.write"];
+    let (_p1, full) = start(DocumentFacts { read_only: true, ..FULL });
+    assert_eq!(served_names(&full), all);
+    let (_p2, no_store) = start(DocumentFacts { server_key_store: false, read_only: true, ..FULL });
+    assert_eq!(served_names(&no_store), &all[..3]);
+    let (_p3, off) =
+        start(DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: true });
+    assert_eq!(served_names(&off), ["file.read"]);
+    // The ceiling stays with the runner, and the document is below 8 KiB (3.12).
+    assert!(full.action_document().unwrap().len() < 8192);
+    let text = String::from_utf8(full.action_document().unwrap().to_vec()).unwrap();
+    assert!(text.contains("\"max_hosts\""));
+    assert!(!text.contains("file.write"));
 }
 
 #[test]

@@ -3,6 +3,7 @@
 
 import { reportError } from "../errors.js";
 import { clear, el, ico } from "../kit.js";
+import { readOnly } from "../session.js";
 import { getState, setState } from "../state.js";
 import { closePopover, popover, popoverOpen } from "../ui.js";
 import { keysToShow, selectorModel } from "./model.js";
@@ -86,12 +87,12 @@ export async function openSelector(button) {
   }
   const state = getState();
   if (state.inv && state.pb) {
-    for (const key of keysToShow(selectorModel(tree), state.inv, state.pb)) if (openState[key] === undefined) openState[key] = true;
+    for (const key of keysToShow(selectorModel(tree, readOnly()), state.inv, state.pb)) if (openState[key] === undefined) openState[key] = true;
   }
   if (openState.vol === undefined) openState.vol = true;
   let node = null;
   const refill = (focusKey) => {
-    fillTree(node, selectorModel(getTree()), refill);
+    fillTree(node, selectorModel(getTree(), readOnly()), refill);
     if (!focusKey) return;
     const again = [...node.querySelectorAll(".menu__item")].find((x) => x.getAttribute("data-key") === focusKey);
     if (again) again.focus();

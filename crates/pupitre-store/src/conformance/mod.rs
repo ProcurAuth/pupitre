@@ -14,7 +14,7 @@ pub use harness::{FileHarness, Profile, RunHarness};
 mod tests {
     #[test]
     fn p2_31_the_suites_have_the_properties_of_the_specification() {
-        assert_eq!(super::file_store::PROPERTIES.len(), 12);
+        assert_eq!(super::file_store::PROPERTIES.len(), 16);
         assert_eq!(super::run_store::PROPERTIES.len(), 16);
     }
 }

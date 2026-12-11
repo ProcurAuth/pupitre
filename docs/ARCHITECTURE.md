@@ -63,8 +63,10 @@ The block `storage.sqlite` selects the profile `volume`. The block `storage.post
 | Change by another tool | A rescan finds it | A poll finds it |
 | Sign relay | In the memory of the process | Rows with a MAC and a short life |
 | Move a folder | Use the folder | `import-volume` and `export-volume` |
+| Fill a new store from a folder | Not needed | The seed of `serve`, with `storage.postgres.seed_path` |
+| Keep the files read-only | `storage.read_only = true`: no file write, runs still work | The same. It forbids the seed. |
 
-In the profile `volume`, the process takes an exclusive `flock` on the folder and on the SQLite file. A second instance cannot start. The rescan finds changes that another tool makes, for example `git pull`. The default period is 5 seconds.
+In the profile `volume`, the process takes an exclusive `flock` on the folder and on the SQLite file. A second instance cannot start. The rescan finds changes that another tool makes, for example `git pull`. The period is the key `storage.volume.rescan_interval`.
 
 In the profile `postgres`, the files and the runs are rows. Any instance serves any request. The edge can send a request to any instance. The poll finds the changes that other instances make.
 
@@ -80,10 +82,10 @@ A store made by another key stops the start.
 
 The access mode is separate from the profile. Each of the four pairs is valid.
 
-- **`open`.** Pupitre asks no question and trusts each request. A reverse proxy guards the page and authenticates each person. An Apply, and a Check that holds hosts, give `403 apply_disabled` unless `runner.allow_apply_in_open_mode` is `true`. A file write stays open to each person that reaches the page.
+- **`open`.** Pupitre asks no question and trusts each request. A reverse proxy guards the page and authenticates each person. An Apply, and a Check that holds hosts, give `403 apply_disabled` unless `runner.allow_apply_in_open_mode` is `true`. With `storage.read_only = false`, a file write stays open to each person that reaches the page.
 - **`authzen`.** The edge gives an identity token. Pupitre checks it. Then it asks the PDP of ProcurAuth for a decision on each request. Pupitre is a PEP: a policy enforcement point.
 
-In the mode `authzen`, six actions exist: `file.read`, `file.write`, `run.check`, `run.apply`, `key.read` and `key.write`. The resources form a tree: the service, then the volume, then the inventory, then the playbook. An unknown node and a forbidden node give the same `403`. A grant can set a ceiling `max_hosts` on the number of hosts of a run.
+In the mode `authzen`, six actions exist: `file.read`, `file.write`, `run.check`, `run.apply`, `key.read` and `key.write`. With `storage.read_only = true`, the action `file.write` does not exist. The resources form a tree: the service, then the volume, then the inventory, then the playbook. An unknown node and a forbidden node give the same `403`. A grant can set a ceiling `max_hosts` on the number of hosts of a run.
 
 If the PDP is down, Pupitre fails closed with `503 pdp_unavailable`. A write and a run always ask the PDP with no kept answer. A read route can use a kept answer for `access.pdp.cache_ttl`.
 

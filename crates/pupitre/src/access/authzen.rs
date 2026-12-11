@@ -250,7 +250,7 @@ impl AuthzenAccess {
         transport: Arc<dyn PdpTransport>,
         clock: Arc<dyn Clock>,
     ) -> Result<AuthzenAccess, String> {
-        let published = published(facts.runner_enabled, facts.server_key_store);
+        let published = published(facts.runner_enabled, facts.server_key_store, facts.read_only);
         // The minimum of `access.options_max_questions` (3.15) is checked by C9 at the start check, so
         // `check-config` and `serve` refuse the same files.
         let questions = options_max_questions as usize;

@@ -202,8 +202,9 @@ fn check_names(v: &View<'_>, errors: &mut Vec<ConfigError>) {
     check_unique(v, "playbooks.lookups", errors);
 }
 
-/// Run the checks of stage 2 (6.15). The answer is the list of errors of the stage.
-pub(crate) fn stage2(v: &View<'_>) -> Result<Stage2, Vec<ConfigError>> {
+/// Run the checks of stage 2 (6.15). The answer is the list of errors of the stage. With `read_cas = false`, the stage
+/// reads no CA file.
+pub(crate) fn stage2(v: &View<'_>, read_cas: bool) -> Result<Stage2, Vec<ConfigError>> {
     let mut errors = Vec::new();
 
     // 1. Each path of the file is canonical (6.6, 7.7).
@@ -273,10 +274,16 @@ pub(crate) fn stage2(v: &View<'_>) -> Result<Stage2, Vec<ConfigError>> {
             errors.push(err(key, format!("expected a whole number of seconds, found {}", shown(key))));
         }
     }
-    // 8.
-    let telemetry_ca = read_ca(v, "telemetry.ca_file", &mut errors);
-    let pdp_ca = read_ca(v, "access.pdp.ca_file", &mut errors);
-    let postgres_ca = read_ca(v, "storage.postgres.tls.ca_file", &mut errors);
+    // 8. `check-files` reads no CA file (6.33).
+    let (telemetry_ca, pdp_ca, postgres_ca) = if read_cas {
+        (
+            read_ca(v, "telemetry.ca_file", &mut errors),
+            read_ca(v, "access.pdp.ca_file", &mut errors),
+            read_ca(v, "storage.postgres.ca_file", &mut errors),
+        )
+    } else {
+        (None, None, None)
+    };
     // 9.
     check_allowed_hosts(v, &mut errors);
     // 10.

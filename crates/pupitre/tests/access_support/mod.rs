@@ -449,7 +449,8 @@ use pupitre::access::{Access, AuthzenAccess, DocumentFacts, MatchMode, Node, Sub
 use pupitre_core::action::Action;
 
 /// The facts of the full document: the runner on, the key store on, 100 hosts.
-pub const FULL: DocumentFacts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100 };
+pub const FULL: DocumentFacts =
+    DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: 100, read_only: false };
 
 /// The volume node of the tests.
 pub const VOLUME: &str = "volume:main";

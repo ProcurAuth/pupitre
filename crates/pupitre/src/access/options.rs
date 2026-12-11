@@ -41,6 +41,8 @@ pub struct OptionsSettings {
     pub runner_enabled: bool,
     /// `runner.server_key_store`: the key actions are published (3.3).
     pub server_key_store: bool,
+    /// `storage.read_only`: the action `file.write` is not published (3.3).
+    pub read_only: bool,
     /// `access.options_max_questions` (3.15).
     pub max_questions: u32,
     /// `access.options_page_items` (3.16).
@@ -326,7 +328,7 @@ pub async fn options_route<A: Access>(
     settings: &OptionsSettings,
     cursor_key: &DerivedKey,
 ) -> Result<Json, OptionsError> {
-    let OptionsSettings { runner_enabled, server_key_store, max_questions, page_items } = *settings;
+    let OptionsSettings { runner_enabled, server_key_store, read_only, max_questions, page_items } = *settings;
     let query = parse_query(raw_query, page_items, cursor_key, subject)?;
     let parent_path = query.parent.as_ref().map(Node::path).unwrap_or_default();
     let (after_id, after_skip) = match &query.after {
@@ -349,7 +351,7 @@ pub async fn options_route<A: Access>(
         .skip(usize::try_from(after_skip).unwrap_or(usize::MAX))
         .collect();
     // Only the actions that this server publishes (3.3), in the order of 3.9.
-    let served = published(runner_enabled, server_key_store);
+    let served = published(runner_enabled, server_key_store, read_only);
     let listing =
         |ty: NodeType| -> Vec<Action> { served.iter().copied().filter(|a| a.resource_types().contains(&ty)).collect() };
     let actions = listing(query.child_type);

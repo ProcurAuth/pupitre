@@ -26,7 +26,7 @@ const ROOT = path.resolve(here, '..', '..', '..');
 
 /** The fixed config of the fake: the values of the session example (5.8) and the defaults of part 6. */
 export const DEFAULT_CONFIG = Object.freeze({
-  version: '0.1.1', profile: 'volume', mode: 'open',
+  version: '0.1.1', profile: 'volume', mode: 'open', read_only: false,
   runner: { enabled: true, execute: true, allow_apply: true, max_hosts: 50, forks: 5, run_timeout_s: 1800, ssh_sign_timeout_s: 45, signer_lost_grace_s: 300 },
   limits: { max_file_bytes: 131072, max_run_vars: 100, max_run_value_bytes: 2048, max_run_vars_bytes: 32768, max_stored_keys: 32, max_signatures_per_host: 8, max_hosts_per_inventory: 1000,
     max_volume_files: 5000, max_create_files: 50 },
@@ -71,10 +71,12 @@ export async function createFake(o = {}) {
   const mockup = o.mockupFile ? fs.readFileSync(o.mockupFile, 'utf8') : null;
 
   const fake = {
-    config, web, extraRoutes: [], seedPatches: [], variantParams: { scale: 'default', key: 'saved' },
+    config, web, extraRoutes: [], seedPatches: [], variantParams: { scale: 'default', key: 'saved', read_only: config.read_only === true },
     route(method, pattern, handler, spec = {}) { fake.extraRoutes.push({ method, pattern, handler, ...spec }); },
     addSeed(patch) { fake.seedPatches.push(patch); },
     hooks: {},
+    // The requests of the API since the last variant request: `{method, path, status}`, with the query in `path` (GET /__fake/requests).
+    requests: [],
   };
   if (o.extensions !== false && !mockup) {
     const dir = path.join(here, 'ext');
@@ -87,6 +89,7 @@ export async function createFake(o = {}) {
     const seed = o.seed || loadSeed(fake.variantParams.scale, fake.seedPatches);
     fake.state = buildState({ seed, config, variant: fake.variantParams, clock: o.clock, hooks: fake.hooks });
     fake.hooks.state = fake.state;
+    fake.requests.length = 0;
   };
   rebuild();
 
@@ -98,6 +101,7 @@ export async function createFake(o = {}) {
     const started = Date.now();
     const url = new URL(req.url, 'http://x');
     const rid = crypto.randomUUID();
+    let logged = false;
     const send = (status, body, headers = {}) => {
       const text = body === undefined ? '' : (typeof body === 'string' ? body : JSON.stringify(body));
       const h = { 'X-Request-Id': rid, ...headers };
@@ -112,6 +116,7 @@ export async function createFake(o = {}) {
       const base = config.server.base_path;
       if (!url.pathname.startsWith(base)) throw new ApiError(404, 'not_found');
       const rel = '/' + url.pathname.slice(base.length);
+      logged = rel.startsWith('/api/');
       if (url.pathname.length > 4096) throw new ApiError(414, 'uri_too_long');
 
       if (mockup) {
@@ -167,6 +172,7 @@ export async function createFake(o = {}) {
       return send(500, { error: 'internal_error', message: 'A defect that the code reports.', retryable: false });
     } finally {
       fake.hooks.last = { method: req.method, path: url.pathname, ms: Date.now() - started };
+      if (logged) fake.requests.push({ method: req.method, path: url.pathname + url.search, status: res.statusCode });
     }
   }
 
@@ -176,10 +182,12 @@ export async function createFake(o = {}) {
       const next = { ...fake.variantParams };
       if (v.scale !== undefined) next.scale = v.scale === 'many' ? 'many' : 'default';
       if (v.key !== undefined) next.key = ['none', 'saved', 'pass', 'wrongpass'].includes(v.key) ? v.key : 'saved';
+      if (v.read_only !== undefined) next.read_only = v.read_only === true || v.read_only === '1' || v.read_only === 'true';
       // A page load asks for a variant. The state starts again, so each check starts from the seed.
       fake.variantParams = next; fake.state.stop(); rebuild();
       return send(200, { ok: true, variant: next });
     }
+    if (url.pathname === '/__fake/requests' && req.method === 'GET') return send(200, fake.requests);
     if (url.pathname === '/__fake/state' && req.method === 'GET') return send(200, fake.state.snapshot());
     if (url.pathname === '/__fake/page-text' && req.method === 'GET') return send(200, pageText(), { 'Content-Type': 'text/plain; charset=utf-8' });
     return send(404, { error: 'not_found' });

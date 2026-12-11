@@ -164,6 +164,12 @@
    "title": "The checks added by the front review on the real binary"
   },
   {
+   "name": "readonly",
+   "group": "readonly",
+   "file": "readonly.mjs",
+   "title": "The read-only store"
+  },
+  {
    "name": "console",
    "group": "g0",
    "file": "console.mjs",

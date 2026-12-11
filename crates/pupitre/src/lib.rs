@@ -9,11 +9,13 @@
 //! | [`cli`] | 6.24 |
 //! | [`access`] | section 3 |
 //! | [`server`] | section 5 |
+//! | [`seed`] | 2.29, 6.33 |
 //! | [`web_assets`] | 5.21 to 5.23 |
 #![forbid(unsafe_code)]
 
 pub mod access;
 pub mod cli;
 pub mod config;
+pub mod seed;
 pub mod server;
 pub mod web_assets;

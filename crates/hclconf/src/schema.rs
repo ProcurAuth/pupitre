@@ -348,7 +348,7 @@ impl KeyDesc {
 /// A descriptor of a block.
 #[derive(Debug, Clone, Copy)]
 pub struct BlockDesc {
-    /// The path, for example `storage.postgres.tls`.
+    /// The path, for example `storage.postgres`.
     pub path: &'static str,
     /// True when the block has one label (`clickhouse "prod" { }`).
     pub labelled: bool,

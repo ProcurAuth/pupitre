@@ -49,6 +49,7 @@ fn settings_in(dir: &Path, limits: FolderLimits, keep: u32) -> VolumeSettings {
         },
         limits,
         history_keep: keep,
+        read_only: false,
     }
 }
 
@@ -821,4 +822,67 @@ async fn p7_7_the_store_stays_inside_the_volume() {
     assert_eq!(f.store.version(&rp("excluded/a.yml"), 1).await.unwrap_err(), StoreError::NotFound);
     assert!(!f.root.join("excluded/b.yml").exists());
     assert!(!f.root.join(".history/excluded").exists());
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2.16, 2.32: the open on a folder that the process cannot write.
+
+/// 2.16: with `read_only = false`, a folder that the process cannot write stops the open, and the message names
+/// `storage.volume.path`. With `read_only = true`, the same folder opens, and the store reads the files.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_16_a_folder_that_cannot_be_written_stops_the_open_unless_the_store_is_read_only() {
+    if is_root() {
+        return; // The root user ignores the mode of a folder, so the test cannot make the failure.
+    }
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = make_folders(dir.path());
+    std::fs::write(root.join("playbooks/site.yml"), "a: 1\n").unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let mut settings = settings_in(dir.path(), limits(), 5);
+    let error = VolumeFileStore::open(&settings);
+    let StoreError::Unavailable(message) = error.unwrap_err() else { panic!("Unavailable") };
+    assert!(message.contains("storage.volume.path"), "{message}");
+    assert!(message.contains(&root.display().to_string()), "the message names the folder: {message}");
+    settings.read_only = true;
+    let store = VolumeFileStore::open(&settings);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o750)).unwrap();
+    let store = store.expect("a read-only store opens on a folder that it cannot write");
+    let loaded = store.load().await.expect("the load works");
+    assert_eq!(loaded.files.len(), 1);
+    assert_eq!(listing(&root), BTreeSet::from(["inventories/", "playbooks/", "playbooks/site.yml"].map(String::from)));
+}
+
+/// 2.16: a leftover temporary file on a folder that cannot be written stops the open at the probe, with
+/// `read_only = false`. With `read_only = true` the file stays and the open works.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_16_a_leftover_temporary_file_and_a_folder_that_cannot_be_written() {
+    if is_root() {
+        return; // The root user ignores the mode of a folder, so the test cannot make the failure.
+    }
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = make_folders(dir.path());
+    std::fs::write(root.join(".0123456789abcdef.tmp"), "x").unwrap();
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o555)).unwrap();
+    let mut settings = settings_in(dir.path(), limits(), 5);
+    let error = VolumeFileStore::open(&settings);
+    let StoreError::Unavailable(message) = error.unwrap_err() else { panic!("Unavailable") };
+    assert!(message.contains("storage.volume.path"), "{message}");
+    settings.read_only = true;
+    let store = VolumeFileStore::open(&settings);
+    std::fs::set_permissions(&root, std::fs::Permissions::from_mode(0o750)).unwrap();
+    drop(store.expect("a read-only store opens"));
+    assert!(root.join(".0123456789abcdef.tmp").exists(), "a read-only store never removes the file");
+    assert!(!root.join(".history").exists());
+}
+
+/// 2.16: with `read_only = false`, the open removes a leftover temporary file and leaves no probe file.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_16_the_open_leaves_no_temporary_file_at_the_root() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let root = make_folders(dir.path());
+    std::fs::write(root.join(".0123456789abcdef.tmp"), "x").unwrap();
+    let store = VolumeFileStore::open(&settings_in(dir.path(), limits(), 5)).expect("the volume opens");
+    let names: BTreeSet<String> = listing(&root);
+    assert_eq!(names, BTreeSet::from(["inventories/", "playbooks/"].map(String::from)));
+    drop(store);
 }

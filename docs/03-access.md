@@ -20,7 +20,7 @@ Pupitre keeps no user list (1.2). No run record (4.35) and no version of a file 
 | Who guards the page | The reverse proxy | The edge and the PDP |
 | Questions | None | One or more for each request (3.10, 3.13) |
 | `run.apply`, and `run.check` for a Check that holds hosts | Refused with `403 apply_disabled`, unless `runner.allow_apply_in_open_mode = true` (3.22) | Decided by the PDP |
-| `file.write` | Permitted for each request (3.22) | Decided by the PDP |
+| `file.write` | Permitted for each request, unless `storage.read_only = true` (3.22) | Decided by the PDP, unless `storage.read_only = true` (3.3) |
 | Action document and options route | `404 not_found` | Served (3.12, 3.16) |
 | Start | The log line `access.mode_open` at each start, at the level `warn` | The PDP link needs TLS, or `access.pdp.plain_http = true` with a warning at start |
 
@@ -34,7 +34,11 @@ The mode never changes the routes of part 5, except the two ProcurAuth routes. A
 | `runner.enabled = true`, `runner.server_key_store = false` | `file.read`, `file.write`, `run.check`, `run.apply` | The routes of 5.25 give `404 not_found` with no question. |
 | `runner.enabled = false` | `file.read`, `file.write` | The routes of 5.19 to 5.25 give `404 not_found` with no question. |
 
-The actions `run.check` and `run.apply` exist only with `runner.enabled = true` (6.12). The actions `key.read` and `key.write` exist only with `runner.enabled = true` and `runner.server_key_store = true`. A stored key serves only a run. The action `file.write` is always published.
+The actions `run.check` and `run.apply` exist only with `runner.enabled = true` (6.12). The actions `key.read` and `key.write` exist only with `runner.enabled = true` and `runner.server_key_store = true`. A stored key serves only a run.
+
+The read-only store is not a feature that is off. The three write routes of files stay, step 4 of 3.13 lets them pass, and step 8 refuses them with `403 read_only_store`.
+
+The action `file.write` exists only with `storage.read_only = false` (2.32). With `true`, no row of the table lists it, and each other action stays as the table says. So the document lists `file.read` only with `runner.enabled = false`, and five actions at most.
 
 ### 3.4 The identity token
 
@@ -101,12 +105,12 @@ The chain comes from the server, never from a value of the request (P 4.5). A ru
 
 ### 3.9 The actions
 
-The table gives the six actions. A request never needs another action. 3.3 tells which of them exist.
+The table gives the six actions. A request never needs another action. 3.3 tells which of them exist, with the effect of `storage.read_only`.
 
 | Action | Node | Meaning |
 |---|---|---|
 | `file.read` | volume or inventory (3.10) | Read the tree, the pair views, the files, the plans, the host variables, the Ansible options and the Rules page. Read the runs of an inventory, with their events and output. |
-| `file.write` | volume or inventory (3.10) | Write a whole file, edit one value of a file and create files. |
+| `file.write` | volume or inventory (3.10) | Write a whole file, edit one value of a file and create files. Absent with `storage.read_only = true`. |
 | `run.check` | pair (playbook under inventory) | Start a Check of a pair. Stop a Check. |
 | `run.apply` | pair | Start an Apply of a pair. Stop an Apply. |
 | `key.read` | service | List the keys that the server stores. Read one stored blob. |
@@ -193,9 +197,9 @@ Rules:
 
 - `server` is `access.identity.audience`.
 - The three types never change. The document has no member `resources`: the inventories and the playbooks change while Pupitre runs, so the options route gives them (3.16).
-- The document lists the actions that 3.3 publishes. With `runner.enabled = false`, it lists only `file.read` and `file.write`, and it has no member `limits` (P 5.2a). With `runner.server_key_store = false`, it has no `key.read` and no `key.write`.
+- The document lists the actions that 3.3 publishes. With `runner.enabled = false`, it lists only `file.read` and `file.write`, and it has no member `limits` (P 5.2a). With `runner.server_key_store = false`, it has no `key.read` and no `key.write`. With `storage.read_only = true`, it has no `file.write`.
 - The document has no member `approval` (P 5.2b).
-- The document is less than 8 KiB, with 6 actions at most, 3 types and 1 limit, within P 5.3c.
+- The document is less than 8 KiB, with 6 actions at most, 3 types and 1 limit, within P 5.3c. With `storage.read_only = true`, it has 5 actions at most.
 
 ### 3.13 The order of the checks
 
@@ -208,10 +212,17 @@ Each request on the main listener passes these steps in this order. A step that 
 5. The body read, within its limit (7.10). Refusal: 408 or 413.
 6. The shape of the request: the parameters, the JSON syntax of 2.10 and the closed members of the body. Refusal: `400 bad_request`. For `POST /api/runs`, this step checks the JSON syntax only. The server checks the members after step 8 (4.4 step 1, `422 invalid_run_request`).
 7. The lookup of the node of the request (3.10). An unknown item follows 3.14.
-8. The decision of the use, for each node of the request. Refusal: 403 or 503.
+8. The decision of the use, for each node of the request. Refusal: 403 or 503. On a route that writes a file (5.7) with `storage.read_only = true`, the decision has one more rule (below).
 9. The plan of the pair, for `POST /api/runs`, then the process rule: `403 apply_disabled` (3.22). The rule needs the plan, because a Check that holds hosts is refused too (4.5). Refusal: `422 plan_failed`, `422 limit_exceeded` or `403 apply_disabled`.
 10. The validation of the file or of the run request, and the rules across files (2.12 to 2.14, 4.4). The ceiling check is step 4 of 4.4 (3.11). Refusal: 403, 409 or 422.
 11. The effect: the write of the file or the run record.
+
+**The rule of the read-only store.** The action `file.write` does not exist with `storage.read_only = true` (3.3). So a write route of a file (`PUT`, `PATCH` and `POST` of `/api/files`) never asks it. Step 8 then goes as follows:
+
+- In the mode `open`, it asks no question. It gives `403 read_only_store` at once.
+- In the mode `authzen`, it asks `file.read` on each node of the request (3.10), with the match `node` and with no kept answer (3.17). A `false` answer gives the `403 forbidden` of the route, byte for byte: its member `action` is `file.write` (3.14 item 4, 3.21). When each answer is `true`, the route gives `403 read_only_store`. A failure gives `503 pdp_unavailable`.
+
+So a person who cannot read the node gets the refusal of a person who cannot write. That person learns nothing about the node or its files. The value of `storage.read_only` is not a secret: the action document and the session show it. Steps 9 and 10 and the effect never run.
 
 A request runs in its own task. A client that closes the connection does not stop the request. The write and the log line stay complete (7.10).
 
@@ -239,7 +250,7 @@ A list shows only the items that the subject can see. The tree (5.9) and the opt
 - **The Volume view data.** The tree gives the data of the Volume view (12.17) only when `file.read` with the match `node` is `true` on the volume node. Else the volume has only its id.
 - **The options route.** For each item, Pupitre asks the published actions whose `resource_types` hold the type of the item. It asks with the match `subtree` and stops at the first `true` answer (3.16).
 - **The budget.** The questions of one request are at most `access.options_max_questions` (6.11). The tree asks at most two questions plus one for each inventory.
-- **The minimum of the budget.** The key MUST NOT be below the larger of two numbers (6.16). The first is the most questions of one item of the options route plus the questions of its parent. The second is two plus `limits.max_inventories` (6.14). The check C9 of 6.16 checks both numbers.
+- **The minimum of the budget.** The key MUST NOT be below the larger of two numbers (6.16). The first is the most questions of one item of the options route plus the questions of its parent. The second is two plus `limits.max_inventories` (6.14). The check C9 of 6.16 checks both numbers. The first number counts the published actions, so `storage.read_only = true` makes it smaller by one for an item of the type `volume` or `inventory`.
 - A failure of the PDP gives `503 pdp_unavailable`, never a list that the failure made shorter.
 - Example: a subject has `file.read` on the inventory `staging` only. The tree shows the volume with its id, and `staging`. It shows no playbook and no Volume view data.
 
@@ -325,6 +336,7 @@ Section 5.4 owns the closed list of error codes. The access layer uses these cod
 | 403 | `ceiling_exceeded` | More hosts than the ceiling `max_hosts` of the answer (3.11) |
 | 403 | `apply_disabled` | An Apply, or a Check that holds hosts, in the mode `open` without `runner.allow_apply_in_open_mode = true` (3.22) |
 | 403 | `wrong_channel` | The signer route gets a channel that does not match the run (3.20) |
+| 403 | `read_only_store` | A write of a file with `storage.read_only = true` (2.32, 3.13). The body has no member `action`. |
 | 404 | `not_found` | An unknown item after 3.14, a feature that is off, or a ProcurAuth route in the mode `open` |
 | 400 | `invalid_options_request` | A query string of the options route that is not valid |
 | 503 | `pdp_unavailable` | The PDP gave no valid answer in time |
@@ -336,7 +348,7 @@ The member `action` of `forbidden` is the action of the route. The question that
 The mode `open` sends no question. The subject of each request is `-`. These process rules still apply:
 
 - With `runner.allow_apply_in_open_mode = false`, a run request of the mode `apply` gives `403 apply_disabled`. A Check that holds hosts (4.5) gives the same answer. A plain Check still runs.
-- The action `file.write` is always published, and the mode `open` asks no question. So each person who reaches the page can write each file of the volume. This person can change the code that a Check runs.
+- With `storage.read_only = false`, the action `file.write` is published, and the mode `open` asks no question. So each person who reaches the page can write each file of the volume. This person can change the code that a Check runs. With `true`, no person can write a file through Pupitre (2.32).
 - Thus `runner.allow_apply_in_open_mode = false` does not protect the hosts against a person who can reach the page (7.13).
 - With `runner.allow_apply_in_open_mode = true`, each run request runs.
 - `runner.max_hosts` applies to each run (3.11).

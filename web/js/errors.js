@@ -11,7 +11,7 @@ export const OFFLINE_TEXT = "The server is not reachable.";
 const TOAST_ONLY = new Set([
   "bad_request", "invalid_options_request", "uri_too_long", "headers_too_large", "unsupported_media_type", "method_not_allowed",
   "request_timeout", "payload_too_large", "precondition_required", "internal_error", "misdirected_request", "cross_site_request",
-  "approval_cannot_wait", "apply_disabled", "unauthenticated",
+  "approval_cannot_wait", "apply_disabled", "unauthenticated", "read_only_store",
 ]);
 // The codes that the owner of the screen shows in its own place (the lines of 12.9, the error under a field, the list under an editor).
 const INLINE = new Set(["conflict", "already_exists", "host_busy", "runner_busy", "file_refused", "invalid_run_request", "invalid_key", "invalid_file"]);

@@ -335,6 +335,11 @@ impl FileMap {
         self.files.values()
     }
 
+    /// The files by value, in the byte order of their paths. The map is consumed, so the bytes are not copied.
+    pub fn into_entries(self) -> impl Iterator<Item = FileEntry> {
+        self.files.into_values()
+    }
+
     /// The number of files.
     pub fn len(&self) -> usize {
         self.files.len()

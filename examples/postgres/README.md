@@ -8,7 +8,8 @@ The page [Operations](../../docs/OPERATIONS.md) tells how to run this profile. T
 
 - The file is the example of part 6.19 of the specification.
 - Each secret is a file below `/run/secrets`. The files hold the key of the store, the PostgreSQL account and password, the public keys of the edge, and the PDP token. Change the paths to the paths of your deployment.
-- The key `storage.postgres.sslmode` is `verify-full`, so the block `tls` is necessary.
+- The key `storage.postgres.tls_mode` is `verify-full`, so the key `ca_file` is necessary. The key `server_name` is optional here, because `host` is a DNS name.
+- The key `storage.read_only` is `false`. No key of the block `storage` has a default, so the file sets each one.
 - The instance has `runner.execute = true`. It can be the runner node. An instance that is not a candidate has `runner.execute = false` and none of the keys of the runner node.
 - The key `runner.cgroup` is `delegated`. The service manager must give a cgroup subtree to Pupitre (see [Operations](../../docs/OPERATIONS.md)).
 - The script `tools/check-examples.sh` runs `pupitre check-config` and `pupitre print-config` on `pupitre.hcl`. The check fails when the file is not valid.

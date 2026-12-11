@@ -8,7 +8,7 @@ import { openNewMenu } from "../newmenu/menu.js";
 import { openSelector } from "../selector/menu.js";
 import { baseName } from "../selector/model.js";
 import { refreshTree } from "../selector/tree.js";
-import { session } from "../session.js";
+import { readOnly, session } from "../session.js";
 import { getState, onState } from "../state.js";
 import { themeButton } from "../theme.js";
 import { tip } from "../ui.js";
@@ -101,7 +101,7 @@ export function buildHeader(node) {
   node.append(
     brand(),
     location,
-    el("div", "header-actions", el("div", "header-actions__row", newButton())),
+    el("div", "header-actions", el("div", "header-actions__row", ...(readOnly() ? [] : [newButton()]))),
     el("div", "header-theme", themeButton()),
     el("div", "header-more", kebabButton()),
   );

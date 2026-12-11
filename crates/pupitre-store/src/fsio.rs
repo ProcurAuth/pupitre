@@ -457,6 +457,25 @@ impl Dir {
         Err(self.err(name, last))
     }
 
+    /// The write probe of the open (2.16): make the file `.<16 hex>.tmp` with `O_EXCL` and `O_NOFOLLOW` and the mode
+    /// 0600, write 16 bytes, call `fsync` and remove the file. The probe file never stays after a fault that the
+    /// probe itself caused.
+    pub(crate) fn write_probe(&self) -> Result<(), FsErr> {
+        let mut last = Errno::EXIST;
+        for _ in 0..8 {
+            let name = temp_name().map_err(|e| self.err("", e))?;
+            match self.create_file_excl(&name, &[0u8; 16], 0o600) {
+                Ok(()) => return self.unlink(&name),
+                Err(e) if e.errno == Errno::EXIST => last = Errno::EXIST,
+                Err(e) => {
+                    let _ = self.unlink_opt(&name);
+                    return Err(e);
+                }
+            }
+        }
+        Err(self.err("", last))
+    }
+
     /// Make a new file in this folder with `O_EXCL` and `O_NOFOLLOW`, write the bytes, set the mode and call
     /// `fsync`. A name that exists, also a link, is an error. The file stays when a later step fails.
     pub(crate) fn create_file_excl(&self, name: &str, bytes: &[u8], mode: u32) -> Result<(), FsErr> {

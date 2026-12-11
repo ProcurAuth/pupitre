@@ -96,6 +96,16 @@ pub(super) fn load(inner: &Inner) -> Result<Loaded, StoreError> {
     Ok(Loaded { files, rejected, marks: Marks::Volume(marks), revision: state.revision })
 }
 
+/// True when the folder holds no file of the model and no refused entry (2.32). A folder above a limit of 2.30 is
+/// not empty. The walk reads no bytes and changes no state.
+pub(super) fn holds_no_file(inner: &Inner) -> Result<bool, StoreError> {
+    match scan(&inner.root, &inner.layout, &inner.limits, |_, _| false) {
+        Ok(found) => Ok(found.seen.is_empty() && found.rejected.is_empty()),
+        Err(StoreError::LimitExceeded { .. }) => Ok(false),
+        Err(error) => Err(error),
+    }
+}
+
 /// True when two states hold the same paths with the same etags.
 fn same_files(a: &BTreeMap<RelPath, Known>, b: &BTreeMap<RelPath, Known>) -> bool {
     a.len() == b.len() && a.iter().zip(b.iter()).all(|((pa, ka), (pb, kb))| pa == pb && ka.etag == kb.etag)

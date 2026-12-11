@@ -32,8 +32,9 @@ use super::PgShared;
 use super::conn::is_unique_violation;
 use crate::store::FileStore;
 use crate::types::{
-    Changes, EditResult, ImportReport, Loaded, Marks, NewFileBytes, Precondition, RejectReason, Rejected, StoreError,
-    StoredFile, StoredVersion, VersionInfo, VersionKind, Written,
+    Changes, EditResult, ImportReport, Loaded, Marks, NewFileBytes, Precondition, RejectReason, Rejected,
+    SEED_KEPT_PATHS_MAX, SeedOutcome, SeedReport, StoreError, StoredFile, StoredVersion, VersionInfo, VersionKind,
+    Written,
 };
 
 /// The key of the advisory lock of the change barrier (2.19).
@@ -53,6 +54,27 @@ const CHUNK_BYTES: usize = 8 * 1024 * 1024;
 const NOT_EXCLUDED: &str = "NOT EXISTS (SELECT 1 FROM pg_catalog.unnest($2::text[]) AS x(dir) \
      WHERE files.path = x.dir OR starts_with(files.path, x.dir || '/'))";
 
+/// A transaction of the pool. Its statements are prepared one time for each connection (`prepare_cached`), so a
+/// statement that the store sends often costs one round trip, not two.
+type PoolTx<'a> = deadpool_postgres::Transaction<'a>;
+
+/// The parameters of a statement.
+type Params<'a> = &'a [&'a (dyn tokio_postgres::types::ToSql + Sync)];
+
+async fn cached_query(
+    tx: &PoolTx<'_>,
+    sql: &str,
+    params: Params<'_>,
+) -> Result<Vec<tokio_postgres::Row>, tokio_postgres::Error> {
+    let statement = tx.prepare_cached(sql).await?;
+    tx.query(&statement, params).await
+}
+
+async fn cached_execute(tx: &PoolTx<'_>, sql: &str, params: Params<'_>) -> Result<u64, tokio_postgres::Error> {
+    let statement = tx.prepare_cached(sql).await?;
+    tx.execute(&statement, params).await
+}
+
 /// The settings of the files of the profile `postgres`: the layout keys of the block `storage.volume` (6.10),
 /// the limits of 2.30 and `history_keep` (2.15).
 #[derive(Debug, Clone)]
@@ -63,8 +85,12 @@ pub struct PgFilesSettings {
     pub layout: Layout,
     /// The limits of 2.30.
     pub limits: FolderLimits,
-    /// `storage.volume.history_keep`: the versions kept for each file (2.15).
+    /// `storage.volume.history_keep`: the versions kept for each file (2.15). With `read_only = true` the store
+    /// never reads this value: the key is forbidden then (6.10), and the caller gives any value.
     pub history_keep: u32,
+    /// `storage.read_only` (2.32). With `true` the store gives `ReadOnly` to each write of a file, before it takes
+    /// a connection or a lock. The run tables stay writable.
+    pub read_only: bool,
 }
 
 /// One file as the transfer commands see it: a path as a text and its bytes. The path can break 2.1, because
@@ -84,9 +110,32 @@ struct Inner {
     layout: Layout,
     limits: FolderLimits,
     history_keep: u32,
+    read_only: bool,
     excluded: Vec<String>,
     #[cfg(feature = "conformance")]
     fail_after_version: AtomicBool,
+    /// The files that the next seed writes before it stops with a fault. Only the contract suite sets it.
+    #[cfg(feature = "conformance")]
+    seed_stop_after: std::sync::atomic::AtomicU64,
+    /// The full reads of the counts of 2.30 that this store made. Only the contract suite reads it.
+    #[cfg(feature = "conformance")]
+    counts_reads: std::sync::atomic::AtomicU64,
+    /// The stored rows that the read before a seed hashed. Only the contract suite reads it.
+    #[cfg(feature = "conformance")]
+    hashed_rows: std::sync::atomic::AtomicU64,
+    /// A stop of the next seed between two files, for a test that writes with another instance. Only the contract
+    /// suite sets it.
+    #[cfg(feature = "conformance")]
+    seed_gate: std::sync::Mutex<Option<SeedGate>>,
+}
+
+/// The stop of the seed between two files: the seed tells `reached`, then waits for `resume`.
+#[cfg(feature = "conformance")]
+#[derive(Debug)]
+struct SeedGate {
+    after: u64,
+    reached: Arc<tokio::sync::Notify>,
+    resume: Arc<tokio::sync::Notify>,
 }
 
 /// The files of the profile `postgres`: the rows of PostgreSQL (2.19). A clone is cheap.
@@ -102,6 +151,14 @@ struct Counts {
     bytes: u64,
     inventories: BTreeSet<String>,
     playbooks: u64,
+}
+
+/// What the seed holds between two files: the counts of 2.30 and the highest change number of the table that they
+/// are the counts of.
+#[derive(Debug)]
+struct SeedState {
+    counts: Counts,
+    mark: i64,
 }
 
 /// One row to write: a new content, or a delete when `new` is `None`.
@@ -129,6 +186,56 @@ enum Verdict {
     Skip,
     Reject(RejectReason),
     Valid(RelPath),
+}
+
+/// What the seed knows about a path (2.29).
+#[derive(Debug)]
+enum Held {
+    /// The path has no version of any kind and no row.
+    Never,
+    /// The head version has the kind `delete`.
+    Deleted,
+    /// The path has versions and the head is not a delete: the SHA-256 of the bytes of its row, if the row has bytes and
+    /// the read hashed them (a row of another length than the file of the folder is not hashed).
+    Stored(Option<Vec<u8>>),
+}
+
+impl Held {
+    /// Classify a path from the kind of its head version, the existence of its row and the SHA-256 of its bytes. A
+    /// row that has no version at all (an outside writer made it) counts as held: the seed never replaces it.
+    fn of(kind: Option<String>, has_row: bool, digest: Option<Vec<u8>>) -> Held {
+        match kind {
+            Some(kind) if kind == VersionKind::Delete.name() => Held::Deleted,
+            Some(_) => Held::Stored(digest),
+            None if has_row => Held::Stored(digest),
+            None => Held::Never,
+        }
+    }
+
+    /// The count of a held path, or `None` for a path that the seed creates.
+    fn outcome(&self, bytes: &[u8]) -> Option<SeedOutcome> {
+        match self {
+            Held::Never => None,
+            Held::Deleted => Some(SeedOutcome::Deleted),
+            Held::Stored(Some(stored)) if stored.as_slice() == &Etag::of(bytes).as_bytes()[..] => {
+                Some(SeedOutcome::Unchanged)
+            }
+            Held::Stored(_) => Some(SeedOutcome::Kept),
+        }
+    }
+}
+
+/// Add one result to the report of the seed.
+fn count<'a>(report: &mut SeedReport, kept: &mut Vec<&'a RelPath>, path: &'a RelPath, outcome: SeedOutcome) {
+    match outcome {
+        SeedOutcome::Created => report.created += 1,
+        SeedOutcome::Unchanged => report.unchanged += 1,
+        SeedOutcome::Kept => {
+            report.kept += 1;
+            kept.push(path);
+        }
+        SeedOutcome::Deleted => report.deleted += 1,
+    }
 }
 
 fn unavailable(text: impl Into<String>) -> StoreError {
@@ -164,7 +271,7 @@ impl PgFileStore {
     /// Open the files of one volume on the pool of an open store. The call makes the row of `volumes` when
     /// the volume has none (2.19). It fails with `Unavailable` when the database does not answer.
     pub async fn open(shared: &PgShared, settings: &PgFilesSettings) -> Result<PgFileStore, StoreError> {
-        if settings.history_keep == 0 || settings.history_keep > HISTORY_KEEP_MAX {
+        if !settings.read_only && (settings.history_keep == 0 || settings.history_keep > HISTORY_KEEP_MAX) {
             return Err(unavailable(format!(
                 "storage.volume.history_keep: expected 1 to {HISTORY_KEEP_MAX}, found {}",
                 settings.history_keep
@@ -176,9 +283,18 @@ impl PgFileStore {
             layout: settings.layout.clone(),
             limits: settings.limits,
             history_keep: settings.history_keep,
+            read_only: settings.read_only,
             excluded: settings.layout.excluded_dirs.iter().map(|d| d.as_str().to_string()).collect(),
             #[cfg(feature = "conformance")]
             fail_after_version: AtomicBool::new(false),
+            #[cfg(feature = "conformance")]
+            seed_stop_after: std::sync::atomic::AtomicU64::new(u64::MAX),
+            #[cfg(feature = "conformance")]
+            counts_reads: std::sync::atomic::AtomicU64::new(0),
+            #[cfg(feature = "conformance")]
+            hashed_rows: std::sync::atomic::AtomicU64::new(0),
+            #[cfg(feature = "conformance")]
+            seed_gate: std::sync::Mutex::new(None),
         };
         let mut conn = inner.shared.conn().await?;
         // One transaction under the barrier in exclusive mode: two instances with two volume ids cannot both
@@ -207,6 +323,38 @@ impl PgFileStore {
         self.inner.fail_after_version.store(true, Ordering::SeqCst);
     }
 
+    /// Make the next `seed_files` stop with a fault after it wrote `files` files. The files stay, as after a crash
+    /// (2.29). The fault happens one time. Only the contract suite calls it.
+    #[cfg(feature = "conformance")]
+    pub fn fail_next_seed_after(&self, files: u64) {
+        self.inner.seed_stop_after.store(files, Ordering::SeqCst);
+    }
+
+    /// The count of full reads of the counts of 2.30 that this store made. Only the contract suite calls it.
+    #[cfg(feature = "conformance")]
+    pub fn counts_reads(&self) -> u64 {
+        self.inner.counts_reads.load(Ordering::SeqCst)
+    }
+
+    /// The count of stored rows that the reads before a seed hashed in this store. A row of another length than the
+    /// file of the folder is not hashed. Only the contract suite calls it.
+    #[cfg(feature = "conformance")]
+    pub fn hashed_rows(&self) -> u64 {
+        self.inner.hashed_rows.load(Ordering::SeqCst)
+    }
+
+    /// Make the next `seed_files` stop after it wrote `files` files: it notifies `reached` and waits for `resume`.
+    /// The stop happens one time. Only the contract suite calls it.
+    #[cfg(feature = "conformance")]
+    pub fn gate_next_seed_after(
+        &self,
+        files: u64,
+        reached: Arc<tokio::sync::Notify>,
+        resume: Arc<tokio::sync::Notify>,
+    ) {
+        *self.inner.seed_gate.lock().expect("the gate lock") = Some(SeedGate { after: files, reached, resume });
+    }
+
     /// Write a list of files as versions of kind `import`, and each other file of the store as a version of
     /// kind `delete`, in one transaction (2.29). A path can break the name rule of 2.1: the store keeps such a
     /// file, and the model refuses it (2.7).
@@ -223,6 +371,11 @@ impl PgFileStore {
 }
 
 impl Inner {
+    /// The check that comes first in each method that writes a file (2.32): no connection, no lock.
+    fn deny_write(&self) -> Result<(), StoreError> {
+        if self.read_only { Err(StoreError::ReadOnly) } else { Ok(()) }
+    }
+
     fn max_depth(&self) -> usize {
         usize::try_from(self.limits.max_file_depth).unwrap_or(usize::MAX)
     }
@@ -330,6 +483,8 @@ impl Inner {
 
     /// Read the counts of 2.30 of the live files. The files of `excluded_dirs` are not files of the volume.
     async fn read_counts(&self, tx: &Transaction<'_>) -> Result<Counts, StoreError> {
+        #[cfg(feature = "conformance")]
+        self.counts_reads.fetch_add(1, Ordering::SeqCst);
         let sql = format!(
             "SELECT count(*)::bigint, COALESCE(sum(octet_length(bytes)), 0)::bigint, \
                     COALESCE(pg_catalog.array_agg(DISTINCT split_part(path, '/', $3::int)) \
@@ -374,6 +529,11 @@ impl Inner {
     /// Check the counts of 2.30 for a list of writes. Each entry is a path, the new size and the size of the
     /// live file that the write replaces. A path that has no live file adds a file.
     fn check_counts(&self, counts: &Counts, planned: &[(&RelPath, u64, Option<u64>)]) -> Result<(), StoreError> {
+        self.check_limits(&self.plan_counts(counts, planned))
+    }
+
+    /// The counts after the planned writes: a path with `Some(old)` replaces `old` bytes, a path with `None` is new.
+    fn plan_counts(&self, counts: &Counts, planned: &[(&RelPath, u64, Option<u64>)]) -> Counts {
         let mut c = Counts {
             files: counts.files,
             bytes: counts.bytes,
@@ -403,6 +563,11 @@ impl Inner {
                 }
             }
         }
+        c
+    }
+
+    /// Compare the counts with the limits of 2.30.
+    fn check_limits(&self, c: &Counts) -> Result<(), StoreError> {
         let limits = &self.limits;
         let over = |limit: &'static str, max: u64| Err(StoreError::LimitExceeded { limit, max });
         if c.files > u64::from(limits.max_volume_files) {
@@ -600,6 +765,7 @@ impl Inner {
     // The writes (2.12, 2.13, 2.14).
 
     async fn put(&self, path: &RelPath, bytes: &[u8], precondition: &Precondition) -> Result<Written, StoreError> {
+        self.deny_write()?;
         self.check_path(path)?;
         self.check_bytes(bytes)?;
         let mut conn = self.shared.conn().await?;
@@ -626,6 +792,7 @@ impl Inner {
     }
 
     async fn edit(&self, path: &RelPath, request: &EditRequest) -> Result<EditResult, StoreError> {
+        self.deny_write()?;
         self.check_path(path)?;
         let mut conn = self.shared.conn().await?;
         let tx = self.begin_write(&mut conn).await?;
@@ -663,6 +830,7 @@ impl Inner {
     }
 
     async fn create_files(&self, files: &[NewFileBytes]) -> Result<Vec<Written>, StoreError> {
+        self.deny_write()?;
         let mut names = BTreeSet::new();
         for file in files {
             self.check_path(&file.path)?;
@@ -712,6 +880,16 @@ impl Inner {
         items: Vec<Item>,
         create: bool,
     ) -> Result<Vec<u64>, StoreError> {
+        Ok(self.finish_marked(tx, items, create).await?.0)
+    }
+
+    /// `finish`, with the highest change number that the write took (0 when it took none).
+    async fn finish_marked(
+        &self,
+        tx: deadpool_postgres::Transaction<'_>,
+        items: Vec<Item>,
+        create: bool,
+    ) -> Result<(Vec<u64>, i64), StoreError> {
         let stop = self.take_fault();
         let result = self.write_items(&tx, &items, stop).await;
         match result {
@@ -732,12 +910,13 @@ impl Inner {
     /// versions above `history_keep` (2.15). It answers the number of the new version of each item.
     async fn write_items(
         &self,
-        tx: &Transaction<'_>,
+        tx: &PoolTx<'_>,
         items: &[Item],
         stop: bool,
-    ) -> Result<Option<Vec<u64>>, StoreError> {
+    ) -> Result<Option<(Vec<u64>, i64)>, StoreError> {
         let at = SystemTime::now();
         let mut numbers = Vec::with_capacity(items.len());
+        let mut mark = 0i64;
         let mut start = 0;
         while start < items.len() {
             let mut end = start;
@@ -750,29 +929,32 @@ impl Inner {
                 end += 1;
             }
             match self.write_chunk(tx, &items[start..end], at, stop).await? {
-                Some(chunk) => numbers.extend(chunk),
+                Some((chunk, taken)) => {
+                    numbers.extend(chunk);
+                    mark = mark.max(taken);
+                }
                 None => return Ok(None),
             }
             start = end;
         }
-        Ok(Some(numbers))
+        Ok(Some((numbers, mark)))
     }
 
     async fn write_chunk(
         &self,
-        tx: &Transaction<'_>,
+        tx: &PoolTx<'_>,
         chunk: &[Item],
         at: SystemTime,
         stop: bool,
-    ) -> Result<Option<Vec<u64>>, StoreError> {
+    ) -> Result<Option<(Vec<u64>, i64)>, StoreError> {
         let paths: Vec<&str> = chunk.iter().map(|i| i.path.as_str()).collect();
-        let heads = tx
-            .query(
-                "SELECT DISTINCT ON (path) path, version, etag FROM file_versions \
-                 WHERE volume = $1 AND path = ANY($2::text[]) ORDER BY path, version DESC",
-                &[&self.volume, &paths],
-            )
-            .await?;
+        let heads = cached_query(
+            tx,
+            "SELECT DISTINCT ON (path) path, version, etag FROM file_versions \
+             WHERE volume = $1 AND path = ANY($2::text[]) ORDER BY path, version DESC",
+            &[&self.volume, &paths],
+        )
+        .await?;
         let mut head: BTreeMap<String, (i64, Option<Vec<u8>>)> = BTreeMap::new();
         for row in &heads {
             head.insert(row.try_get(0)?, (row.try_get(1)?, row.try_get(2)?));
@@ -814,46 +996,286 @@ impl Inner {
             }
             numbers.push(to_u64(next));
         }
-        tx.execute(
-            "INSERT INTO file_versions (volume, path, version, kind, bytes, etag, saved_at) \
+        let versions_sql = "INSERT INTO file_versions (volume, path, version, kind, bytes, etag, saved_at) \
              SELECT $1, t.path, t.version, t.kind, t.bytes, t.etag, $7 \
              FROM ROWS FROM (pg_catalog.unnest($2::text[]), pg_catalog.unnest($3::bigint[]), pg_catalog.unnest($4::text[]), \
                              pg_catalog.unnest($5::bytea[]), pg_catalog.unnest($6::bytea[])) \
-                  AS t(path, version, kind, bytes, etag)",
-            &[&self.volume, &v_paths, &v_numbers, &v_kinds, &v_bytes, &v_etags, &at],
-        )
-        .await
-        .map_err(map_unique)?;
+                  AS t(path, version, kind, bytes, etag)";
+        let versions_stmt = tx.prepare_cached(versions_sql).await?;
+        let versions_args: Params<'_> = &[&self.volume, &v_paths, &v_numbers, &v_kinds, &v_bytes, &v_etags, &at];
         if stop {
+            tx.execute(&versions_stmt, versions_args).await.map_err(map_unique)?;
             return Ok(None);
         }
-        tx.execute(
-            "INSERT INTO files (volume, path, bytes, etag, version, change_seq, updated_at) \
+        let files_sql = "INSERT INTO files (volume, path, bytes, etag, version, change_seq, updated_at) \
              SELECT $1, t.path, t.bytes, t.etag, t.version, pg_catalog.nextval('pupitre.pupitre_change_seq'::regclass), $6 \
              FROM ROWS FROM (pg_catalog.unnest($2::text[]), pg_catalog.unnest($3::bytea[]), pg_catalog.unnest($4::bytea[]), \
                              pg_catalog.unnest($5::bigint[])) AS t(path, bytes, etag, version) \
              ORDER BY t.path \
              ON CONFLICT (volume, path) DO UPDATE SET bytes = EXCLUDED.bytes, etag = EXCLUDED.etag, \
-                 version = EXCLUDED.version, change_seq = EXCLUDED.change_seq, updated_at = EXCLUDED.updated_at",
-            &[&self.volume, &f_paths, &f_bytes, &f_etags, &f_numbers, &at],
-        )
-        .await
-        .map_err(map_unique)?;
+                 version = EXCLUDED.version, change_seq = EXCLUDED.change_seq, updated_at = EXCLUDED.updated_at \
+             RETURNING change_seq";
+        let files_stmt = tx.prepare_cached(files_sql).await?;
+        // The two statements go to the server together, after they are prepared. `biased` sends the versions first,
+        // so they run in this order. The first fault is the one to report.
+        let files_args: Params<'_> = &[&self.volume, &f_paths, &f_bytes, &f_etags, &f_numbers, &at];
+        let (versions, rows) =
+            tokio::join!(biased; tx.execute(&versions_stmt, versions_args), tx.query(&files_stmt, files_args));
+        versions.map_err(map_unique)?;
+        let mut mark = 0i64;
+        for row in rows.map_err(map_unique)? {
+            mark = mark.max(row.try_get::<_, i64>(0)?);
+        }
         if !p_paths.is_empty() {
-            tx.execute(
+            cached_execute(
+                tx,
                 "DELETE FROM file_versions v USING ROWS FROM (pg_catalog.unnest($2::text[]), pg_catalog.unnest($3::bigint[])) AS t(path, upto) \
                  WHERE v.volume = $1 AND v.path = t.path AND v.version <= t.upto",
                 &[&self.volume, &p_paths, &p_upto],
             )
             .await?;
         }
-        Ok(Some(numbers))
+        Ok(Some((numbers, mark)))
+    }
+
+    // -----------------------------------------------------------------------------------------
+    // The seed (2.29).
+
+    /// One transaction of the seed (2.29, steps 1 to 5): lock the volume and take the barrier in shared mode, look
+    /// for a version of the path, then check the limits and create the file, or count the held path.
+    ///
+    /// The seed keeps the counts of 2.30 and the highest change number that they hold (`state`). Under the lock of the
+    /// volume, no other writer is at work. So the counts are the counts of the table when the highest change number of
+    /// the table is the one that the seed holds. Each write of a file takes a new, higher change number, so any other
+    /// writer breaks the equality. Then the seed reads the counts again, in this transaction. Else it does not read
+    /// them, and the cost of a file does not grow with the count of the files that the store holds.
+    ///
+    /// The statements of steps 1 to 3 go to the server together, after they are prepared. The server runs them in the
+    /// order sent, so the locks come first, in the order of 2.19, and each read runs after them. This saves one round
+    /// trip for each statement.
+    async fn seed_one(
+        &self,
+        path: &RelPath,
+        bytes: &[u8],
+        state: &mut Option<SeedState>,
+    ) -> Result<SeedOutcome, StoreError> {
+        let mut conn = self.shared.conn().await?;
+        let tx = conn.transaction().await?;
+        let text = path.as_str();
+        // Prepare first: a prepare takes no lock and sends nothing that depends on the others. Then each statement
+        // is sent in the order of 2.19, whatever the state of the cache of the connection.
+        let lock_volume = tx.prepare_cached("SELECT 1 FROM volumes WHERE id = $1 FOR UPDATE").await?;
+        let lock_barrier = tx.prepare_cached("SELECT pg_advisory_xact_lock_shared($1)").await?;
+        let read_head = tx
+            .prepare_cached(
+                "SELECT kind FROM file_versions WHERE volume = $1 AND path = $2 ORDER BY version DESC LIMIT 1",
+            )
+            .await?;
+        let read_row = tx.prepare_cached("SELECT sha256(bytes) FROM files WHERE volume = $1 AND path = $2").await?;
+        // No filter on the volume: one database holds one volume (6.15), and the plain maximum is a read of the end
+        // of the index, also when the table has no statistics yet.
+        let read_mark = tx.prepare_cached("SELECT COALESCE(max(change_seq), 0)::bigint FROM files").await?;
+        // `biased` polls the futures in this order, and the first poll of each one writes its statement to the
+        // connection. So the volume lock goes first, then the barrier, then the three reads.
+        let volume_args: Params<'_> = &[&self.volume];
+        let barrier_args: Params<'_> = &[&BARRIER_LOCK];
+        let path_args: Params<'_> = &[&self.volume, &text];
+        let (volume, barrier, head, row, mark) = tokio::join!(
+            biased;
+            tx.query_opt(&lock_volume, volume_args),
+            tx.execute(&lock_barrier, barrier_args),
+            tx.query_opt(&read_head, path_args),
+            tx.query_opt(&read_row, path_args),
+            tx.query_one(&read_mark, &[]),
+        );
+        if volume?.is_none() {
+            return Err(StoreError::Corrupt("the row of the volume is missing in the table volumes".to_string()));
+        }
+        barrier?;
+        let kind: Option<String> = match head? {
+            Some(head) => Some(head.try_get(0)?),
+            None => None,
+        };
+        let held = match row? {
+            Some(row) => Held::of(kind, true, row.try_get(0)?),
+            None => Held::of(kind, false, None),
+        };
+        if let Some(outcome) = held.outcome(bytes) {
+            return Ok(outcome);
+        }
+        let mark: i64 = mark?.try_get(0)?;
+        let counts = match state.take() {
+            Some(held) if held.mark == mark => held.counts,
+            _ => self.read_counts(&tx).await?,
+        };
+        let planned = [(path, bytes.len() as u64, None)];
+        let after = self.plan_counts(&counts, &planned);
+        self.check_limits(&after)?;
+        self.check_hosts(path, bytes)?;
+        let item = Item {
+            path: path.as_str().to_string(),
+            new: Some(bytes.to_vec()),
+            kind: VersionKind::Create,
+            current: None,
+        };
+        let (_, written) = self.finish_marked(tx, vec![item], true).await?;
+        *state = Some(SeedState { counts: after, mark: written });
+        Ok(SeedOutcome::Created)
+    }
+
+    async fn seed_file(&self, path: &RelPath, bytes: &[u8]) -> Result<SeedOutcome, StoreError> {
+        self.deny_write()?;
+        self.check_path(path)?;
+        self.check_bytes(bytes)?;
+        self.seed_one(path, bytes, &mut None).await
+    }
+
+    /// Read, in one read transaction, the held state of each path and the counts of 2.30 of the live files.
+    async fn seed_preread(&self, paths: &[&str], lengths: &[i64]) -> Result<(Vec<Held>, SeedState), StoreError> {
+        let mut conn = self.shared.conn().await?;
+        let tx = conn
+            .build_transaction()
+            .isolation_level(tokio_postgres::IsolationLevel::RepeatableRead)
+            .read_only(true)
+            .start()
+            .await?;
+        let counts = self.read_counts(&tx).await?;
+        let mark: i64 =
+            tx.query_one("SELECT COALESCE(max(change_seq), 0)::bigint FROM files", &[]).await?.try_get(0)?;
+        let rows = tx
+            .query(
+                "SELECT p.path, \
+                        (SELECT v.kind FROM file_versions v WHERE v.volume = $1 AND v.path = p.path \
+                         ORDER BY v.version DESC LIMIT 1), \
+                        EXISTS (SELECT 1 FROM files f WHERE f.volume = $1 AND f.path = p.path), \
+                        (SELECT sha256(f.bytes) FROM files f \
+                         WHERE f.volume = $1 AND f.path = p.path AND octet_length(f.bytes) = p.len) \
+                 FROM ROWS FROM (pg_catalog.unnest($2::text[]), pg_catalog.unnest($3::bigint[])) \
+                      WITH ORDINALITY AS p(path, len, n) ORDER BY p.n",
+                &[&self.volume, &paths, &lengths],
+            )
+            .await?;
+        tx.commit().await?;
+        let mut held = Vec::with_capacity(rows.len());
+        for row in &rows {
+            let item = Held::of(row.try_get(1)?, row.try_get(2)?, row.try_get(3)?);
+            #[cfg(feature = "conformance")]
+            if matches!(item, Held::Stored(Some(_))) {
+                self.hashed_rows.fetch_add(1, Ordering::SeqCst);
+            }
+            held.push(item);
+        }
+        Ok((held, SeedState { counts, mark }))
+    }
+
+    #[cfg(feature = "conformance")]
+    fn take_seed_fault(&self, written: u64) -> bool {
+        let stop = self.seed_stop_after.load(std::sync::atomic::Ordering::SeqCst);
+        if stop != u64::MAX && written >= stop {
+            self.seed_stop_after.store(u64::MAX, std::sync::atomic::Ordering::SeqCst);
+            return true;
+        }
+        false
+    }
+
+    #[cfg(not(feature = "conformance"))]
+    fn take_seed_fault(&self, _written: u64) -> bool {
+        false
+    }
+
+    /// The stop of a test between two files of the seed.
+    #[cfg(feature = "conformance")]
+    async fn seed_gate_point(&self, written: u64) {
+        let gate = {
+            let mut slot = self.seed_gate.lock().expect("the gate lock");
+            if slot.as_ref().is_some_and(|g| written >= g.after) { slot.take() } else { None }
+        };
+        if let Some(gate) = gate {
+            gate.reached.notify_one();
+            gate.resume.notified().await;
+        }
+    }
+
+    #[cfg(not(feature = "conformance"))]
+    async fn seed_gate_point(&self, _written: u64) {}
+
+    async fn seed_files(&self, files: &[NewFileBytes]) -> Result<SeedReport, StoreError> {
+        self.deny_write()?;
+        let mut sorted: Vec<&NewFileBytes> = files.iter().collect();
+        sorted.sort_by(|a, b| a.path.as_str().as_bytes().cmp(b.path.as_str().as_bytes()));
+        for pair in sorted.windows(2) {
+            if pair[0].path == pair[1].path {
+                return Err(StoreError::InvalidFile(format!("the seed names the path {} two times", pair[0].path)));
+            }
+        }
+        for file in &sorted {
+            self.check_path(&file.path)?;
+            self.check_bytes(&file.bytes)?;
+        }
+        let mut report = SeedReport { files: sorted.len() as u64, ..SeedReport::default() };
+        if sorted.is_empty() {
+            return Ok(report);
+        }
+        let paths: Vec<&str> = sorted.iter().map(|f| f.path.as_str()).collect();
+        // The read hashes a stored row only when its length is the length of the file of the folder: another length
+        // means other bytes, so the hash of a large row costs nothing under `statement_timeout`.
+        let lengths: Vec<i64> = sorted.iter().map(|f| to_i64(f.bytes.len() as u64)).collect();
+        let (held, state) = self.seed_preread(&paths, &lengths).await?;
+        let counts = &state.counts;
+        let mut kept: Vec<&RelPath> = Vec::new();
+        let mut to_create: Vec<&NewFileBytes> = Vec::new();
+        for (file, held) in sorted.iter().zip(&held) {
+            match held.outcome(&file.bytes) {
+                None => to_create.push(file),
+                Some(outcome) => count(&mut report, &mut kept, &file.path, outcome),
+            }
+        }
+        // The pre-check of 2.29: when a file is new, the new files must fit in the limits of the files and the bytes.
+        if !to_create.is_empty() {
+            let m = to_create.len() as u64;
+            let t: u64 = to_create.iter().map(|f| f.bytes.len() as u64).sum();
+            if counts.files.saturating_add(m) > u64::from(self.limits.max_volume_files) {
+                return Err(StoreError::LimitExceeded {
+                    limit: "limits.max_volume_files",
+                    max: u64::from(self.limits.max_volume_files),
+                });
+            }
+            if counts.bytes.saturating_add(t) > self.limits.max_volume_bytes {
+                return Err(StoreError::LimitExceeded {
+                    limit: "limits.max_volume_bytes",
+                    max: self.limits.max_volume_bytes,
+                });
+            }
+        }
+        let mut state = Some(state);
+        for file in to_create {
+            if self.take_seed_fault(report.created) {
+                return Err(unavailable("a fault of the test stopped the seed"));
+            }
+            self.seed_gate_point(report.created).await;
+            let outcome = self.seed_one(&file.path, &file.bytes, &mut state).await?;
+            count(&mut report, &mut kept, &file.path, outcome);
+        }
+        kept.sort_by(|a, b| a.as_str().as_bytes().cmp(b.as_str().as_bytes()));
+        report.kept_paths = kept.into_iter().take(SEED_KEPT_PATHS_MAX).cloned().collect();
+        Ok(report)
+    }
+
+    async fn holds_no_file(&self) -> Result<bool, StoreError> {
+        let conn = self.shared.conn().await?;
+        // A deleted file has a row with no bytes. It is no file (2.32).
+        let row = conn
+            .query_one("SELECT EXISTS (SELECT 1 FROM files WHERE volume = $1 AND bytes IS NOT NULL)", &[&self.volume])
+            .await?;
+        let any: bool = row.try_get(0)?;
+        Ok(!any)
     }
 
     // -----------------------------------------------------------------------------------------
     // Import and export (2.29).
 
     async fn import_raw(&self, files: &[RawFile]) -> Result<ImportReport, StoreError> {
+        self.deny_write()?;
         let limits = &self.limits;
         if files.len() as u64 > u64::from(limits.max_volume_files) {
             return Err(StoreError::LimitExceeded {
@@ -1055,5 +1477,17 @@ impl FileStore for PgFileStore {
                 Ok(StoredFile { path, etag: Etag::of(&f.bytes), bytes: f.bytes, version })
             })
             .collect()
+    }
+
+    async fn seed_file(&self, path: &RelPath, bytes: &[u8]) -> Result<SeedOutcome, StoreError> {
+        self.inner.seed_file(path, bytes).await
+    }
+
+    async fn seed_files(&self, files: &[NewFileBytes]) -> Result<SeedReport, StoreError> {
+        self.inner.seed_files(files).await
+    }
+
+    async fn holds_no_file(&self) -> Result<bool, StoreError> {
+        self.inner.holds_no_file().await
     }
 }

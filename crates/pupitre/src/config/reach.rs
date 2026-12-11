@@ -3,7 +3,8 @@
 //!
 //! C6 compares the paths that the sandbox must keep apart. Stage 3 compares the paths as the file writes them. The start
 //! check of [`check`] resolves each path with `realpath` first, so a symbolic link cannot hide an overlap. It runs on
-//! each instance with `runner.enabled = true`, before any port opens. Both use the same rules: [`c6_errors`].
+//! each instance, before any port opens. An instance with `runner.enabled = false` has the data folder, the SQLite file
+//! of the profile `volume` and the files only. Both use the same rules: [`c6_errors`].
 
 use std::path::{Path, PathBuf};
 
@@ -11,6 +12,21 @@ use hclconf::ConfigError;
 use hclconf::value::json_string;
 
 use super::{HIDDEN_VALUE, LoadedConfig, StorageBackend};
+use crate::seed::path_string;
+
+/// The key of an error about the configuration file. The file has no key, so the error names it by this text.
+const CONFIG_FILE_KEY: &str = "config file";
+
+/// The keys with a value that names a file or a program that the server or the runner reads or starts. The value of
+/// each key is a path, not a `_file` form. None of these paths is equal to or inside the data folder (6.16, C6).
+pub(super) const NAMED_FILE_KEYS: [&str; 6] = [
+    "storage.postgres.ca_file",
+    "access.pdp.ca_file",
+    "telemetry.ca_file",
+    "runner.known_hosts_file",
+    "runner.ansible_playbook",
+    "runner.ansible_python",
+];
 
 /// The folders that a path of `runner.sandbox_read_paths` never names: each phase of the child would read them whole
 /// (6.16, C6).
@@ -49,7 +65,7 @@ pub(super) struct ListItem {
     pub line: Option<u32>,
 }
 
-/// The configuration file or the path of a `_file` value.
+/// The configuration file, the path of a `_file` value, or the path that a key of [`NAMED_FILE_KEYS`] holds.
 pub(super) struct FileItem {
     /// The text of the error: `the configuration file` or the key in back quotes.
     pub what: String,
@@ -59,21 +75,33 @@ pub(super) struct FileItem {
     pub secret: bool,
 }
 
+impl FileItem {
+    /// The key of an error about this item: the key in back quotes, or `config file` for the configuration file.
+    fn key(&self) -> &str {
+        if self.what.starts_with('`') { self.what.trim_matches('`') } else { CONFIG_FILE_KEY }
+    }
+}
+
 /// The input of C6.
 pub(super) struct C6 {
-    /// `storage.volume.path`, `storage.sqlite.path`, `runner.work_dir` and `runner.secrets_dir`.
+    /// `storage.volume.path` (`storage.postgres.seed_path` in the profile `postgres`), `storage.sqlite.path`,
+    /// `runner.work_dir` and `runner.secrets_dir`.
     pub first: Vec<PathItem>,
     pub lists: Vec<ListItem>,
+    /// The configuration file and each `_file` path.
     pub files: Vec<FileItem>,
+    /// The paths of the keys of [`NAMED_FILE_KEYS`]. Only the rule of the data folder reads them: a Python
+    /// environment of the list `runner.sandbox_read_paths` holds `runner.ansible_python` by design.
+    pub named: Vec<FileItem>,
     /// The fixed paths of the sandbox (4.20, 4.22). Empty when the instance has no runner.
     pub fixed: Vec<String>,
 }
 
 fn named(shown: &str, value: &str) -> String {
     if shown == value {
-        json_string(shown)
+        path_string(shown)
     } else {
-        format!("{} (resolved to {})", json_string(shown), json_string(value))
+        format!("{} (resolved to {})", path_string(shown), path_string(value))
     }
 }
 
@@ -90,7 +118,7 @@ pub(super) fn c6_errors(input: &C6) -> Vec<ConfigError> {
                         "expected a path that does not overlap {}, found {} ({place} {} of {})",
                         a.key,
                         named(&b.shown, &b.value),
-                        json_string(&a.value),
+                        path_string(&a.value),
                         a.key
                     ),
                     b.line,
@@ -109,7 +137,7 @@ pub(super) fn c6_errors(input: &C6) -> Vec<ConfigError> {
                             "expected a path that does not overlap {}, found {} ({place} {})",
                             a.key,
                             named(shown, value),
-                            json_string(&a.value)
+                            path_string(&a.value)
                         ),
                         list.line,
                     ));
@@ -144,11 +172,32 @@ pub(super) fn c6_errors(input: &C6) -> Vec<ConfigError> {
                             file.what,
                             named(shown, value),
                             named(&file.shown, &file.value),
-                            json_string(value)
+                            path_string(value)
                         ),
                         list.line,
                     ));
                 }
+            }
+        }
+    }
+    // The configuration file and each `_file` path against the data folder: the seed folder in the profile `postgres`,
+    // `storage.volume.path` in the profile `volume`. A file inside the folder would become a file of the store.
+    if let Some(data) =
+        input.first.iter().find(|a| a.key == "storage.postgres.seed_path" || a.key == "storage.volume.path")
+    {
+        for file in input.files.iter().chain(&input.named) {
+            if let Some(place @ ("equal to" | "inside")) = overlap(&file.value, &data.value) {
+                errors.push(ConfigError::new(
+                    file.key(),
+                    format!(
+                        "expected the path of {} not to be equal to or inside {}, found {} ({place} {})",
+                        file.what,
+                        data.key,
+                        named(&file.shown, &file.value),
+                        path_string(&data.value)
+                    ),
+                    None,
+                ));
             }
         }
     }
@@ -160,9 +209,9 @@ pub(super) fn c6_errors(input: &C6) -> Vec<ConfigError> {
                     a.display.clone(),
                     format!(
                         "expected a path that does not overlap the fixed path {} of the sandbox (4.20), found {} ({place} {})",
-                        json_string(fixed),
+                        path_string(fixed),
                         named(&a.shown, &a.value),
-                        json_string(fixed)
+                        path_string(fixed)
                     ),
                     a.line,
                 ));
@@ -170,15 +219,14 @@ pub(super) fn c6_errors(input: &C6) -> Vec<ConfigError> {
         }
         for file in input.files.iter().filter(|f| f.secret || f.what == "the configuration file") {
             if let Some(place) = overlap(&file.value, fixed) {
-                let key = if file.what.starts_with('`') { file.what.trim_matches('`') } else { "" };
                 errors.push(ConfigError::new(
-                    key,
+                    file.key(),
                     format!(
                         "expected the path of {} not to overlap the fixed path {} of the sandbox (4.20), found {} ({place} {})",
                         file.what,
-                        json_string(fixed),
+                        path_string(fixed),
                         named(&file.shown, &file.value),
-                        json_string(fixed)
+                        path_string(fixed)
                     ),
                     None,
                 ));
@@ -214,11 +262,12 @@ fn resolved(path: &Path) -> (String, String) {
     (path.display().to_string(), resolve(path).display().to_string())
 }
 
-/// The start check of C6 after `realpath` (6.15, 4.20, 7.2 rule 6). It runs on an instance with
-/// `runner.enabled = true`. The paths are the four paths, the two lists, the configuration file, the `_file` paths
-/// and the fixed paths of the sandbox (`fixed`, from `child::sandbox::fixed_paths`). A path that does not exist
-/// is resolved as far as it exists. The error names the key, the path and the other path. An instance with
-/// `runner.enabled = false` has no check of the paths. The check of the name lookup (6.15, 4.20) is
+/// The start check of C6 after `realpath` (6.15, 4.20, 7.2 rule 6). The paths are the four paths, the two lists, the
+/// configuration file, the `_file` paths, the paths of [`NAMED_FILE_KEYS`] and the fixed paths of the sandbox (`fixed`, from
+/// `child::sandbox::fixed_paths`). A path that does not exist is resolved as far as it exists. The error names the
+/// key, the path and the other path. An instance with `runner.enabled = false` has the data folder (the seed folder or
+/// `storage.volume.path`), `storage.sqlite.path`, the configuration file and the `_file` paths only: they must not overlap. The check of the
+/// name lookup (6.15, 4.20) is
 /// [`check_name_sources_of_system`]: it runs on each instance and is not part of this function.
 pub fn check(loaded: &LoadedConfig, fixed: &[PathBuf]) -> Result<(), Vec<ConfigError>> {
     match check_paths(loaded, fixed) {
@@ -229,29 +278,43 @@ pub fn check(loaded: &LoadedConfig, fixed: &[PathBuf]) -> Result<(), Vec<ConfigE
 
 fn check_paths(loaded: &LoadedConfig, fixed: &[PathBuf]) -> Result<(), Vec<ConfigError>> {
     let config = &loaded.config;
-    let Some(runner) = config.runner.enabled() else { return Ok(()) };
+    let runner = config.runner.enabled();
     let mut first: Vec<PathItem> = Vec::new();
     let mut push = |key: &'static str, display: String, path: &Path| {
         let (shown, value) = resolved(path);
         first.push(PathItem { key, display, shown, value, line: None });
     };
-    if let StorageBackend::Volume(v) = &config.storage.backend {
-        push("storage.volume.path", format!("storage.volume {}.path", json_string(&config.storage.volume.id)), &v.path);
-        push("storage.sqlite.path", "storage.sqlite.path".to_string(), &v.sqlite_path);
+    match &config.storage.backend {
+        StorageBackend::Volume(v) => {
+            push(
+                "storage.volume.path",
+                format!("storage.volume {}.path", json_string(&config.storage.volume.id)),
+                &v.path,
+            );
+            // The SQLite file is outside the volume with or without the runner (2.18).
+            push("storage.sqlite.path", "storage.sqlite.path".to_string(), &v.sqlite_path);
+        }
+        // The seed folder takes the place of the volume folder (6.16).
+        StorageBackend::Postgres(p) => {
+            if let Some(seed) = &p.seed_path {
+                push("storage.postgres.seed_path", "storage.postgres.seed_path".to_string(), seed);
+            }
+        }
     }
-    push("runner.work_dir", "runner.work_dir".to_string(), &runner.instance.work_dir);
-    if let Some(node) = &runner.node {
-        push("runner.secrets_dir", "runner.secrets_dir".to_string(), &node.secrets_dir);
+    let mut lists = Vec::new();
+    if let Some(runner) = runner {
+        push("runner.work_dir", "runner.work_dir".to_string(), &runner.instance.work_dir);
+        if let Some(node) = &runner.node {
+            push("runner.secrets_dir", "runner.secrets_dir".to_string(), &node.secrets_dir);
+        }
+        let list = |key: &'static str, items: &[PathBuf]| ListItem {
+            key,
+            items: items.iter().map(|p| resolved(p)).collect(),
+            line: None,
+        };
+        lists.push(list("runner.sandbox_read_paths", &runner.instance.sandbox_read_paths));
+        lists.push(list("runner.collections_paths", &runner.instance.collections_paths));
     }
-    let list = |key: &'static str, items: &[PathBuf]| ListItem {
-        key,
-        items: items.iter().map(|p| resolved(p)).collect(),
-        line: None,
-    };
-    let lists = vec![
-        list("runner.sandbox_read_paths", &runner.instance.sandbox_read_paths),
-        list("runner.collections_paths", &runner.instance.collections_paths),
-    ];
     let (shown, value) = resolved(&loaded.config_file);
     let mut files = vec![FileItem { what: "the configuration file".to_string(), shown, value, secret: false }];
     for entry in &loaded.effective {
@@ -265,8 +328,21 @@ fn check_paths(loaded: &LoadedConfig, fixed: &[PathBuf]) -> Result<(), Vec<Confi
             });
         }
     }
-    let fixed: Vec<String> = fixed.iter().map(|p| resolve(p).display().to_string()).collect();
-    let errors = c6_errors(&C6 { first, lists, files, fixed });
+    // The paths of the keys that name a file or a program. The effective configuration holds each value as a JSON
+    // string; a key that is absent or has a value that the mode did not read has no usable entry.
+    let mut named = Vec::new();
+    for entry in &loaded.effective {
+        if NAMED_FILE_KEYS.contains(&entry.key.as_str())
+            && let Ok(path) = serde_json::from_str::<String>(&entry.value)
+        {
+            let (shown, value) = resolved(Path::new(&path));
+            named.push(FileItem { what: format!("`{}`", entry.key), shown, value, secret: false });
+        }
+    }
+    // The fixed paths of the sandbox apply to an instance with a runner only.
+    let fixed: Vec<String> =
+        if runner.is_some() { fixed.iter().map(|p| resolve(p).display().to_string()).collect() } else { Vec::new() };
+    let errors = c6_errors(&C6 { first, lists, files, named, fixed });
     if errors.is_empty() { Ok(()) } else { Err(errors) }
 }
 

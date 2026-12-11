@@ -441,3 +441,27 @@ test("p12_3_with_no_inv_and_no_pb_the_page_selects_the_first_of_each_in_tree_ord
   assert.deepEqual(S.fillPair({ inv: "staging", pb: null }, tree), { pb: "playbooks/site.yml" });
   assert.deepEqual(S.fillPair({ inv: "staging", pb: "b.yml" }, tree), {});
 });
+
+// --- the read-only store (12.3) ----------------------------------------------------------------------------------------------------
+
+test("p12_3_with_a_read_only_store_the_parameter_edit_is_valid_and_has_no_effect", () => {
+  const ro = { runnerEnabled: true, readOnly: true };
+  const s = ok("inv=p&pb=a.yml&tab=details&file=a.yml&edit=1", ro);
+  assert.equal(s.edit, false);
+  assert.equal(s.tab, "details");
+  assert.equal(S.buildQuery(s, ro), "inv=p&pb=a.yml&tab=details&file=a.yml");
+  assert.equal(ok("edit=1", ro).tab, "details");
+  assert.equal(ok("inv=p&pb=a.yml&tab=details&edit=1").edit, true, "a writable store keeps edit");
+  assert.match(bad("inv=p&pb=a.yml&tab=hosts&edit=1", ro), /does not go/, "the other rules of the address still hold");
+});
+
+test("p12_3_with_a_read_only_store_the_state_never_turns_edit_on", () => {
+  fresh("?inv=p&pb=a.yml&tab=details&file=a.yml&edit=1", { runnerEnabled: true, readOnly: true });
+  assert.equal(S.getState().edit, false);
+  const s = S.setState({ edit: true });
+  assert.equal(s.edit, false);
+  assert.equal(S.getState().edit, false);
+  assert.doesNotMatch(S.stateHref({ edit: true }), /edit=/);
+  fresh("?inv=p&pb=a.yml&tab=details&file=a.yml", { runnerEnabled: true });
+  assert.equal(S.setState({ edit: true }).edit, true, "a writable store turns edit on");
+});

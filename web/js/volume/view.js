@@ -3,6 +3,7 @@
 import { clear, el } from "../kit.js";
 import { reportError } from "../errors.js";
 import { getTree, onTree, refreshTree } from "../selector/tree.js";
+import { readOnly } from "../session.js";
 import { getState, setState, stateHref } from "../state.js";
 import { detailsPatch, refusedText, volumeFacts } from "./model.js";
 
@@ -27,9 +28,10 @@ function section(title, count) {
 }
 
 function factsTable(tree) {
+  const readOnlyStore = readOnly();
   const table = el("div", "v19-tb", { role: "table", "aria-label": "Volume" });
   table.style.setProperty("--cols", "200px minmax(0,1fr)");
-  for (const fact of volumeFacts(tree)) {
+  for (const fact of volumeFacts(tree, readOnlyStore)) {
     table.appendChild(
       el("div", "v19-tb__r", { role: "row" }, el("div", "v19-tb__c muted", { role: "rowheader" }, fact.label), el("div", "v19-tb__c mono", { role: "cell", "data-fact": fact.label }, fact.value)),
     );

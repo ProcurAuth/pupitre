@@ -27,9 +27,9 @@ pub use hclconf::{ConfigError, Secret};
 
 pub use keys::{SCHEMA, Scope, scope_of};
 pub use model::{
-    AccessConfig, AuthzenConfig, Config, LimitsConfig, LogLevel, PlaybooksConfig, PostgresConfig, PostgresTls,
-    RunnerConfig, RunnerEnabled, RunnerInstance, RunnerNode, ServerConfig, StorageBackend, StorageConfig,
-    StorageProfile, TelemetryConfig, VolumeBackend, VolumeConfig,
+    AccessConfig, AuthzenConfig, CheckFilesConfig, CheckFilesTarget, Config, LimitsConfig, LogLevel, PlaybooksConfig,
+    PostgresConfig, PostgresTls, RunnerConfig, RunnerEnabled, RunnerInstance, RunnerNode, ServerConfig, StorageBackend,
+    StorageConfig, StorageProfile, TelemetryConfig, VolumeBackend, VolumeConfig,
 };
 pub use render::{ReferenceFormat, render_print_config, render_reference};
 pub use url::HttpUrl;
@@ -51,12 +51,13 @@ pub struct EffectiveEntry {
     /// The value in the form of `print-config`; `<hidden>` for a secret, `<not read>` for a
     /// value that the read mode did not read.
     pub value: String,
-    /// The source: `file`, `env:VAR`, `file:/path` or `default`. The line `storage.profile` has
-    /// the source `derived`.
+    /// The source: `file`, `env:VAR`, `file:/path` or `default`. The lines `storage.profile` and
+    /// the derived `storage.postgres.server_name` have the source `derived`.
     pub source: String,
 }
 
-/// The source of the line `storage.profile` (6.22).
+/// The source of the lines that Pupitre derives and that have no source in the file: `storage.profile`, and
+/// `storage.postgres.server_name` when the key is absent (6.22).
 pub const DERIVED_SOURCE: &str = "derived";
 
 /// Which `_env` and `_file` values a load reads (6.20).
@@ -66,6 +67,8 @@ pub enum ReadMode {
     All,
     /// The values of the block `storage` only. The mode of `import-volume` and `export-volume`.
     Storage,
+    /// No value. The mode of `check-files`.
+    None,
 }
 
 impl ReadMode {
@@ -73,6 +76,7 @@ impl ReadMode {
         match self {
             ReadMode::All => hclconf::ReadMode::All,
             ReadMode::Storage => hclconf::ReadMode::Blocks(&["storage"]),
+            ReadMode::None => hclconf::ReadMode::None,
         }
     }
 }
@@ -98,6 +102,20 @@ pub struct LoadedStorage {
     pub storage: StorageConfig,
     /// The typed block `limits`. Its keys have no `_env` and no `_file` form, so the mode reads them.
     pub limits: LimitsConfig,
+    /// The warnings of 6.17.
+    pub warnings: Vec<Warning>,
+    /// The effective configuration. A value that the mode does not read shows as `<not read>`.
+    pub effective: Vec<EffectiveEntry>,
+    /// The path of the configuration file, as the command line gave it.
+    pub config_file: PathBuf,
+}
+
+/// The result of a load in the mode None (6.20), for `check-files` (6.33). The mode reads no `_env` value and no
+/// `_file` value.
+#[derive(Debug, Clone)]
+pub struct LoadedCheckFiles {
+    /// The typed part that `check-files` reads: the layout, the folder, the limits and the lists of the playbooks.
+    pub config: CheckFilesConfig,
     /// The warnings of 6.17.
     pub warnings: Vec<Warning>,
     /// The effective configuration. A value that the mode does not read shows as `<not read>`.
@@ -184,7 +202,8 @@ struct Staged {
 fn run_stages(path: &Path, env: &CapturedEnvironment, mode: ReadMode) -> Result<Staged, Vec<ConfigError>> {
     let checked = hclconf::check_file_with(path, &keys::SCHEMA, env, mode.engine())?;
     let view = View { checked: &checked };
-    let stage2 = checks::stage2(&view)?;
+    // The mode None skips the check of each CA file (6.33).
+    let stage2 = checks::stage2(&view, mode != ReadMode::None)?;
     let found = contradictions::contradictions(&view, path);
     if !found.is_empty() {
         return Err(hclconf::error::limit_errors(found));
@@ -216,6 +235,23 @@ pub fn load_storage(path: &Path, env: &CapturedEnvironment) -> Result<LoadedStor
     Ok(LoadedStorage {
         storage,
         limits,
+        warnings: contradictions::warnings(&view),
+        effective: effective_entries(&view),
+        config_file: path.to_path_buf(),
+    })
+}
+
+/// Like `load`, in the read mode None (6.20): it reads no `_env` value and no `_file` value, and it skips the check of
+/// each CA file. `check-files` calls it (6.33). The three stages run on the complete file (6.21). The result is the
+/// typed part that the command reads: it has no secret, no user and no CA bytes. The load reads no environment
+/// variable, so the function takes no environment.
+pub fn load_for_check_files(path: &Path) -> Result<LoadedCheckFiles, Vec<ConfigError>> {
+    let env = CapturedEnvironment::default();
+    let staged = run_stages(path, &env, ReadMode::None)?;
+    let view = View { checked: &staged.checked };
+    let config = build::build_check_files(&view)?;
+    Ok(LoadedCheckFiles {
+        config,
         warnings: contradictions::warnings(&view),
         effective: effective_entries(&view),
         config_file: path.to_path_buf(),
@@ -299,6 +335,20 @@ fn effective_entries(v: &View<'_>) -> Vec<EffectiveEntry> {
             },
         ));
     }
+    // With `verify-full` and no `server_name`, the host gives the name (6.22).
+    if v.key("storage.postgres.server_name").is_none()
+        && v.text("storage.postgres.tls_mode") == Some("verify-full")
+        && let Some(host) = v.text("storage.postgres.host")
+    {
+        entries.push((
+            index("storage.postgres.server_name"),
+            EffectiveEntry {
+                key: "storage.postgres.server_name".to_string(),
+                value: hclconf::value::json_string(host),
+                source: DERIVED_SOURCE.to_string(),
+            },
+        ));
+    }
     // The line `storage.profile` comes before the first key of the block `storage` (6.22).
     let profile = if v.has_block("storage.sqlite") {
         Some("volume")
@@ -332,3 +382,5 @@ mod tests_keys;
 mod tests_reach;
 #[cfg(test)]
 mod tests_spec;
+#[cfg(test)]
+mod tests_storage;

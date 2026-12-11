@@ -207,3 +207,19 @@ fn p5_3_a_text_answer_has_a_content_type_headers_and_a_body() {
         assert_eq!(members, BTreeSet::from(["body", "content_type", "headers"]), "{file}");
     }
 }
+
+#[test]
+fn p5_4_the_example_of_the_read_only_store_is_the_body_of_the_code() {
+    use pupitre::server::error::{ApiError, Code};
+    let entry = index().into_iter().find(|e| e["file"] == "error-read-only-store.json").unwrap();
+    assert_eq!((entry["status"].as_u64(), entry["kind"].as_str()), (Some(403), Some("error")));
+    let example: serde_json::Value = serde_json::from_str(&read("error-read-only-store.json")).unwrap();
+    let body: serde_json::Value = serde_json::from_slice(&ApiError::new(Code::ReadOnlyStore).body()).unwrap();
+    assert_eq!(example, body);
+    // The row of 5.4 and the routes of 5.7 name the code.
+    assert!(API.contains("| 403 | `read_only_store` |"));
+    for label in ["PUT /api/files", "PATCH /api/files", "POST /api/files"] {
+        let row = API.lines().find(|l| l.starts_with(&format!("| `{label}`"))).unwrap();
+        assert!(row.contains("`read_only_store`"), "{label}");
+    }
+}

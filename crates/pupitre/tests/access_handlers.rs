@@ -76,6 +76,7 @@ fn state(mode: ModeSettings, access: AnyAccess) -> (tempfile::TempDir, State) {
         layout,
         limits: LIMITS,
         history_keep: 10,
+        read_only: false,
     })
     .unwrap();
     let runs = SqliteRunStore::open(&SqliteSettings {
@@ -102,11 +103,12 @@ fn state(mode: ModeSettings, access: AnyAccess) -> (tempfile::TempDir, State) {
         body_read_timeout: std::time::Duration::from_secs(10),
         shutdown_grace: std::time::Duration::from_secs(1),
         profile: StorageProfile::Volume,
+        read_only: false,
         volume: VolumeFacts {
             id: "main".to_owned(),
             path: None,
             rescan_interval_s: None,
-            history_keep: 10,
+            history_keep: Some(10),
             inventories_dir: "inventories".to_owned(),
             playbooks_dir: "playbooks".to_owned(),
         },
@@ -225,7 +227,7 @@ async fn p3_12_the_document_follows_runner_enabled_and_server_key_store() {
     // `runner.server_key_store = false`.
     assert_eq!(names(DocumentFacts { server_key_store: false, ..FULL }).await, &all[..4]);
     // `runner.enabled = false`.
-    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 };
+    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false };
     assert_eq!(names(off).await, &all[..2]);
 }
 
@@ -255,7 +257,7 @@ async fn p3_16_the_route_gives_404_in_the_mode_open_and_maps_the_errors_in_the_m
     let subject = Subject::parse("alice").unwrap();
     // The mode `open`.
     let open = AnyAccess::Open(OpenAccess);
-    let error = resources_answer(&open, &ModeSettings::Open, (true, true), &subject, "type=volume", &tree, &key)
+    let error = resources_answer(&open, &ModeSettings::Open, (true, true, false), &subject, "type=volume", &tree, &key)
         .await
         .unwrap_err();
     assert_eq!(error.code, Code::NotFound);
@@ -263,17 +265,17 @@ async fn p3_16_the_route_gives_404_in_the_mode_open_and_maps_the_errors_in_the_m
     let pdp = FakePdp::start(|_| Answer::yes());
     let access = authzen(&pdp, FULL);
     let mode = authzen_mode();
-    let ok = resources_answer(&access, &mode, (true, true), &subject, "type=volume", &tree, &key).await.unwrap();
+    let ok = resources_answer(&access, &mode, (true, true, false), &subject, "type=volume", &tree, &key).await.unwrap();
     assert_eq!(ok.status(), StatusCode::OK);
     assert_eq!(ok.headers()[CACHE_CONTROL], "no-store");
     let body = body_of(ok).await;
     assert_eq!(&body[..], br#"{"items":[{"has_children":true,"id":"main","label":"main"}],"next":null}"#);
     // A query that is not valid: `400 invalid_options_request`.
-    let bad = resources_answer(&access, &mode, (true, true), &subject, "type=nothing", &tree, &key).await;
+    let bad = resources_answer(&access, &mode, (true, true, false), &subject, "type=nothing", &tree, &key).await;
     assert_eq!(bad.unwrap_err().code, Code::InvalidOptionsRequest);
     // A PDP that fails: `503 pdp_unavailable`, never an empty list.
     pdp.set_mode(Mode::Status(500));
-    let down = resources_answer(&access, &mode, (true, true), &subject, "type=volume", &tree, &key).await;
+    let down = resources_answer(&access, &mode, (true, true, false), &subject, "type=volume", &tree, &key).await;
     assert_eq!(down.unwrap_err().code, Code::PdpUnavailable);
 }
 

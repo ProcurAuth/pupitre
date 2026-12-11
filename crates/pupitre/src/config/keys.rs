@@ -12,7 +12,6 @@ use hclconf::{BlockDesc, Forms, KeyDesc, Kind, Ref, Schema, Term, TextRule};
 const AUTHZEN: &[Term] = &[Term { key: "access.mode", equals: "authzen" }];
 const TELEMETRY_ON: &[Term] = &[Term { key: "telemetry.enabled", equals: "true" }];
 const PLAIN_HTTP_OFF: &[Term] = &[Term { key: "access.pdp.plain_http", equals: "false" }];
-const SSL_FULL: &[Term] = &[Term { key: "storage.postgres.sslmode", equals: "verify-full" }];
 const RUNNER_ON: &[Term] = &[Term { key: "runner.enabled", equals: "true" }];
 const RUNNER_NODE: &[Term] =
     &[Term { key: "runner.enabled", equals: "true" }, Term { key: "runner.execute", equals: "true" }];
@@ -93,7 +92,7 @@ const fn profile_postgres(key: KeyDesc) -> KeyDesc {
 }
 
 /// The blocks, in table order. A parent comes before its children.
-static BLOCKS: [BlockDesc; 15] = [
+static BLOCKS: [BlockDesc; 14] = [
     BlockDesc::new(
         "server",
         "server",
@@ -104,7 +103,7 @@ static BLOCKS: [BlockDesc; 15] = [
     BlockDesc::new(
         "storage",
         "storage",
-        "The profile and the secret key of the store (6.10). The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`.",
+        "The profile, the secret key and the write mode of the store (6.10). The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`. No key of this block has a default.",
     ),
     BlockDesc::new(
         "storage.volume",
@@ -125,12 +124,6 @@ static BLOCKS: [BlockDesc; 15] = [
         "The connection to PostgreSQL. It gives the profile `postgres` (2.19).",
     )
     .manual("the profile is `postgres`", "the block `storage.sqlite` is present"),
-    BlockDesc::new(
-        "storage.postgres.tls",
-        "storage.postgres.tls",
-        "The TLS settings of the connection to PostgreSQL (2.19).",
-    )
-    .when(SSL_FULL),
     BlockDesc::new("access", "access", "The access mode (section 3)."),
     BlockDesc::new("access.identity", "access.identity", "The identity token of the edge (3.4).").when(AUTHZEN),
     BlockDesc::new("access.pdp", "access.pdp", "The link to the policy decision point (3.5).").when(AUTHZEN),
@@ -156,7 +149,7 @@ static BLOCKS: [BlockDesc; 15] = [
 ];
 
 /// The keys, in table order.
-static KEYS: [KeyDesc; 117] = [
+static KEYS: [KeyDesc; 119] = [
     // 6.8 The block `server`
     KeyDesc::new("server.listen", Kind::SocketAddr, "The main listener (5.1). The value is an IP address and a port in canonical form.")
         .refs(Ref::Str("127.0.0.1:8080"), Ref::Str("0.0.0.0:8080")),
@@ -239,14 +232,18 @@ static KEYS: [KeyDesc; 117] = [
     KeyDesc::new("storage.secret_key", text(64, 64, TextRule::NoControl), "The secret key of the store (2.27): 64 lower-case hexadecimal characters. All instances of one store have the same key.")
         .secret()
         .both(Ref::File("/run/secrets/pupitre/store-key")),
+    KeyDesc::new(
+        "storage.read_only",
+        Kind::Bool,
+        "The value `true` makes the store accept no write of a file (2.32). The value `false` makes the store accept them. The keys `storage.volume.history_keep` and `storage.postgres.seed_path` depend on it (C17, C18).",
+    )
+    .both(Ref::Bool(false)),
     profile_volume(KeyDesc::new("storage.volume.path", PATH, "The folder of the volume (2.16)."))
         .refs(Ref::Str("/srv/ansible"), Ref::Absent)
         .doc_ref(Ref::Str("/srv/ansible")),
-    dflt_profile(
-        KeyDesc::new("storage.volume.rescan_interval", secs(1, 3600), "The period of the rescan for external changes (2.17). The default is `5s`."),
-        Ref::Str("5s"),
-        true,
-    ),
+    profile_volume(KeyDesc::new("storage.volume.rescan_interval", secs(1, 3600), "The period of the rescan for external changes (2.17)."))
+        .refs(Ref::Str("5s"), Ref::Absent)
+        .doc_ref(Ref::Str("5s")),
     KeyDesc::new("storage.volume.inventories_dir", text(1, 4096, TextRule::NoControl), "The relative path of the folder of the inventories (2.2, 6.6).").both(Ref::Str("inventories")),
     KeyDesc::new("storage.volume.playbooks_dir", text(1, 4096, TextRule::NoControl), "The relative path of the folder of the playbooks (2.2, 6.6).").both(Ref::Str("playbooks")),
     KeyDesc::new(
@@ -255,18 +252,15 @@ static KEYS: [KeyDesc; 117] = [
         "A list of 0 to 16 relative paths, each one time. Pupitre never reads, lists or copies them (2.2, 2.7). The list `[]` is permitted.",
     )
     .both(Ref::StrList(&["secrets"])),
-    dflt(
-        KeyDesc::new("storage.volume.history_keep", int(1, 10_000), "The versions that Pupitre keeps for each file (2.15). The default is 100."),
-        Ref::Int(100),
-    ),
+    KeyDesc::new("storage.volume.history_keep", int(1, 10_000), "The versions that Pupitre keeps for each file (2.15). It is necessary with `storage.read_only = false` and forbidden with `true` (C18).")
+        .manual("`storage.read_only = false`", "`storage.read_only = true`")
+        .both(Ref::Int(100)),
     profile_volume(KeyDesc::new("storage.sqlite.path", PATH, "The SQLite file of the run state (2.18). It is outside the volume, and its parent folder exists."))
         .refs(Ref::Str("/var/lib/pupitre/state.db"), Ref::Absent)
         .doc_ref(Ref::Str("/var/lib/pupitre/state.db")),
-    dflt_profile(
-        KeyDesc::new("storage.sqlite.max_bytes", size(67_108_864, 1_099_511_627_776), "The size at which Pupitre refuses a new run (2.18, 7.10). The default is 4294967296."),
-        Ref::Int(4_294_967_296),
-        true,
-    ),
+    profile_volume(KeyDesc::new("storage.sqlite.max_bytes", size(67_108_864, 1_099_511_627_776), "The size at which Pupitre refuses a new run (2.18, 7.10)."))
+        .refs(Ref::Int(4_294_967_296), Ref::Absent)
+        .doc_ref(Ref::Int(4_294_967_296)),
     profile_postgres(KeyDesc::new("storage.postgres.host", text(1, 253, TextRule::HostOrIp), "The host of the PostgreSQL server."))
         .refs(Ref::Absent, Ref::Str("db-01.example.test"))
         .doc_ref(Ref::Str("db-01.example.test")),
@@ -284,33 +278,30 @@ static KEYS: [KeyDesc; 117] = [
         .secret()
         .refs(Ref::Absent, Ref::File("/run/secrets/pg/password"))
         .doc_ref(Ref::File("/run/secrets/pg/password")),
-    profile_postgres(KeyDesc::new("storage.postgres.sslmode", Kind::Enum(&["verify-full", "disable"]), "The value `verify-full` checks the certificate and the name."))
+    profile_postgres(KeyDesc::new("storage.postgres.tls_mode", Kind::Enum(&["verify-full", "disable"]), "The value `verify-full` checks the certificate and the name. The value `disable` uses no TLS."))
         .refs(Ref::Absent, Ref::Str("verify-full"))
         .doc_ref(Ref::Str("verify-full")),
-    KeyDesc::new("storage.postgres.tls.ca_file", PATH, "A PEM file of CA certificates. It is necessary with `verify-full`.")
+    KeyDesc::new("storage.postgres.ca_file", PATH, "A PEM file of CA certificates (6.15). It is necessary with `verify-full` and forbidden with `disable` (C19).")
+        .manual("`storage.postgres.tls_mode = \"verify-full\"`", "`storage.postgres.tls_mode = \"disable\"`")
         .refs(Ref::Absent, Ref::Str("/run/secrets/pg-ca/ca.crt")),
-    KeyDesc::new("storage.postgres.tls.server_name", text(1, 253, TextRule::DnsName), "The name that the certificate MUST hold. It is necessary with `verify-full`.")
+    KeyDesc::new("storage.postgres.server_name", text(1, 253, TextRule::DnsName), "The name that the certificate MUST hold. With `verify-full` the key is optional: when it is absent, the name is `storage.postgres.host`. The key is necessary when the host is an IP address (C20) and forbidden with `disable` (C19).")
+        .manual("`storage.postgres.tls_mode = \"verify-full\"` and `storage.postgres.host` is an IP address", "`storage.postgres.tls_mode = \"disable\"`")
         .refs(Ref::Absent, Ref::Str("db-01.example.test")),
-    dflt_profile(
-        KeyDesc::new("storage.postgres.max_connections", int(2, 64), "The size of the connection pool (2.19). The default is 8."),
-        Ref::Int(8),
-        false,
-    ),
-    dflt_profile(
-        KeyDesc::new("storage.postgres.connect_timeout", secs(1, 60), "The longest wait for a connection (2.19). The default is `5s`."),
-        Ref::Str("5s"),
-        false,
-    ),
-    dflt_profile(
-        KeyDesc::new("storage.postgres.statement_timeout", ms(100, 60_000), "The longest statement (2.19). The default is `10s`."),
-        Ref::Str("10s"),
-        false,
-    ),
-    dflt_profile(
-        KeyDesc::new("storage.postgres.poll_interval", secs(1, 300), "The period of the poll for changes of the files (2.19). The default is `5s`."),
-        Ref::Str("5s"),
-        false,
-    ),
+    profile_postgres(KeyDesc::new("storage.postgres.max_connections", int(2, 64), "The size of the connection pool (2.19)."))
+        .refs(Ref::Absent, Ref::Int(8))
+        .doc_ref(Ref::Int(8)),
+    profile_postgres(KeyDesc::new("storage.postgres.connect_timeout", secs(1, 60), "The longest wait for a connection (2.19)."))
+        .refs(Ref::Absent, Ref::Str("5s"))
+        .doc_ref(Ref::Str("5s")),
+    profile_postgres(KeyDesc::new("storage.postgres.statement_timeout", ms(100, 60_000), "The longest statement (2.19)."))
+        .refs(Ref::Absent, Ref::Str("10s"))
+        .doc_ref(Ref::Str("10s")),
+    profile_postgres(KeyDesc::new("storage.postgres.poll_interval", secs(1, 300), "The period of the poll for changes of the files (2.19)."))
+        .refs(Ref::Absent, Ref::Str("5s"))
+        .doc_ref(Ref::Str("5s")),
+    KeyDesc::new("storage.postgres.seed_path", PATH, "The folder of the seed (2.29). The key is optional. Absent: the store gets no seed. It is forbidden with `storage.read_only = true` (C17).")
+        .manual("never (the key is optional)", "`storage.read_only = true`")
+        .doc_ref(Ref::Str("/var/lib/pupitre/seed")),
     // 6.11 The block `access`
     KeyDesc::new("access.mode", Kind::Enum(&["open", "authzen"]), "The access mode (3.2). The mode `open` writes a warning at each start (6.17).")
         .refs(Ref::Str("open"), Ref::Str("authzen")),
@@ -506,16 +497,6 @@ static KEYS: [KeyDesc; 117] = [
     dflt(KeyDesc::new("limits.max_signatures_per_host", int(1, 64), "The most signatures of one host in one run (4.23). The default is 16."), Ref::Int(16)),
 ];
 
-/// A key with a default of a profile: the block `storage.sqlite` (`volume`) or the block
-/// `storage.postgres`. The code of the program checks the profile.
-const fn dflt_profile(key: KeyDesc, value: Ref, volume: bool) -> KeyDesc {
-    if volume {
-        key.manual("never (the key is optional)", "the block `storage.postgres` is present").doc_ref(value)
-    } else {
-        key.manual("never (the key is optional)", "the block `storage.sqlite` is present").doc_ref(value)
-    }
-}
-
 /// The key table of Pupitre.
 pub static SCHEMA: Schema = Schema { blocks: &BLOCKS, keys: &KEYS };
 
@@ -530,13 +511,6 @@ pub const DEFAULT_KEYS: &[&str] = &[
     "server.max_inflight_bodies",
     "server.max_page_items",
     "telemetry.max_queued_spans",
-    "storage.volume.rescan_interval",
-    "storage.volume.history_keep",
-    "storage.sqlite.max_bytes",
-    "storage.postgres.max_connections",
-    "storage.postgres.connect_timeout",
-    "storage.postgres.statement_timeout",
-    "storage.postgres.poll_interval",
     "access.pdp.cache_entries",
     "access.options_max_questions",
     "access.options_page_items",

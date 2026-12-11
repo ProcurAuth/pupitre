@@ -23,14 +23,14 @@ use crate::postgres::PgRunStore;
 use crate::postgres::files::{BARRIER_LOCK, PgFileStore, PgFilesSettings};
 use crate::postgres::testing::{PgTestEnv, TestDb};
 use crate::sqlite::{SqliteRunStore, SqliteSettings};
-use crate::store::{AnyFileStore, AnyRunStore};
+use crate::store::{AnyFileStore, AnyRunStore, FileStore};
 use crate::types::{Holds, HostLocks, StoreError};
 use crate::volume::{VolumeFileStore, VolumeSettings};
 
 /// The secret key of the stores that the harness opens (2.27).
 pub const SECRET: [u8; 32] = [0x42; 32];
 
-/// The size limit of the SQLite file of the harness: the default of `storage.sqlite.max_bytes` (6.10).
+/// The size limit of the SQLite file of the harness: the reference value of `storage.sqlite.max_bytes` (6.10).
 const MAX_BYTES: u64 = 4_294_967_296;
 
 /// The profile that a suite runs on.
@@ -132,6 +132,7 @@ pub fn pg_files_settings() -> PgFilesSettings {
         layout: file_layout(),
         limits: FILE_LIMITS,
         history_keep: HISTORY_KEEP,
+        read_only: false,
     }
 }
 
@@ -163,6 +164,7 @@ impl FileHarness {
                     layout: file_layout(),
                     limits: FILE_LIMITS,
                     history_keep: HISTORY_KEEP,
+                    read_only: false,
                 };
                 let store = VolumeFileStore::open_with(&settings, faults.clone()).expect("an empty volume opens");
                 FileHarness {
@@ -176,6 +178,59 @@ impl FileHarness {
                 let db = PgTestEnv::require().new_database().await;
                 let runs = PgRunStore::open(&db.settings(&SECRET)).await.expect("an empty PostgreSQL store opens");
                 let store = PgFileStore::open(runs.shared(), &pg_files_settings()).await.expect("the files open");
+                FileHarness { profile, store: AnyFileStore::Postgres(store), volume: None, postgres: Some(db) }
+            }
+        }
+    }
+
+    /// Open a store with `storage.read_only = true` on a state that holds `files`, each one a path and its text. The
+    /// profile `volume` finds the files on disk. The profile `postgres` gets them from a store that is not read-only,
+    /// then the harness opens the read-only store on the same database (2.32).
+    pub async fn open_read_only(profile: Profile, files: &[(&str, &str)]) -> FileHarness {
+        match profile {
+            Profile::Volume => {
+                let dir = TempDir::make();
+                let root = dir.0.join("volume");
+                for folder in [root.clone(), root.join("inventories"), root.join("playbooks")] {
+                    std::fs::DirBuilder::new().mode(0o750).create(&folder).expect("a folder of the volume can be made");
+                }
+                for (at, text) in files {
+                    let target = root.join(at);
+                    if let Some(parent) = target.parent() {
+                        std::fs::create_dir_all(parent).expect("the folders of the path can be made");
+                    }
+                    std::fs::write(&target, text).expect("the file can be written");
+                }
+                let faults = Faults::new();
+                let settings = VolumeSettings {
+                    path: root.clone(),
+                    sqlite_path: dir.0.join("state.sqlite"),
+                    layout: file_layout(),
+                    limits: FILE_LIMITS,
+                    history_keep: HISTORY_KEEP,
+                    read_only: true,
+                };
+                let store = VolumeFileStore::open_with(&settings, faults.clone()).expect("a read-only volume opens");
+                FileHarness {
+                    profile,
+                    store: AnyFileStore::Volume(store),
+                    volume: Some(FileVolume { _dir: dir, root, faults }),
+                    postgres: None,
+                }
+            }
+            Profile::Postgres => {
+                let db = PgTestEnv::require().new_database().await;
+                let runs = PgRunStore::open(&db.settings(&SECRET)).await.expect("an empty PostgreSQL store opens");
+                let writer = PgFileStore::open(runs.shared(), &pg_files_settings()).await.expect("the files open");
+                for (at, text) in files {
+                    let path = RelPath::parse(at, 12).expect("a valid path");
+                    writer
+                        .put(&path, text.as_bytes(), &crate::types::Precondition::Create)
+                        .await
+                        .expect("the file can be written");
+                }
+                let settings = PgFilesSettings { read_only: true, ..pg_files_settings() };
+                let store = PgFileStore::open(runs.shared(), &settings).await.expect("the read-only files open");
                 FileHarness { profile, store: AnyFileStore::Postgres(store), volume: None, postgres: Some(db) }
             }
         }

@@ -7,7 +7,7 @@
 #   The default run has three suites. The files `crates/pupitre-store/tests/pg_*.rs` run in the crate
 #   `pupitre-store` with the feature `conformance`. The files `executor_pg`, `seal_store` and `relay_node`
 #   run in the crate `pupitre-runner`. The files `server_seal_pg`, `server_start_pg`, `server_start_pg_inspection`,
-#   `volume_cmds_pg` and `server_signer_pg` run in the crate `pupitre`.
+#   `volume_cmds_pg`, `server_seed_pg` and `server_signer_pg` run in the crate `pupitre`.
 #   With --tests and no --package, the script runs only these files in the crate `pupitre-store`.
 #   With --package, the script runs only the files of --tests in that crate. Then --tests is mandatory,
 #   and the tests are the files of `crates/<crate>/tests` that name a test with
@@ -93,7 +93,7 @@ if [ -z "$package" ] && [ -z "$tests" ]; then
     done
     [ -n "$tests" ] || { echo "error: no test file pg_*.rs" >&2; exit 1; }
     suites+=("pupitre-store|$tests" "pupitre-runner|executor_pg seal_store relay_node"
-        "pupitre|server_seal_pg server_start_pg server_start_pg_inspection volume_cmds_pg server_signer_pg")
+        "pupitre|server_seal_pg server_start_pg server_start_pg_inspection volume_cmds_pg server_seed_pg server_signer_pg")
 elif [ -n "$package" ]; then
     [ -n "$tests" ] || { echo "error: --package $package needs --tests" >&2; exit 2; }
     suites+=("$package|$tests")

@@ -52,6 +52,7 @@ test('session has the members of the example', () => withFake(async (f, { get })
   const r = await get('/api/session'); assert.equal(r.status, 200);
   const ex = example('session.json');
   sameMembers(r.json, ex, 'session'); sameMembers(r.json.runner, ex.runner, 'runner'); sameMembers(r.json.limits, ex.limits, 'limits'); sameMembers(r.json.keys, ex.keys, 'keys');
+  assert.equal(r.json.read_only, false);
   assert.match(r.json.build, /^[0-9a-f]{12}$/); assert.equal(r.headers.get('cache-control'), 'no-store');
   assert.match(r.headers.get('content-type'), /^application\/json; charset=utf-8$/); assert.ok(r.headers.get('x-request-id'));
   assert.equal(r.text.includes('\n'), false);
@@ -433,6 +434,73 @@ test('the variant scale=many gives a larger volume', () => withFake(async (f, { 
   assert.ok(big.volume.counts.files > small.volume.counts.files);
   const runs = await get(`/api/runs?inventory=production&playbook=${PB}`);
   assert.ok(runs.json.items.length > 5);
+}));
+
+// ---- the read-only store (2.32, 3.13, 5.8, 5.9) -----------------------------------------------------------------
+
+test('5.8 the variant read_only gives read_only true in the session; the next variant request keeps it until it is told otherwise', () => withFake(async (f, { get, post }) => {
+  assert.equal((await get('/api/session')).json.read_only, false);
+  const v = await post('/__fake/variant', { read_only: true }); assert.equal(v.status, 200); assert.equal(v.json.variant.read_only, true);
+  assert.equal((await get('/api/session')).json.read_only, true);
+  await post('/__fake/variant', { scale: 'default' });
+  assert.equal((await get('/api/session')).json.read_only, true);
+  await post('/__fake/variant', { read_only: false });
+  assert.equal((await get('/api/session')).json.read_only, false);
+}));
+
+test('5.8 a fake made with the config read_only starts read-only', () => withFake({ config: { read_only: true } }, async (f, { get }) => {
+  assert.equal((await get('/api/session')).json.read_only, true);
+}));
+
+test('5.9 the tree has history_keep with a writable store and has none with a read-only store', () => withFake(async (f, { get, post }) => {
+  assert.equal((await get('/api/tree')).json.volume.history_keep, 100);
+  await post('/__fake/variant', { read_only: true });
+  const t = (await get('/api/tree')).json;
+  assert.equal('history_keep' in t.volume, false);
+  sameMembers(t, example('tree.json'), 'tree'); assert.equal(t.volume.counts.files > 0, true);
+}));
+
+test('3.13 each write route of a file gives 403 read_only_store with a read-only store and changes nothing', () => withFake(async (f, { get, post, put, patch }) => {
+  const url = `/api/files?path=${ALL}`; const cur = (await get(url)).json;
+  await post('/__fake/variant', { read_only: true });
+  const before = (await get('/__fake/state')).json;
+  const refusals = [
+    await put(url, { text: 'x: 1\n' }, { 'if-match': `"${cur.etag}"` }),
+    await put('/api/files?path=playbooks/new.yml', { text: '---\n' }, { 'if-none-match': '*' }),
+    await patch(url, { target: { yaml: ['a_key'] }, value: 'v' }),
+    await post('/api/files', { files: [{ path: 'playbooks/new.yml', text: '---\n' }] }),
+  ];
+  for (const r of refusals) {
+    assert.equal(r.status, 403); assert.deepEqual(sortKeys(r.json), ['error', 'message', 'retryable']);
+    assert.equal(r.json.error, 'read_only_store'); assert.equal(r.json.message, 'The store is read-only.'); assert.equal(r.json.retryable, false);
+  }
+  const after = (await get('/__fake/state')).json;
+  assert.equal(after.revision, before.revision); assert.deepEqual(after.files, before.files);
+}));
+
+test('3.13 a body that is not valid still gives 400 with a read-only store; the reads work as before', () => withFake(async (f, { get, post, put, call }) => {
+  await post('/__fake/variant', { read_only: true });
+  const bad = await call('PUT', `/api/files?path=${ALL}`, '{"text":', { 'if-match': '"x"' }); assert.equal(bad.status, 400); assert.equal(bad.json.error, 'bad_request');
+  assert.equal((await put(`/api/files?path=${ALL}`, { text: 1 }, { 'if-match': '"x"' })).json.error, 'bad_request');
+  assert.equal((await post('/api/files', { files: [] })).json.error, 'bad_request');
+  assert.equal((await get(`/api/files?path=${ALL}`)).status, 200);
+  assert.equal((await get('/api/tree')).status, 200);
+}));
+
+test('the request log of the fake lists the requests of the API and starts again at a variant request', () => withFake(async (f, { get, post, put }) => {
+  assert.deepEqual((await get('/__fake/requests')).json, []);
+  await get('/api/tree'); await put(`/api/files?path=${ALL}`, { text: 'x: 1\n' }, { 'if-match': '"0"' });
+  const log = (await get('/__fake/requests')).json;
+  assert.deepEqual(log.map(r => [r.method, r.path]), [['GET', '/api/tree'], ['PUT', `/api/files?path=${ALL}`]]);
+  assert.equal(log[0].status, 200); assert.equal(log[1].status, 400);
+  await post('/__fake/variant', { scale: 'default' });
+  assert.deepEqual((await get('/__fake/requests')).json, []);
+}));
+
+test('2.31 the keys and the runs work with a read-only store', () => withFake(async (f, { get, post }) => {
+  await post('/__fake/variant', { read_only: true });
+  assert.equal((await get('/api/keys')).status, 200);
+  const r = await post('/api/pair', { inventory: 'production', playbook: PB }); assert.equal(r.status, 200);
 }));
 
 // ---- runs -------------------------------------------------------------------------------------------------------

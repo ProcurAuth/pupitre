@@ -68,7 +68,7 @@ const runOf = (ctx) => {
 
 function session(ctx) {
   const c = ctx.config; const st = ctx.state;
-  const out = { version: c.version, build: ctx.fake.web ? ctx.fake.web.build : '000000000000', profile: c.profile, mode: c.mode, now: st.iso() };
+  const out = { version: c.version, build: ctx.fake.web ? ctx.fake.web.build : '000000000000', profile: c.profile, mode: c.mode, read_only: st.variant.read_only, now: st.iso() };
   if (!c.runner.enabled) { out.runner = { enabled: false }; }
   else {
     const r = c.runner;

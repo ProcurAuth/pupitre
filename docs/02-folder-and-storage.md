@@ -225,9 +225,9 @@ The crate `pupitre-store` defines two traits. Each trait has one implementation 
 
 | Group | Methods |
 |---|---|
-| Files | `load`, `poll`, `get`, `put`, `edit`, `create_files` |
+| Files | `load`, `poll`, `get`, `put`, `edit`, `create_files`, `holds_no_file` |
 | Versions | `history`, `version` |
-| Transfer | `import_volume`, `export_volume` (2.29) |
+| Transfer | `import_volume`, `export_volume`, `seed_file`, `seed_files` (2.29) |
 
 `load` gives each current file with its path, bytes and etag, and the marks of this state. `poll(marks)` gives the files that changed since the marks. In the profile `volume`, the marks are the signatures of the rescan (2.17). In the profile `postgres`, the marks are the last change number (2.19). A poll never misses a write that ended before the poll started.
 
@@ -242,6 +242,8 @@ The crate `pupitre-store` defines two traits. Each trait has one implementation 
 | Lease | `acquire_lease`, `renew_lease`, `release_lease`, `read_seal_key` |
 | Stored keys | `list_keys`, `get_key`, `put_key`, `delete_key` |
 | Inputs and relay | `take_inputs`, `delete_inputs`, `purge_inputs`, `put_sign_request`, `next_sign_request`, `put_sign_reply`, `take_sign_reply`, `mark_relay_poll`, `read_relay_poll` |
+
+With `storage.read_only = true`, each method of `FileStore` that writes gives `ReadOnly` before it touches the store (2.32). These are `put`, `edit`, `create_files`, `import_volume`, `seed_file` and `seed_files`.
 
 The code of `crates/pupitre-store/src/` gives the exact signatures. This part gives their rules. In the profile `volume`, the methods of the group Inputs and relay act on memory only (2.25).
 
@@ -363,7 +365,7 @@ Each write and each edit stores a version of the file. A version has the bytes t
 
 The kinds mean:
 
-- `create`: the first version of a new file (2.14).
+- `create`: the first version of a new file (2.14). The seed of 2.29 also writes it.
 - `save`: a whole-file write (2.12).
 - `edit`: the edit of one value (2.13).
 - `delete`: the removal of a file. Only `import-volume` makes it (2.29).
@@ -383,7 +385,7 @@ In the profile `volume`, the files are the files of the folder `storage.volume.p
 | Pupitre does | Rule |
 |---|---|
 | Read | Each regular file whose name fits 2.1, within the limits of 2.30 |
-| Write | An edited file, a created file and `.history/`. Nothing else. |
+| Write | With `storage.read_only = false`: an edited file, a created file, `.history/` and the probe file of the start, which Pupitre removes at once. Nothing else. With `true`: nothing (2.32). |
 | Ignore | Each name that starts with `.` (2.2) |
 | Refuse | The files of 2.7. They are in the tree in red. |
 | Exclude | Each path of `storage.volume.excluded_dirs`. A write into it is refused. |
@@ -399,10 +401,13 @@ The versions of 2.15 are files in the volume:
 
 These rules apply to the process:
 
-- At start, Pupitre takes an exclusive `flock`, with no wait, on the root folder of the volume. It takes another one on the file `<storage.sqlite.path>.lock`. It keeps both until the process ends. A lock that it cannot take stops the start with a message that names the key. A file system with no `flock` also stops the start.
+- With `storage.read_only = false`, Pupitre makes a write probe after it takes the two locks below, and before it removes the leftover files. It creates the file `.<16 hex>.tmp` in the root with `O_CREAT | O_EXCL | O_NOFOLLOW` and the mode 0600, writes 16 bytes, calls `fsync` and removes the file. A fault stops the start with a message that names the key `storage.volume.path` and the cause. So a read-only mount with `storage.read_only = false` stops at start, not at the first write.
+- With `storage.read_only = false`, Pupitre then removes the leftover temporary files `.<16 hex>.tmp` of a crashed write. A bound can stop the removal (6.30). A crash between the creation and the removal of the probe file leaves a file that this removal finds at the next start.
+- With `storage.read_only = true`, Pupitre makes no probe and no removal, and it never makes `.history/` (2.32).
+- At start, Pupitre takes an exclusive `flock`, with no wait, on the root folder of the volume. It takes another one on the file `<storage.sqlite.path>.lock`. It keeps both until the process ends. This holds with `storage.read_only = true` too: a `flock` needs no write right. A lock that it cannot take stops the start with a message that names the key. A file system with no `flock` also stops the start.
 - Pupitre opens each path with `openat` and `O_NOFOLLOW` on each segment. A symbolic link is an error. A path never holds `..`, because each segment matches 2.1.
 - The volume MUST be a folder mount. A single-file bind mount is refused at start, because `rename` cannot replace it (6.15).
-- Pupitre writes no lock file, no `.pupitre/` folder and no other file into the volume.
+- Pupitre writes no lock file, no `.pupitre/` folder and no other file into the volume, except the probe file of the start.
 - The SQLite file is outside the volume (2.18).
 
 ### 2.17 Profile `volume`: the rescan and the external changes
@@ -583,6 +588,8 @@ These rules apply to the writes:
 - A statement has the timeout `storage.postgres.statement_timeout`. A pool of `storage.postgres.max_connections` connections serves all calls. A call that waits longer than `storage.postgres.connect_timeout` for a connection fails with `store_unavailable`.
 - Each connection sets the isolation level `read committed`, whatever the default of the database or of the account. The locks of 2.20 and of this section need it.
 - The profile does not model symbolic links, file modes or empty folders. Pupitre writes files with the mode 0644 and folders with the mode 0755 only when it exports (2.29).
+- The seed of 2.29 writes one file in one transaction, as a version of kind `create`. The transaction uses the same locks as each other write. Its precondition is that the path has no version of any kind.
+- With `storage.read_only = true`, no transaction writes `files` or `file_versions` (2.32).
 
 The poll reads the files that have a `change_seq` above its marks. A transaction takes a value of the sequence before its commit. A slow transaction can thus commit a lower value after a faster one. A poll that ran between the two commits would skip the slow row for good. The barrier prevents this. It is one advisory lock of the database with the key `0x5075706974726332`.
 
@@ -857,9 +864,11 @@ Each store has a store schema version. This version of Pupitre uses one base sch
 - A store of a later schema stops the start with the message `the store is newer than this binary`.
 - A SQLite file whose `application_id` is not `PUPI` stops the start.
 
-### 2.29 Import and export of a volume
+### 2.29 Import, export and seed of a volume
 
 The commands of this section work on the profile `postgres` only. They move a folder in and out of the store. They are the only path between the two profiles. 6.27 owns the command lines. Pupitre has no Git sync.
+
+This section also gives the seed. The seed is not a command: `serve` runs it at start (below).
 
 `import-volume` reads a folder with the rules of 2.2 to 2.7 and the layout keys of the block `storage.volume` (6.10). Then it does these steps in one transaction:
 
@@ -873,7 +882,8 @@ The command stops before it writes anything, with a message that names the path,
 - a path of more than 1024 bytes;
 - a file or a folder of an account other than the user of the command or root;
 - a file or a folder that the group or the other users can write;
-- more files or more bytes than `limits.max_volume_files` or `limits.max_volume_bytes`.
+- more files or more bytes than `limits.max_volume_files` or `limits.max_volume_bytes`;
+- more entries than `limits.max_volume_files` times `limits.max_file_depth`. The walk counts each regular file, each folder and each refused entry.
 
 The command opens each folder and each file from the descriptor of its parent folder, and it never follows a link. A regular file that breaks another rule of 2.7 is imported. It is refused in the store too, and the command prints a warning with its path.
 
@@ -881,13 +891,79 @@ The command opens each folder and each file from the descriptor of its parent fo
 
 Neither command moves runs or stored keys. Each command checks the etag of each file at the end. A difference stops the command with exit code 1.
 
+**Which one to use.** The seed creates the files that the store never held. `import-volume` makes the store equal to a folder: it replaces the files that differ, and it deletes the files that the folder lacks. Use the seed to fill a new store from a folder of an image. Use `import-volume` to apply a changed folder to a store that holds files.
+
+**The read-only store.** `import-volume` writes to the store, so it needs `storage.read_only = false`. With `true`, it stops with exit code 1 before it reads the folder (6.27). `export-volume` only reads, so it accepts `true`. The seed cannot run with `true` (2.32).
+
+**The seed.** The key `storage.postgres.seed_path` names a folder (6.10). When the key is present, `serve` runs the seed at each start, and no other command runs it. The key is forbidden with `storage.read_only = true` (C17). The seed has these steps, in this order:
+
+1. `serve` reads and checks the folder. It opens no store and no connection yet.
+2. The stores open, and the schema checks and the start checks of the store run (6.15).
+3. The seed writes the files that the store never held.
+4. The runner loop starts. The first load of the model follows. Then the ports open.
+
+A bad folder thus stops the start before any connection to the database. The folder is the input of the operator. It normally comes from the container image, and it can be read-only. Pupitre never changes it and never synchronises it with Git. Use `pupitre check-files` to check the folder before a deploy (6.33).
+
+**The reader.** The seed reads the folder with the reader of `import-volume`. It uses the rules of 2.2 to 2.7 and the layout keys of the block `storage.volume`. It also makes the checks of owner, mode, links, link count and limits above. The user of `serve` takes the place of the user of the command.
+
+The seed writes the bytes that step 1 read and checked. It never reads a file of the folder a second time. The bytes stay in memory until the end of the seed, within `limits.max_volume_bytes`.
+
+The seed ignores each name that starts with `.` and each path of `storage.volume.excluded_dirs` (2.2). It never reads, checks or counts them. So an image build can copy `.git` into the folder. A folder with `.history/` is valid too, for example the folder of a writable volume of the profile `volume`. The seed reads no version file as a file.
+
+**The stops.** The seed stops the start with a message that names the key `storage.postgres.seed_path`, the cause and the path, when one of these is true. It makes each check before it writes a file. Step 3 below checks the limits a second time.
+
+- The folder is absent, or it is not a folder (a link is not a folder).
+- The folder holds no regular file.
+- A file or a folder fails a check of the list above.
+- A regular file breaks a rule of 2.7, for example a rule of part 9 (9.3). The message names the rule.
+- The folder holds more files than `limits.max_volume_files`, or more bytes than `limits.max_volume_bytes`.
+- The walk meets more entries than `limits.max_volume_files` times `limits.max_file_depth`. Each regular file, each folder and each refused entry is one entry. A name that starts with `.` and an excluded folder never count. This bound stops a folder with many empty folders.
+- The folder holds more inventories than `limits.max_inventories`, more playbooks than `limits.max_playbooks`, or an inventory with more hosts than `limits.max_hosts_per_inventory`. The reader builds the model of the folder to check the refused files, so this check costs little.
+- The files to create would take the store above one of these two limits (below).
+
+This is one difference from `import-volume`. The import accepts a regular file that breaks another rule of 2.7 and prints a warning. The seed stops. A file that the store never held MUST be a file that Pupitre accepts.
+
+**The write.** Before it writes, the seed makes one read transaction. It reads the held paths and the kind of their head version. A path is held when the store has a version of it of any kind, with `delete` included. A path that this read finds held is counted from the read (step 5), with no transaction. For each other path, in the byte order of the paths, one transaction does steps 1 to 5:
+
+1. Lock the row of the volume and take the barrier of the poll in shared mode (2.19).
+2. Look for a version of the path. If there is one, go to step 5.
+3. Check the limits of 2.30 with the files and the bytes that the store holds at this moment. The new file must fit. If it does not, the seed stops the start with the message of the stops above, and it names the limit key.
+4. Insert the version 1 with the kind `create`, and write the row of `files` with a new value of the change sequence (2.19). Commit. The file counts as `created`.
+5. The path is held. If the head version of the path has the kind `delete`, the path counts as `deleted`. Else compare the SHA-256 of the file of the folder with the etag of the stored file. Equal bytes count as `unchanged`, and other bytes count as `kept`. Write nothing. Step 2 also covers a path that another instance created after the read.
+
+The read hashes the stored bytes of a held path only when their length is the length of the file of the folder. A stored row of another length is not hashed, and it counts as `kept`. A start with a folder that did not change hashes each held row one time.
+
+The seed never changes, moves or deletes a file that the store holds. A path with a version of kind `delete` is not created again. The page cannot delete a file, because no route deletes a file (5.7). So only `import-volume` makes this version, and the seed needs no other rule for it. The seed makes no version of kind `external`. A version that the seed makes has no mark of its own: the kind is `create`, and the event of the seed gives the provenance.
+
+Before it writes the first file, the seed reads the held paths. Let `m` and `t` be the count and the bytes of the files to create. Let `E` and `B` be the count and the bytes of the files that the store holds. When `m` is 0, the seed makes no limit check. When `m` is above 0, the seed stops if `E + m` is above `limits.max_volume_files`, or if `B + t` is above `limits.max_volume_bytes`.
+
+Step 3 checks the limits again in each transaction. So a write of another instance at the same time cannot take the store above a limit. A stop at step 3 leaves the files that the seed wrote before.
+
+The seed keeps the counts of its own writes in memory, with the highest change number of the table at its last write. In each transaction, the seed compares this number with the highest change number of the table. The lock of the row of the volume keeps other writers out of the comparison. When the two numbers differ, another writer wrote. Then the seed reads the counts of the store again in this transaction. So the time of one file does not grow with the count of files that the store holds.
+
+**Several instances and a crash.** The lock of the row of the volume (step 1) orders the writers of one volume. So two instances that seed together never write one path two times. For each path, the first instance creates it. The second finds it held, and it counts `unchanged` when the bytes are equal and `kept` when they differ. This is never an error. The seed needs no lock other than the locks of 2.19.
+
+Each file is complete after its transaction. A crash leaves the files that were written. The next start counts them `unchanged` and creates the others.
+
+**Writer and counters.** The seed is a writer. Each file that it creates takes a value of the change sequence, and it counts for the limits of 2.30. The revision of the volume counts these writes (2.19). Another instance sees the new files at its next poll.
+
+**The result.** At the end, the seed writes the log event `store.seed.done` (6.30). It holds the path of the folder and the time of the seed. It holds the counts `files`, `created`, `unchanged`, `kept` and `deleted`, and the paths of the `kept` files. The counts are the counts of this instance. `files` is the count of files that the seed read. It is the sum of the four other counts.
+
+**A database fault.** A fault of the database during the seed is a fault of a start check (6.15). The start stops with a message that names the key `storage.postgres` and the cause. Pupitre does not try again. The files that the seed wrote stay, and the next start completes the seed.
+
+**Known limits.** The bound of `kept_paths` is 50, because a path is short and a log line stays small. `check-files` writes `ok: N files` on the standard output, so a CI job can read the count. A fault of the database during the seed stops the start. An instance that has `seed_path` needs `runner.enabled = true` when a playbook holds a task. Without the runner, the rule A1 refuses the module and the start stops. A supervisor restarts the process, and the next start completes the seed.
+
+The seed reads each file of the folder, also a file that the store holds already. So after an upgrade, a seed folder with a file that a new rule refuses stops the start. Fix the image, or remove `seed_path`.
+
+**The drift.** The folder of the seed and the store are two copies. The seed makes no change after the first start of a path. A file of the folder that changes after this start does not change the store. An edit in the page stays, and the seed never writes the folder back. To apply a changed file, run `import-volume` or edit the file in the page.
+
 ### 2.30 The limits of the folder and the store
 
 These keys bound the folder and the store. 6.14 and 7.10 own the values.
 
 | Key | What it bounds | At the limit |
 |---|---|---|
-| `limits.max_volume_files` | The files of the volume. In the profile `volume`, the walk also counts the folders and the refused entries | The folder is above the limit (below). A write that goes above gives `limit_exceeded` |
+| `limits.max_volume_files` | The files of the volume. In the profile `volume`, the walk also counts the folders and the refused entries. Each walk of a folder also stops above this limit times `limits.max_file_depth` entries (2.29) | The folder is above the limit (below). A write that goes above gives `limit_exceeded` |
 | `limits.max_volume_bytes` | The bytes of all current files | A write that goes above gives `limit_exceeded` |
 | `limits.max_file_bytes` | The bytes of one file | A larger file is refused (2.7). A write gives `limit_exceeded`. |
 | `limits.max_file_depth` | The segments of a path | A deeper file is refused (2.7). A write gives `limit_exceeded`. |
@@ -899,6 +975,8 @@ These keys bound the folder and the store. 6.14 and 7.10 own the values.
 | `storage.sqlite.max_bytes` | The SQLite file | `create_run` gives `store_over_limit` (2.18) |
 | `runner.runs_keep` | The final runs | `prune_runs` removes the oldest (2.22) |
 | `storage.volume.history_keep` | The versions of a path | Pupitre removes the oldest (2.15) |
+
+The seed of 2.29 is a writer. Each file that it creates counts against `limits.max_volume_files` and `limits.max_volume_bytes`. A limit that the seed meets stops the start, and it gives no answer `limit_exceeded`. The seed also compares the folder of the seed with these two limits and with the limits of the model, as 2.29 says.
 
 A folder that is above a limit at start has this effect. In the profile `volume`, the start stops with a message that names the key and the limit. In the profile `postgres`, the start goes on. The model keeps no file, a write gives `store_over_limit`, and the readiness probe of the ops listener fails (5.27). The model loads again at each poll.
 
@@ -922,6 +1000,11 @@ The suite `FileStore` proves these properties:
 - `history_keep` removes the oldest versions and keeps the numbers.
 - A crash between the version and the file leaves a head version that the next write handles as `external`.
 - `import-volume` and `export-volume` give the same etags (2.29).
+- `seed_file` on the profile `postgres` creates a path that has no version, with the version 1, the kind `create` and the etag of the bytes. A second call with the same bytes gives `unchanged` and writes nothing. A call with other bytes gives `kept` and writes nothing.
+- `seed_file` gives `deleted` for a path whose head version has the kind `delete`, and it writes no version.
+- Two `seed_file` calls for one path at the same time give exactly one `created`, one version and no error.
+- `seed_file` on the profile `volume` gives `Unsupported`.
+- With `storage.read_only = true`, each method that writes gives `ReadOnly`, writes nothing and takes no lock. This holds for `put`, `edit`, `create_files`, `import_volume` and `seed_file`, on both profiles. The methods that read give the same answers as with `false`. The check of `ReadOnly` comes first. On the profile `volume`, `import_volume` and `seed_file` give `ReadOnly` with `true` and `Unsupported` with `false`.
 
 The suite `RunStore` proves these properties:
 
@@ -941,3 +1024,132 @@ The suite `RunStore` proves these properties:
 - A stored key is created and never replaced. A name that exists gives `already_exists`. A key over the cap gives `limit_exceeded`. A key older than the maximum age is deleted.
 - A wrong `storage.secret_key` stops the open. A store of an earlier schema stops the open.
 - The MAC of a record that a person changed outside the store is not authentic.
+- With `storage.read_only = true`, each method of `RunStore` works as with `false` (2.32).
+
+The seed of 2.29 has the cases of this table. Each case is a test. The cases about the store run in the crate `pupitre-store`. The cases about the folder and the start run in the crate `pupitre` and in the acceptance tests (8.12).
+
+| Case | Expected result |
+|---|---|
+| First start, empty store, a folder of N files | `store.seed.done` has `files = N`, `created = N`, `unchanged = 0`, `kept = 0`, `deleted = 0`. It has `path` and `duration_ms`. Each path has one version: the version 1, the kind `create`, the etag of the bytes. |
+| Second start, same folder | `created = 0`, `unchanged = N`, `kept = 0`. No version and no change number is new. The revision of the volume does not change. |
+| A file edited in the page, then a start | `kept = 1`, and `kept_paths` names the path. The bytes and the head version of the path do not change. |
+| A path that `import-volume` deleted, then a start | The path is not created again. `deleted` counts it, `kept` does not, and its head version stays `delete`. |
+| A file of the store changed in the store with other bytes, then a start | `kept` counts it. The seed writes nothing for it. |
+| Two instances start at the same time on an empty store | Both start. Each path has exactly one version. The sum of `created` of the two events is N. |
+| A fault that stops the seed after K files, then a start | The second start gives `created = N - K` and `unchanged = K`. Each path has exactly one version. |
+| A folder with an entry `.history/` and an entry `.git/` | The seed ignores both. It does not count their files. The start goes on. |
+| A path of `storage.volume.excluded_dirs` in the folder | The seed ignores the path. It does not count it. |
+| The folder is absent | The start stops. The message names `storage.postgres.seed_path` and the path of the folder. The store has no new version. |
+| The folder is bad and the database is stopped | The start stops with the message of the folder, not with a message of the database. The server opens no connection. |
+| The path of the key is a file, or a link to a folder | The start stops with the same message. |
+| The folder holds no regular file | The start stops with the message of the key and the path. |
+| A regular file that breaks a rule of 2.7 | The start stops. The message names the key, the path of the file and the rule. `import-volume` of the same folder imports the file with a warning. |
+| A symbolic link in the folder | The start stops. The message names the key and the path of the link. |
+| A file with a link count above 1 | The start stops. The message names the key and the path. |
+| A file or a folder that the group can write | The start stops. The message names the key and the path. |
+| A file or a folder of an account other than the user of `serve` or root | The start stops. The message names the key and the path. |
+| A folder with more files than `limits.max_volume_files`, and a folder with more bytes than `limits.max_volume_bytes` | The start stops. The message names the key, the limit key and the folder. The store has no new version. |
+| A store that holds E files, a folder with M new files, and E + M above `limits.max_volume_files` | The start stops before the seed writes a file. The message names the key and the limit key. |
+| The same with the bytes and `limits.max_volume_bytes` | The start stops before the seed writes a file. |
+| A store above a limit and a folder with no new file | The seed does not stop for the limit of the store. It counts `unchanged` and `kept`. |
+| After a seed, a write of the page that goes above a limit | The write gives `422 limit_exceeded`. The seeded files count for the limit. |
+| More `kept` files than the bound of `kept_paths` (6.30) | `kept` holds the full count. `kept_paths` holds the paths of the bound. |
+| The database stops during the seed | The start stops. The message names the key `storage.postgres`. The next start completes the seed. |
+| `storage.read_only = true` with `storage.postgres.seed_path` | `check-config` stops. The message names both keys (6.16). |
+| `storage.postgres.seed_path` that is not absolute or not canonical | `check-config` stops. The message names the key, the rule and the value (6.6). |
+| `check-config`, `print-config`, `import-volume` and `export-volume` with an absent folder | None of them reads the folder. None of them stops for it. |
+| `check-files` on a good seed folder | It prints `ok: N files` and exits with 0. It opens no connection. |
+| `check-files` on a folder with three faults | It prints three lines in the byte order of the paths and exits with 1. |
+| `check-files` with the profile `postgres` and no `seed_path` | It exits with 1 and the message of 6.33. |
+| `check-files` with the profile `volume` on a good folder | It reads the folder of `storage.volume.path`. It takes no lock, makes no file and prints `ok: N files`. |
+| `print-config` with and without the key | With the key, it prints the line of the key and the source. Without the key, it prints no line for it (6.22). |
+
+The read-only store of 2.32, the key renames of 6.10 and the command `check-files` (6.33) have the cases of this table. Each case is a test.
+
+| Case | Expected result |
+|---|---|
+| `PUT`, `PATCH` and `POST` of `/api/files` with `read_only = true`, mode `open` | Each gives `403 read_only_store`, `retryable` false, the message `The store is read-only.` The store and the revision do not change. |
+| The same three routes, mode `authzen`, the PDP says `true` to `file.read` | Each gives `403 read_only_store`. The PDP receives no question `file.write`. |
+| The same three routes, mode `authzen`, the PDP says `false` to `file.read` | Each gives the `403 forbidden` of a person who has no right, as with `false`: `action` is `file.write`. The body has no word `read_only_store`. |
+| The same three routes, mode `authzen`, the PDP fails | Each gives `503 pdp_unavailable`. |
+| A `PUT` with a body that is not valid JSON and `read_only = true` | The answer is `400 bad_request` (3.13, steps 5 and 6). |
+| A read route with `read_only = true` | The answer is the same as with `false`. |
+| `PUT /api/keys`, `DELETE /api/keys` and a Check with `read_only = true` | They work as with `false`. |
+| An Apply with `read_only = true` in each profile | It runs. The run copy holds the files of the volume (4.10). The volume has no new file and no `.history/`. |
+| `GET /.well-known/procurauth/actions` with `read_only = true` | The document has no `file.write`. The counts of 3.12 and the check C9 follow. |
+| `GET /api/session` | The member `read_only` is `true` or `false` as the key says. |
+| Profile `volume`, `read_only = true`, a read-only mount with a leftover `.<16 hex>.tmp` | The start works. The file stays. No probe file appears. The folder `.history/` is not made. |
+| Profile `volume`, `read_only = true`, an external change (a file written outside) | The next rescan shows the new file in the tree. No version is written. |
+| Profile `volume`, `read_only = false`, a read-only mount | The start stops. The message names `storage.volume.path` and the cause. |
+| Profile `volume`, `read_only = false`, a leftover `.<16 hex>.tmp` | The start removes the file. |
+| After a start with `read_only = false` | The root holds no `.<16 hex>.tmp` file. |
+| Profile `volume`, `read_only = false`, a read-only mount and a leftover `.<16 hex>.tmp` | The start stops on the probe. The message names `storage.volume.path`. |
+| `read_only = true` and a second instance on the same volume | The second start stops on the `flock` of the root, as with `false`. |
+| `read_only = true`, an empty volume folder | The start stops with `storage.volume "<id>" is a read-only store and holds no file`. |
+| `read_only = true`, the profile `postgres`, no file in the store | The start stops with `storage.postgres is a read-only store and holds no file`. |
+| `read_only = true`, the profile `postgres` | The account writes the run tables. The table `files` and the table `file_versions` do not change. |
+| `import-volume` with `read_only = true` | Exit 1 and the message `storage.read_only: expected false for a command that writes to the store, found true`. The store does not change. |
+| `export-volume` with `read_only = true` | It works. |
+| `read_only = true` with `storage.postgres.seed_path` | `check-config` stops. The message names both keys. |
+| `read_only = true` with `storage.volume.history_keep`, and `read_only = false` without it | `check-config` stops. The message names both keys. |
+| A 0.1.1 file with no `storage.read_only` | `check-config` stops. The message names the key, the type `boolean` and says that the attribute is missing. |
+| A 0.1.1 file with `read_only = false`, the renames of 6.34 and no `rescan_interval`, `max_bytes`, `max_connections`, `connect_timeout`, `statement_timeout` or `poll_interval` | Each gives its own error that names the key and its type or range. |
+| A 0.1.1 file as it is | `check-config` stops at stage 1 with the missing `storage.read_only` and the unknown `sslmode` and `tls`. The errors of stage 3 appear after the fix (6.21). |
+| A 0.1.1 file with `sslmode`, or with the block `tls` | `check-config` stops: `storage.postgres.sslmode: unknown attribute` and `storage.postgres.tls: unknown block`. |
+| `tls_mode = "verify-full"` with no `ca_file` | `check-config` stops (C19). |
+| `tls_mode = "verify-full"`, an IP address as `host`, no `server_name` | `check-config` stops (C20). The message says that the host is an IP address. |
+| `tls_mode = "verify-full"`, a DNS name as `host`, no `server_name` | The name that the certificate holds is the host. |
+| `tls_mode = "disable"` with `ca_file` or with `server_name` | `check-config` stops (C19). |
+| `check-files`, profile `volume`, a good folder | `ok: N files`, exit 0. No lock, no file written, no connection. |
+| `check-files`, a configuration with `password_file` that does not exist | The command does not read it. It does not stop for it. |
+| `print-config` with `verify-full`, a DNS host and no `server_name` | The line `storage.postgres.server_name = "<host>" (derived)`. |
+| `GET /api/tree` with `read_only = true` | `volume.history_keep` is absent. |
+| A seed folder with more inventories, playbooks or hosts than `limits.max_inventories`, `limits.max_playbooks` or `limits.max_hosts_per_inventory` | The start stops. The message names the key, the limit key and the folder. |
+| A seed folder with a file name that holds a line end or ESC | The start stops. The message holds the path as a JSON string (6.33). |
+| `check-files`, profile `volume`, `read_only = true`, an empty folder | One fault, exit 1. |
+| `check-files` in the profile `postgres`, run by a user that does not own the folder | One fault for each file, exit 1. |
+| `check-files`, profile `volume`, files that another account owns | No owner fault. The command reports only the refused files. |
+| `print-config` with `read_only = true` | The line `storage.read_only = true` shows with the source `file`. |
+
+### 2.32 The read-only store
+
+The key `storage.read_only` is necessary in both profiles (6.10). With `true`, the instance never writes a file of the volume. Use it when the files come from another source, for example a mount that Git keeps current or an image that holds the files. With `false`, the page and the API write files as 2.12 to 2.19 tell.
+
+**What stays writable.** The key limits the files. It does not limit the run state. These items stay writable with `true`, in both profiles:
+
+| Item | Where it lives |
+|---|---|
+| The runs, their output and their events | `runs`, `run_output` and `run_events` (2.18, 2.20) |
+| The plans and the outlines | `run_plans` and `outlines` (2.26) |
+| The lease of the runner node, and the relay of the requests | `leases` and `sign_requests` (2.20, 2.21) |
+| The sealed inputs of a run | `run_inputs` (2.20, 2.25) |
+| The host locks and the manifests | `run_hosts`, `run_manifests` (2.18, 2.20) |
+| The stored keys | `stored_keys` (2.24) |
+| The file of SQLite, the PostgreSQL run tables and their locks | The store of the run state (2.18, 2.20) |
+| The counter of the revision of the volume in memory | The process (2.17) |
+
+A Check and an Apply work with `true`. A run reads a copy of the files that the runner node makes at the start of the run (4.10). The run never reads the live volume, and it never writes into it. The copy goes in `runner.work_dir`, so the volume can be a read-only mount.
+
+**The files.** With `true`, the routes that write a file give `403 read_only_store`. These are `PUT /api/files`, `PATCH /api/files` and `POST /api/files` (5.7). No route deletes a file, so none needs a rule. The refusal is not retryable, and its message is `The store is read-only.` The refusal makes no write, no lock and no version. It comes at step 8 of 3.13, so a body that is not valid gets its own error first.
+
+The routes of the stored keys (`PUT /api/keys` and `DELETE /api/keys`) and the routes of the runs are not routes of files. They work as with `false`.
+
+**The volume.** In the profile `volume`, with `true`, Pupitre at the open:
+
+- removes no leftover temporary file, and makes no write probe (2.16);
+- takes the exclusive `flock` of the root, because a `flock` needs no write right;
+- never makes the folder `.history/` and never writes in it.
+
+The rescan still reads the files (2.17). A change that comes from outside gives a new etag, for example a `git pull` or a sidecar that syncs the folder. The model, the tree and the page then show the new files. A version of kind `external` is not written, because no write happens.
+
+**The profile `postgres`.** With `true`, the files in the store do not change. The account of `serve` still writes the run tables. So the account of `serve` needs no change of its rights. A change of a file comes only from `import-volume` or from an earlier seed (2.29). The configuration file of `import-volume` has `false`.
+
+**The empty store.** A read-only store that holds no file stops the start. The message is `storage.volume "<id>" is a read-only store and holds no file` for the profile `volume`, and `storage.postgres is a read-only store and holds no file` for the profile `postgres`. In the profile `volume`, the store holds no file when the folder has no regular file of the model. A refused file counts as a file. In the profile `postgres`, it holds no file when the table `files` has no live file.
+
+A row of a deleted file is no live file. A store above a limit of 2.30 is not empty.
+
+A store that holds no file could never get one, so the instance would serve an empty page.
+
+**The commands.** `import-volume` refuses `true` (6.27). `export-volume` accepts it. `check-files` accepts both values (6.33). In the profile `postgres` with `true`, it has no folder to check (6.33 item 2).
+
+**The access model.** With `true`, the instance does not publish the action `file.write` (3.3). The session answer has the member `read_only` (5.8). The page shows no control that writes a file (12.3).

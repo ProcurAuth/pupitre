@@ -17,6 +17,7 @@ function validate(s) {
   }
   if (!["volume", "postgres"].includes(s.profile)) throw new Error("session: the member profile is not volume or postgres.");
   if (!["open", "authzen"].includes(s.mode)) throw new Error("session: the member mode is not open or authzen.");
+  if (typeof s.read_only !== "boolean") throw new Error("session: the member read_only is not a boolean.");
   if (Number.isNaN(Date.parse(s.now))) throw new Error("session: the member now is not a time.");
   if (!isObject(s.runner) || typeof s.runner.enabled !== "boolean") throw new Error("session: the member runner.enabled is not a boolean.");
   if (s.runner.enabled) {
@@ -58,6 +59,11 @@ export function sessionReady() {
 export function session() {
   if (!loaded) throw new Error("session: the session is not loaded.");
   return loaded;
+}
+
+// True when the store is read-only (5.8, 12.3): the page shows no control that writes a file. It throws before loadSession has finished.
+export function readOnly() {
+  return session().read_only === true;
 }
 
 // The time of the server, in ms since the epoch. The page computes the age of a run from it (12.12).

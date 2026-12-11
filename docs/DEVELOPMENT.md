@@ -95,6 +95,8 @@ tests/ci/cgroup-real.sh
 tests/ci/acceptance.sh --require-server --remove-images
 ```
 
+The plain `cargo test` run ignores the PostgreSQL tests. Only `tests/ci/store-pg.sh` runs them, so its result is part of the gate. The acceptance groups `seed`, `check-files` and `readonly` are also part of the gate. Record the result of each one.
+
 Also run `scripts/check.sh`, `scripts/page.sh check` and `scripts/page.sh beh all`. Build the static binary with `scripts/static.sh`. Make sure that it has no `PT_INTERP` header.
 
 ## The page tests

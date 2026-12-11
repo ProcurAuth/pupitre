@@ -2,6 +2,7 @@
 // `tree` is the answer of GET /api/tree (5.9).
 
 export const VOLUME_TAG = "writable";
+export const VOLUME_TAG_READ_ONLY = "read-only";
 
 // The folder of the playbooks: `volume.playbooks_dir` of the tree (5.9). It is a relative path with no `/` at the end (6.6), and each
 // playbook is below it (2.2).
@@ -48,13 +49,14 @@ function rowsOf(entries, keyPrefix) {
 
 // The whole menu: the volume row, its inventories, and for each inventory the playbooks and folders (12.3).
 // Each inventory lists every playbook of the volume. A folder row has the key `<inventory>/<folder path>`; the volume row has the key `vol`.
-export function selectorModel(tree) {
+// The tag of the volume row is `read-only` when `readOnly` is true (the member `read_only` of the session, 5.8), else `writable`.
+export function selectorModel(tree, readOnly = false) {
   const dir = playbooksDir(tree);
   const entries = tree.playbooks.map((p) => ({ rel: p.path.slice(dir.length + 1), path: p.path }));
   return {
     key: "vol",
     label: tree.volume.id,
-    tag: VOLUME_TAG,
+    tag: readOnly ? VOLUME_TAG_READ_ONLY : VOLUME_TAG,
     inventories: tree.inventories.map((inv) => ({ key: `inv:${inv.name}`, label: inv.name, name: inv.name, children: rowsOf(entries, inv.name) })),
   };
 }

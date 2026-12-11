@@ -122,8 +122,8 @@ pub struct VolumeFacts {
     pub path: Option<String>,
     /// `storage.volume.rescan_interval` in seconds, in the profile `volume` only.
     pub rescan_interval_s: Option<u64>,
-    /// `storage.volume.history_keep`
-    pub history_keep: u32,
+    /// `storage.volume.history_keep`. `None` with `storage.read_only = true` (6.10).
+    pub history_keep: Option<u32>,
     /// `storage.volume.inventories_dir`
     pub inventories_dir: String,
     /// `storage.volume.playbooks_dir`
@@ -183,6 +183,8 @@ pub struct Settings {
     pub shutdown_grace: Duration,
     /// The storage profile (1.3).
     pub profile: StorageProfile,
+    /// `storage.read_only` (2.32).
+    pub read_only: bool,
     /// The facts of the volume.
     pub volume: VolumeFacts,
     /// The keys of the block `limits` that the session gives.
@@ -300,6 +302,7 @@ impl Settings {
             body_read_timeout: s.body_read_timeout,
             shutdown_grace: s.shutdown_grace,
             profile: config.storage.profile(),
+            read_only: config.storage.read_only,
             volume: VolumeFacts {
                 id: v.id.clone(),
                 path,

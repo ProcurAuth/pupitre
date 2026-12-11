@@ -219,6 +219,7 @@ fn volume(root: &Path) -> AnyFileStore {
             max_yaml_depth: 32,
         },
         history_keep: 5,
+        read_only: false,
     };
     AnyFileStore::Volume(VolumeFileStore::open(&settings).unwrap())
 }

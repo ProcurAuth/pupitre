@@ -20,7 +20,7 @@ The script runs the unit tests of the harness first. Then it runs the stages. At
 | `--bin PATH` | Use this binary. Without it, the script builds one with `scripts/static.sh`. |
 | `--require-server` | Fail when `pupitre serve` of the binary is a stub. Without it, the stage `scenarios` is skipped. |
 | `--stage STAGE` | Run one stage. The stages are `images`, `configs`, `smoke` and `scenarios`. |
-| `--scenario NAME` | Run one scenario, a glob such as `volume.*`, or a group. The groups are `volume`, `postgres`, `facts`, `sandbox` and `scan`. |
+| `--scenario NAME` | Run one scenario, a glob such as `volume.*`, or a group. The groups are `volume`, `postgres`, `seed`, `check-files`, `readonly`, `facts`, `sandbox` and `scan`. |
 | `--remove-images` | Remove the local images `pupitre-acc-*` at the end. |
 
 `python3 -I tests/acceptance/run.py --list` lists the scenarios. `run.py --cleanup RUN` removes what a killed run left.
@@ -38,6 +38,9 @@ The script runs the unit tests of the harness first. Then it runs the stages. At
 |---|---|
 | `volume` | Check, Apply, Stop, a busy host, the cap, the loss of the page, a reload of the page, a restart of Pupitre during a run, each key type, the vault password, a short `LoginGraceTime`, and the method of the key exchange. |
 | `postgres` | The page on one instance and the runner on another. A takeover during a sign wait. A node that pauses before a start. The end of the TTL. A flood of rows. A wrong MAC. Two Applies on one host. |
+| `seed` | The seed of the profile `postgres` from `storage.postgres.seed_path` (2.29). The first start, a restart with no change, an edited file that stays, a deleted file that the seed does not create again, two instances that start at once, and each stop rule. Each scenario has its own database. |
+| `check-files` | The command `check-files` (6.33): `ok: N files`, one line for each fault, the byte order, a limit as the last line, the owner rule, the exit codes, and the profile `volume`. |
+| `readonly` | `storage.read_only = true` (2.32). A volume that the container mounts with the flag `ro` starts, refuses each edit with `read_only_store`, writes nothing and runs a Check. A read-only store of PostgreSQL stops when it is empty, refuses `import-volume` and allows `export-volume`. |
 | `facts` | Each fact of ansible-core and OpenSSH that the specification uses. A test fails when the fact changes. |
 | `sandbox` | A real `ansible-playbook` tries the calls that the sandbox refuses. A control run without the sandbox shows that the probes work. |
 | `scan` | A control of the search for secrets. It plants a secret in a file, an environment and a command line, and the search finds each one. |

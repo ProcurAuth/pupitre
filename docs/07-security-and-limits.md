@@ -27,7 +27,7 @@ The operator MUST follow these rules. A deployment that breaks one of them is ou
 
 1. Only the edge or the proxy reaches the main listener. A network rule enforces it (P 9.4).
 2. Nothing outside the operator network reaches the ops listener. The edge never routes to it.
-3. In the mode `open`, a reverse proxy authenticates each person before the main listener. Pupitre then trusts each request. Each person that the proxy lets in can write each file, so can change code (7.13).
+3. In the mode `open`, a reverse proxy authenticates each person before the main listener. Pupitre then trusts each request. With `storage.read_only = false`, each person that the proxy lets in can write each file, so can change code (7.13).
 4. The runner node is a dedicated machine or container. Only its operators have a shell on it.
 5. The edge gives HTTPS to the page. The page needs a secure context for WebCrypto. On plain HTTP the page key is off (11.14). For secrecy against a future quantum computer, the edge SHOULD offer the hybrid TLS key exchange `X25519MLKEM768` (7.13 item 40).
 6. The private folder of a run is on `tmpfs`, outside `/dev/shm` (4.18). The configuration file and the key of the store have the mode 0600 or 0400. They are outside each path that a phase of the sandbox reads, for example `/usr`. Each instance with `runner.enabled = true` checks it at start (6.15).
@@ -38,16 +38,18 @@ The operator MUST follow these rules. A deployment that breaks one of them is ou
 11. The user of Pupitre has no user manager of systemd and no login session. It is not in the group `docker`, and it has no login by `peer` to a local database. No operator forwards an SSH agent as this user. So no Unix socket of the user gives more than the sandbox (4.20, 7.13 item 25).
 12. A key that a person uses in the page is a key that only the hosts of the selected inventories trust. Use one dedicated key for each scope. A defect of the broker and a private host key of the run can give signatures of the key for other machines. Then the key opens only the hosts that trust it (4.22, 7.13 item 15).
 13. Each managed machine has its own private host key. Two machines can have one host key, for example from one disk image. Then a host of a run can send the connection of the broker to the other machine (4.22, 7.13 item 15).
-14. In the profile `postgres`, all instances are equal. Each instance serves the page and the API. The edge can send any request to any instance (7.12).
+14. In the profile `postgres`, all instances are equal. Each instance serves the page and the API. The edge can send any request to any instance (7.12). All instances of one store MUST have the same `storage.read_only`, as they have the same `storage.secret_key`. The start cannot check it, because the store holds no row for it. A command such as `import-volume` reads its own file and can have `false`.
 15. The page of Pupitre has an origin of its own. No other application and no other instance of Pupitre serves on the same scheme, host and port. `server.base_path` does not make a separate origin. A script of the same origin acts as the person in the page.
+16. The seed folder (2.29) is trusted input of the operator, as the folder of the profile `volume` is. Only the operator can change the image or the folder. Make the files owned by the user of `serve`, with no write bit for the group and the others.
 
 ### 7.3 Threats and controls
 
 | Threat | Control | Limit |
 |---|---|---|
-| A person who reaches the page starts a deploy | The grants of `run.apply` (3.9). In the mode `open`, an Apply, and a Check that holds hosts (4.5), give `403 apply_disabled` unless `runner.allow_apply_in_open_mode = true` (3.22). | In the mode `open`, the proxy is the only guard. A file write stays open, so a visitor can change code (7.13). |
+| A person who reaches the page starts a deploy | The grants of `run.apply` (3.9). In the mode `open`, an Apply, and a Check that holds hosts (4.5), give `403 apply_disabled` unless `runner.allow_apply_in_open_mode = true` (3.22). | In the mode `open`, the proxy is the only guard. With `storage.read_only = false`, a file write stays open, so a visitor can change code (7.13). |
 | A person who writes a file makes code run | The power belongs to `file.write` (7.1). The analysis refuses some forms (part 9). Each write makes a version (2.15). | Pupitre has no rule of four eyes. A person with `file.write` and `run.apply` runs her own code. Grant `file.write` only to persons who may have root on the hosts (7.2 rule 9). |
 | A typed value makes a role run code | The page and the server refuse the markers `{{`, `{%` and `{#` in a typed value (4.4). The server sends the values as data in a private file (4.14). | The refusal is defence in depth, not a guarantee. A value can hide a marker, for example in base64, and a filter can decode it. A role that puts a value in a shell with no quotes stays unsafe. Review the roles. |
+| A person who changes the seed folder or the image puts a file in a store | The seed reads the folder with the reader and the checks of `import-volume` (2.29). It stops the start on a refused file, a link, a link count above 1, a wrong owner, a write bit of the group or the others, and a folder above a limit. It runs no file. A seeded file passes the same reader and the same rules F and A at read time as each other file (parts 2 and 9). | A person who can change the image or the folder can put any file that passes these checks in a new store. A store that already holds the path ignores the file, because the seed never changes a file that the store holds. A seeded file is code when a person starts a run (7.2 rule 16). |
 | A person who writes a file adds a dangerous module | The lists `playbooks.modules` and `playbooks.lookups` are in the configuration, not in the folder (6.13). The analysis refuses a module or lookup outside the lists (9.6). The runner stops a run with such a task (4.25). | A module on the lists can be used in a bad way. The task can start on a host before the stop (7.13 item 28). |
 | A person who writes a file adds a connection variable | The analysis refuses the variables of 9.5. The forced options of 4.12 set the plugin paths, the SSH arguments and the key file. | Code can change the address of a host at run time. The broker finds the host key by the host name, so another machine fails the check (4.22). |
 | A person who writes a file adds a plugin folder or a link | The analysis refuses the folders and the files of 9.11. The plugin paths name empty folders (4.12). The volume has no symbolic link (7.7). | The plugins of ansible-core and of the collections of the runner node stay (7.13 item 30). |
@@ -177,8 +179,8 @@ Each list, cache and wait has a bound. A bound is a key of the configuration, ex
 | Time of one statement of PostgreSQL | `storage.postgres.statement_timeout` | The statement fails with `503 store_unavailable` |
 | Size of the SQLite file | `storage.sqlite.max_bytes` | `503 store_over_limit` |
 | Versions of one file | `storage.volume.history_keep` | The oldest versions go |
-| Files of the volume | `limits.max_volume_files` | `422 limit_exceeded` (2.30) |
-| Bytes of the volume | `limits.max_volume_bytes` | `422 limit_exceeded` (2.30) |
+| Files of the volume | `limits.max_volume_files` | `422 limit_exceeded` (2.30). The seed stops the start (2.29). |
+| Bytes of the volume | `limits.max_volume_bytes` | `422 limit_exceeded` (2.30). The seed stops the start (2.29). |
 | Bytes of one file | `limits.max_file_bytes` | `422 limit_exceeded` (2.30) |
 | Depth of the folders of the volume | `limits.max_file_depth` | `422 limit_exceeded` (2.30) |
 | Inventories, hosts of one inventory, playbooks | `limits.max_inventories`, `limits.max_hosts_per_inventory`, `limits.max_playbooks` | `422 limit_exceeded` (2.30) |
@@ -287,14 +289,14 @@ These limits are part of the design. They are not vulnerabilities.
 6. **A lost runner node.** When the runner node loses the lease or the store, it stops its children (4.7). A child that it cannot stop can still run.
 7. **Rules across files.** In the profile `postgres`, two instances can accept two writes of two files that break a rule of part 9 together. The next analysis shows the problem (9.13).
 8. **Approvals.** No route can wait for an approval (3.19). A grant with `confirm` cannot use that action through the API.
-9. **The mode `open`.** It has no login. Pupitre trusts each request, and the proxy is the only guard. Each person who reaches the page can write each file, so can change the code of a Check (3.22). `runner.allow_apply_in_open_mode = false` refuses an Apply and a Check that holds hosts. It does not refuse a write.
+9. **The mode `open`.** It has no login. Pupitre trusts each request, and the proxy is the only guard. With `storage.read_only = false`, each person who reaches the page can write each file, so can change the code of a Check (3.22). `runner.allow_apply_in_open_mode = false` refuses an Apply and a Check that holds hosts. It does not refuse a write.
 10. **Kept answers.** A revoked grant stays active on a read route for `access.pdp.cache_ttl` at most, on each instance.
 11. **The time of a refusal.** The PDP can take another time for an unknown node and for a forbidden node.
 12. **The poll of the profile `postgres`.** The poll uses a barrier of the database (2.19). A transaction that stays open delays each poll of all instances, up to `storage.postgres.statement_timeout`. A person with the account of `serve` can hold the barrier open. The barrier does not cover a row that a person writes with SQL and no barrier. The restart of the instance reads such a row.
 13. **The raw output and the raw diff.** The output of the child before the scrubber stays on the disk of the runner node until the cleanup (4.27, 4.33). So does the difference of each file of a Check. A file can hold a secret, so these two can hold it. Only the operators of the node can read them.
 14. **Data that leaves the sandbox.** Landlock does not control UDP. Code of a run can send the vault password and the values of its run to an outside host in DNS queries. It can also send them through a host of its run. A network rule of the runner node is the barrier (7.2 rule 10). A controller play runs on the runner node in the same sandbox.
 15. **The signer and one machine.** The signer does not bind a signature to one machine. It checks the signature of a pinned host key over the exchange hash, not the machine at the other end. Code of a run can read the private host key of a host of its run with `become`. A defect of the broker then gives the code a signature for each machine that trusts the key (7.2 rules 12 and 13). The signer holds no private key, so no defect gives the key.
-16. **The mode `sslmode = "disable"`.** The connection to PostgreSQL has no TLS. A person on the network path can read the password of the database account and the data. Use `verify-full` for each database that is not on the same host (6.19).
+16. **The mode `tls_mode = "disable"`.** The connection to PostgreSQL has no TLS. A person on the network path can read the password of the database account and the data. Use `verify-full` for each database that is not on the same host (6.19).
 17. **Secrets in memory.** The type of a secret value and the type of the key of the store overwrite their bytes when the program frees them. This is a best effort. Copies in the buffers of a library, in the swap and in a core dump stay. A move of a value can also leave a copy. Disable core dumps and swap on the runner node.
 18. **The ops listener has no check of `Host`.** The host check of 7.4 covers the main listener only. An attacker with a rebound DNS name can use a browser that reaches the ops listener to read `/metrics`. Put the ops listener on a network that no browser reaches (5.27).
 19. **A panic.** The release build uses `panic = "abort"`. A panic in a handler stops the process, and it gives no `500` (5.4). A supervisor MUST restart Pupitre. A run in progress continues if its child lives (4.31).
@@ -357,7 +359,9 @@ A file of the folder is code. A person with `file.write` and `run.apply`, or two
 - on each host of a run, as the SSH user, and as root with `become`;
 - on the runner node, as the user of Pupitre, in the sandbox of 4.20. Examples are a `lookup('pipe', ...)` in a template, a controller play (9.7), the module `script`, and a filter of an installed collection.
 
-In the mode `authzen`, the grants of `file.write` and `run.apply` alone decide who has this power. In the mode `open`, each person who reaches the page can write each file. The proxy of 7.2 rule 3 is then the only guard. `runner.allow_apply_in_open_mode = false` refuses an Apply and a Check that holds hosts. A plain Check still runs code on the runner node, so a visitor can change the code that it runs (3.22).
+In the mode `authzen`, the grants of `file.write` and `run.apply` alone decide who has this power. In the mode `open`, with `storage.read_only = false`, each person who reaches the page can write each file. The proxy of 7.2 rule 3 is then the only guard. `runner.allow_apply_in_open_mode = false` refuses an Apply and a Check that holds hosts. A plain Check still runs code on the runner node, so a visitor can change the code that it runs (3.22).
+
+With `storage.read_only = true`, Pupitre writes no file. A person then changes the code only in the source of the files: a Git repository, an image or a mount. That source holds the review rules.
 
 The layers below limit what the code reaches. The order is the order of a run.
 

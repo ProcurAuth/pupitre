@@ -10,10 +10,20 @@ const tree = (profile = "volume") => ({
   playbooks: [{ path: "playbooks/a.yml" }],
 });
 
-test("12.17 the facts: name, profile, path, counts, refused count, history_keep, rescan interval (profile volume)", () => {
+test("12.17 the facts: name, profile, path, counts, refused count, history_keep, read-only line, rescan interval (profile volume)", () => {
   assert.deepEqual(V.volumeFacts(tree()).map((f) => [f.label, f.value]), [
-    ["Volume", "main"], ["Profile", "volume"], ["Path", "/srv/ansible"], ["Playbooks", "8"], ["Inventories", "2"], ["Roles", "5"], ["Refused files", "1"], ["History kept", "100"], ["Rescan interval", "5 s"],
+    ["Volume", "main"], ["Profile", "volume"], ["Path", "/srv/ansible"], ["Playbooks", "8"], ["Inventories", "2"], ["Roles", "5"], ["Refused files", "1"], ["History kept", "100"], ["Read-only", "no"], ["Rescan interval", "5 s"],
   ]);
+});
+
+test("12.17 with a read-only store the view has the line Read-only: yes and no history_keep", () => {
+  const ro = tree();
+  delete ro.volume.history_keep;
+  const facts = V.volumeFacts(ro, true).map((f) => [f.label, f.value]);
+  assert.deepEqual(facts.filter(([l]) => l === "Read-only"), [["Read-only", "yes"]]);
+  assert.ok(!facts.some(([l]) => l === "History kept"));
+  assert.ok(V.volumeTip(ro, true).split("\n").includes("Read-only: yes"));
+  assert.ok(V.volumeTip(tree()).split("\n").includes("Read-only: no"));
 });
 
 test("12.17 the path and the rescan interval exist in the profile volume only", () => {
@@ -25,7 +35,7 @@ test("12.17 the path and the rescan interval exist in the profile volume only", 
 
 test("12.17 the tooltip of the folder button has the same facts, one for each line", () => {
   const tip = V.volumeTip(tree());
-  assert.equal(tip.split("\n").length, 9);
+  assert.equal(tip.split("\n").length, 10);
   assert.ok(tip.startsWith("Volume: main\nProfile: volume\nPath: /srv/ansible"));
 });
 

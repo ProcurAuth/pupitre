@@ -130,7 +130,7 @@ async function start() {
     icon.setAttribute("type", "image/svg+xml");
     icon.setAttribute("href", assetUrl("favicon.svg"));
   }
-  initState({ runnerEnabled: session.runner.enabled });
+  initState({ runnerEnabled: session.runner.enabled, readOnly: session.read_only });
   const app = document.getElementById("app");
   const header = el("header", null, { id: "app-header" });
   const main = el("main", null, { id: "app-main", tabIndex: -1 });

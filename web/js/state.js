@@ -71,7 +71,8 @@ function decode(text) {
 }
 
 // Read a query string (with or without the first "?"). It gives {ok: true, state} or {ok: false, reason}.
-export function parseAddress(search, { runnerEnabled }) {
+// With `readOnly`, the parameter `edit` is valid and has no effect (12.3): the state keeps `edit` off.
+export function parseAddress(search, { runnerEnabled, readOnly = false }) {
   const raw = String(search || "").replace(/^\?/, "");
   const found = new Map();
   if (raw !== "") {
@@ -91,7 +92,7 @@ export function parseAddress(search, { runnerEnabled }) {
     const parsed = READERS[key](value);
     if (parsed === undefined) return { ok: false, reason: `The value of ${key} is not valid.` };
     if (key === "hosts") state.hosts = parsed;
-    else if (key === "edit") state.edit = true;
+    else if (key === "edit") state.edit = !readOnly;
     else state[key] = parsed;
   }
   if (found.has("hosts") && found.has("sel")) return { ok: false, reason: "The parameters hosts and sel cannot go together." };
@@ -145,6 +146,7 @@ export function buildQuery(state, { runnerEnabled }) {
 
 let current = null;
 let runnerOn = true;
+let readOnlyOn = false;
 let wired = false;
 const listeners = new Set();
 
@@ -155,15 +157,17 @@ function notify(next, prev) {
 }
 
 function fromLocation() {
-  const parsed = parseAddress(globalThis.location.search, { runnerEnabled: runnerOn });
+  const parsed = parseAddress(globalThis.location.search, { runnerEnabled: runnerOn, readOnly: readOnlyOn });
   if (parsed.ok) return freeze(parsed.state);
   return freeze({ ...blank(runnerOn), notFound: true, reason: parsed.reason });
 }
 
 // Read the address one time. main.js calls it after the session answers, because `runner.enabled` sets the default tab.
 // It also listens to Back and Forward (popstate).
-export function initState({ runnerEnabled }) {
+// `readOnly` is the member `read_only` of the session (5.8): the state never turns `edit` on (12.3).
+export function initState({ runnerEnabled, readOnly = false }) {
   runnerOn = runnerEnabled === true;
+  readOnlyOn = readOnly === true;
   current = fromLocation();
   if (!wired && typeof globalThis.addEventListener === "function") {
     wired = true;
@@ -216,6 +220,7 @@ function merge(base, patch) {
     const read = READERS.file(next.file);
     next.file = read === undefined ? null : read;
   }
+  if (readOnlyOn) next.edit = false;
   next.notFound = false;
   next.reason = null;
   return next;
@@ -227,7 +232,7 @@ export function setState(patch, { push = false } = {}) {
   const prev = getState();
   const next = merge(prev, patch || {});
   const query = buildQuery(next, { runnerEnabled: runnerOn });
-  const check = parseAddress(query, { runnerEnabled: runnerOn });
+  const check = parseAddress(query, { runnerEnabled: runnerOn, readOnly: readOnlyOn });
   if (!check.ok) throw new Error(`setState: ${check.reason}`);
   const url = globalThis.location.pathname + (query ? `?${query}` : "");
   const same = !prev.notFound && buildQuery(prev, { runnerEnabled: runnerOn }) === query;

@@ -10,7 +10,7 @@ Pupitre has no login of its own. It keeps no list of users, and no run record ho
 | Who guards the page | The reverse proxy | The edge and the PDP |
 | Questions | None | One or more for each request |
 | `run.apply`, and `run.check` for a Check that holds hosts | Refused with `403 apply_disabled`, unless `runner.allow_apply_in_open_mode = true` | Decided by the PDP |
-| `file.write` | Permitted for each request | Decided by the PDP |
+| `file.write` | Permitted for each request, unless `storage.read_only = true` | Decided by the PDP, unless `storage.read_only = true` |
 | The two ProcurAuth routes | `404 not_found` | Served |
 
 The mode never changes the other routes. A feature that the configuration turns off is absent. Its routes give `404 not_found`, and the action document does not list its actions.
@@ -21,13 +21,15 @@ The mode never changes the other routes. A feature that the configuration turns 
 | `runner.enabled = true` and `runner.server_key_store = false` | `file.read`, `file.write`, `run.check`, `run.apply` |
 | `runner.enabled = false` | `file.read`, `file.write` |
 
+With `storage.read_only = true`, no row lists `file.write`. The read-only store is not a feature that is off. The routes that write a file stay, and they give `403 read_only_store` (part 2.32 of the specification). In the mode `authzen`, a person who cannot read the node gets the ordinary refusal of a write first.
+
 ## The mode open
 
 The mode `open` asks no question. A reverse proxy MUST authenticate each person before the main listener. Pupitre then trusts each request. The mode writes the warning `access.mode_open` at each start.
 
 The key `runner.allow_apply_in_open_mode` is mandatory in this mode when `runner.enabled = true`. The mode `authzen` forbids it. The value `false` refuses each Apply. It also refuses a Check that holds hosts. A plain Check still runs. The value `true` lets each run request run, and it writes the warning `runner.apply_in_open_mode`.
 
-Each person who reaches the page can write each file of the volume. That person can thus change the code that a Check runs. A person with `file.write` has the power of a person with `run.apply`. So `runner.allow_apply_in_open_mode = false` does not protect the hosts from a person who reaches the page. Section 7.13 of the specification gives the details.
+With `storage.read_only = false`, each person who reaches the page can write each file of the volume. That person can thus change the code that a Check runs. A person with `file.write` has the power of a person with `run.apply`. So `runner.allow_apply_in_open_mode = false` does not protect the hosts from a person who reaches the page. Section 7.13 of the specification gives the details.
 
 With `runner.server_key_store = true`, each person who reaches the page can also list, read and delete the keys that the server stores. A stored blob is encrypted, and it needs its passphrase.
 
@@ -117,7 +119,7 @@ Pupitre builds the chain of ancestors of a node from the volume, never from a va
 | Action | Node | What it permits |
 | --- | --- | --- |
 | `file.read` | volume or inventory | Read the tree, the pair views, the files, the plans, the host variables, the Ansible options and the Rules page. Read the runs of an inventory, with their events and output. |
-| `file.write` | volume or inventory | Write a whole file, edit one value of a file and create files. |
+| `file.write` | volume or inventory | Write a whole file, edit one value of a file and create files. It does not exist with `storage.read_only = true`. |
 | `run.check` | pair | Start a Check of a pair. Stop a Check. |
 | `run.apply` | pair | Start an Apply of a pair. Stop an Apply. |
 | `key.read` | service | List the keys that the server stores. Read one stored blob. |
@@ -195,6 +197,7 @@ The routes of the ops listener need no token and ask nothing. A route with no ac
 | 403 | `apply_disabled` | An Apply, or a Check that holds hosts, in the mode `open` with no `runner.allow_apply_in_open_mode = true` |
 | 403 | `approval_cannot_wait` | The grant needs an approval, and no route of Pupitre can wait |
 | 403 | `wrong_channel` | The signer route gets a channel that does not match the run |
+| 403 | `read_only_store` | A write of a file with `storage.read_only = true` |
 | 404 | `not_found` | An unknown item after the check, a feature that is off, or a ProcurAuth route in the mode `open` |
 | 400 | `invalid_options_request` | A query string of the options route that is not valid |
 | 421 | `misdirected_request` | A `Host` value that `server.allowed_hosts` does not list |

@@ -9,7 +9,7 @@ import { langOf } from "../lib/colour/tokens.js";
 import { clear, el, ico } from "../kit.js";
 import { startPoll, stopPoll } from "../poll.js";
 import { getTree, onTree, refreshTree } from "../selector/tree.js";
-import { session } from "../session.js";
+import { readOnly, session } from "../session.js";
 import { getState, markNotFound, onState, setState } from "../state.js";
 import { toast } from "../toast.js";
 import { closePopover, menuItem, popover } from "../ui.js";
@@ -253,7 +253,7 @@ export function mountDetails(node) {
     const b = el("button", "btn btn--sm btn--ghost btn--icon v18-vi", { type: "button", "data-v18-volinfo": "" });
     b.appendChild(ico("h-folder"));
     const tree = getTree();
-    pkTipRows(b, tree ? volumeFacts(tree).map((f) => [f.label, f.value]) : [["Volume", "unknown"]], "Volume");
+    pkTipRows(b, tree ? volumeFacts(tree, readOnly()).map((f) => [f.label, f.value]) : [["Volume", "unknown"]], "Volume");
     if (!tree) refreshTree().catch(() => {});
     return b;
   }
@@ -353,12 +353,16 @@ export function mountDetails(node) {
     if (isPb && !s.edit) right.appendChild(seg("View of the playbook", [["plan", "Plan"], ["code", "Code"]], view, (m) => setState({ view: m, file: s.file ? { path, line: 0 } : null })));
     if (isVarsPath(path) && !s.edit) right.appendChild(seg("View of the file", [["vars", "Variables"], ["code", "Code"]], view, (m) => setState({ view: m, file: { path, line: 0 } })));
     else if (isVarsPath(path) && s.edit) right.appendChild(seg("View of the file", [["vars", "Variables"], ["code", "Code"]], s.view === "code" ? "code" : "vars", (m) => setState({ view: m, file: { path, line: 0 } })));
-    const edit = el("label", "check tgl");
-    const sw = el("input", "toggle", { type: "checkbox", role: "switch", "data-v18-edit": "", "aria-checked": s.edit ? "true" : "false" });
-    sw.checked = !!s.edit;
-    sw.addEventListener("change", () => setState({ edit: sw.checked }));
-    edit.append(el("span", null, "Edit"), sw);
-    right.append(edit, volumeButton());
+    // With a read-only store the page has no switch `Edit` (12.3, 12.14).
+    if (!readOnly()) {
+      const edit = el("label", "check tgl");
+      const sw = el("input", "toggle", { type: "checkbox", role: "switch", "data-v18-edit": "", "aria-checked": s.edit ? "true" : "false" });
+      sw.checked = !!s.edit;
+      sw.addEventListener("change", () => setState({ edit: sw.checked }));
+      edit.append(el("span", null, "Edit"), sw);
+      right.append(edit);
+    }
+    right.append(volumeButton());
     bar.append(left, right);
     main.appendChild(bar);
 

@@ -15,25 +15,28 @@ telemetry {
 
 storage {
   secret_key_file = "/run/secrets/pupitre/store-key"
+  read_only       = false
 
   volume "web" {
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }
 
   postgres {
-    host          = "db-01.example.test"
-    port          = 5432
-    database      = "pupitre"
-    user_file     = "/run/secrets/pg/username"
-    password_file = "/run/secrets/pg/password"
-    sslmode       = "verify-full"
-
-    tls {
-      ca_file     = "/run/secrets/pg-ca/ca.crt"
-      server_name = "db-01.example.test"
-    }
+    host              = "db-01.example.test"
+    port              = 5432
+    database          = "pupitre"
+    user_file         = "/run/secrets/pg/username"
+    password_file     = "/run/secrets/pg/password"
+    tls_mode          = "verify-full"
+    ca_file           = "/run/secrets/pg-ca/ca.crt"
+    server_name       = "db-01.example.test"
+    max_connections   = 8
+    connect_timeout   = "5s"
+    statement_timeout = "10s"
+    poll_interval     = "5s"
   }
 }
 

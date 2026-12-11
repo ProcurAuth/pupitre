@@ -88,6 +88,8 @@ The configuration file chooses the storage profile. The access mode is a separat
 | Instances | One | Two or more behind a proxy |
 | Runner node | The one instance | The instance that holds the runner lease |
 | Move a folder | Use the folder directly | `import-volume` and `export-volume` |
+| Fill a new store from a folder | Not needed | The seed of `serve` creates the files that the store never held |
+| Keep the files read-only | `storage.read_only = true` | `storage.read_only = true` |
 
 The profile `volume` fits one machine and a Git checkout. The profile `postgres` fits a deployment with high availability. [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) tells how each profile works.
 
@@ -96,7 +98,7 @@ The profile `volume` fits one machine and a Git checkout. The profile `postgres`
 Pupitre ships as a static binary for Linux on amd64. A release has the amd64 archive and the file `SHA256SUMS`. The release workflow builds an arm64 archive too when its input `arm64` is `true`. **No container image exists.** Pupitre never publishes one.
 
 ```sh
-VERSION=0.1.1
+VERSION=0.1.2
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/pupitre_${VERSION}_linux_amd64.tar.gz"
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
@@ -104,7 +106,7 @@ tar -xzf "pupitre_${VERSION}_linux_amd64.tar.gz"
 "pupitre_${VERSION}_linux_amd64/pupitre" --version
 ```
 
-The last command prints `pupitre 0.1.1` and the licence. The binary needs no library.
+The last command prints `pupitre 0.1.2` and the licence. The binary needs no library.
 
 The runner node needs these programs and features:
 

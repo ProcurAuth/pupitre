@@ -26,6 +26,7 @@ HOST_DOMAIN = "hosts.example.invalid"
 PG_NAME = cfg.PG_SERVER_NAME
 INSTANCE_DOMAIN = "pupitre.example.invalid"
 SSH_USER = "deploy"
+SEED_MOUNT = "/srv/seed"  # where the lab mounts the seed folder of an instance of the profile `postgres` (2.29)
 # The pinned base image of the recipes, and the local images that can stand in for it (Debian 13).
 PINNED_BASE = "debian:trixie-slim@sha256:a72b4433de1cf7d6bae0c4cee74d0547f58601a643b3375f070c51600d63b6b2"
 LOCAL_BASES = ("debian:trixie-slim", "node:22-trixie-slim")
@@ -499,6 +500,7 @@ class Lab:
             profile, self.allowed_hosts(name), execute=execute, ansible_python=self.ansible_python,
             runner_overrides=options.get("runner"), limits=options.get("limits"), sandbox=options.get("sandbox", "landlock"),
             server_overrides=options.get("server"), storage_overrides=options.get("storage"), playbooks_overrides=options.get("playbooks"),
+            read_only=options.get("read_only", False),
         )
 
     def _instance_folder(self, name: str) -> str:
@@ -508,7 +510,11 @@ class Lab:
             os.chmod(os.path.join(folder, sub), mode)
         return folder
 
-    def _run_options(self, name: str, profile: str, folder: str, config_file: str) -> list:
+    def _run_options(self, name: str, profile: str, folder: str, config_file: str, options: dict = None) -> list:
+        """The options of the runner container. Three keys of `options` change a mount (all are host folders):
+        `volume_dir` replaces the folder of the profile `volume`, `volume_ro` mounts it with the flag `ro`, and
+        `seed_dir` is the seed folder of the profile `postgres`: it is mounted with `ro` at `SEED_MOUNT`."""
+        extra = options or {}
         ro = lambda src, dst: ["--volume", "%s:%s:ro" % (src, dst)]
         options = ["--network", self.network, "--network-alias", instance_alias(name), "--user", "%d:%d" % (self.uid, self.gid), "--hostname", name]
         options += ["--security-opt", "seccomp=unconfined", "--init"]
@@ -521,9 +527,12 @@ class Lab:
         options += ro(self.path("etc", "passwd"), "/etc/passwd") + ro(self.path("etc", "group"), "/etc/group")
         options += ["--volume", "%s:%s" % (folder, cfg.STATE_DIR)]
         if profile == "volume":
-            options += ["--volume", "%s:%s" % (self.path("volume"), cfg.VOLUME_PATH)]
+            source = extra.get("volume_dir") or self.path("volume")
+            options += ro(source, cfg.VOLUME_PATH) if extra.get("volume_ro") else ["--volume", "%s:%s" % (source, cfg.VOLUME_PATH)]
         else:
             options += ro(self.path("volume"), "/srv/ansible-source")
+            if extra.get("seed_dir"):
+                options += ro(extra["seed_dir"], SEED_MOUNT)
         if self.pg_files:
             options += ro(self.path("pg"), "/run/secrets/pg") + ro(self.path("pg-ca"), "/run/secrets/pg-ca")
         return options
@@ -534,7 +543,7 @@ class Lab:
         config_file = os.path.join(folder, "pupitre.hcl")
         inst = Instance(self, name, profile, None, folder, execute, dict(options))
         inst.write_config()
-        container = self.docker.run(name, self.runner_image, self._run_options(name, profile, folder, config_file), ["sleep", "infinity"])
+        container = self.docker.run(name, self.runner_image, self._run_options(name, profile, folder, config_file, options), ["sleep", "infinity"])
         inst.container = container
         self.instances[name] = inst
         return inst
@@ -583,4 +592,4 @@ class Lab:
         return problems
 
 
-__all__ = ["Lab", "Instance", "HOST_NAMES", "HOST_DOMAIN", "KEY_SPECS", "host_address", "instance_alias", "DockerError"]
+__all__ = ["Lab", "Instance", "SEED_MOUNT", "HOST_NAMES", "HOST_DOMAIN", "KEY_SPECS", "host_address", "instance_alias", "DockerError"]

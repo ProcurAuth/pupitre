@@ -21,7 +21,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 export const pj = s => { try { return JSON.parse(s); } catch (e) { return { __err: String(s).slice(0, 200), r: [], n: 0, txt: '', sw: '' }; } };
 
 /** The query parameters that only the fake API reads (it picks a seed variant). The page never gets them. */
-export const FAKE_PARAMS = ['scale', 'key'];
+export const FAKE_PARAMS = ['scale', 'key', 'read_only'];
 
 /**
  * Start Chromium and open the page at `base`.
@@ -116,7 +116,7 @@ export async function start(o) {
       for (const k of FAKE_PARAMS) if (sp.has(k)) { v[k] = sp.get(k); sp.delete(k); }
       query = sp.toString();
       // A load that names no variant gets the usual seed, so each check starts from the same data.
-      v.scale = v.scale === 'many' ? 'many' : 'default'; v.key = v.key || 'saved';
+      v.scale = v.scale === 'many' ? 'many' : 'default'; v.key = v.key || 'saved'; v.read_only = v.read_only === '1' || v.read_only === 'true';
       await variant(v);
       if (o.seedScriptFor && v.scale !== seedScale) { seedScale = v.scale; await setSeed(o.seedScriptFor(v.scale)); }
     }

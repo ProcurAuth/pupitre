@@ -65,6 +65,7 @@ An error answer has this body:
 | 403 | `ceiling_exceeded` | `ceiling`, `limit` | More hosts than the effective `max_hosts` (3.11, 4.4) |
 | 403 | `apply_disabled` | | The mode `open` with `runner.allow_apply_in_open_mode = false` (3.22, 4.4) |
 | 403 | `cross_site_request` | | A write that comes from another site (7.4) |
+| 403 | `read_only_store` | | A write of a file with `storage.read_only = true` (2.32, 3.13). `retryable` is `false`. The message is `The store is read-only.` |
 | 403 | `wrong_channel` | | The channel of the signer route does not match the run (4.24) |
 | 404 | `not_found` | | An unknown route, file, inventory, playbook, run or key. Also a node that the caller cannot see (3.14) |
 | 405 | `method_not_allowed` | | 5.3 |
@@ -132,9 +133,9 @@ Each route has one row. The column Action gives the PEP action (3.9). The column
 | `GET /api/matrix` | `file.read` | volume and inventory | Query `inventory`, `playbook`, `hosts` | The host variables (5.12) | `limit_exceeded`, `plan_failed` |
 | `GET /api/options` | `file.read` | volume and inventory | Query `inventory`, `playbook`, `hosts?` | The Ansible options (5.13) | `limit_exceeded`, `plan_failed` |
 | `GET /api/files` | `file.read` | volume or inventory | Query `path`, `inventory?`, `playbook?`, `host?` | The file (5.14) | none |
-| `PUT /api/files` | `file.write` | volume or inventory | Query `path`. Body `text`. Header `If-Match` or `If-None-Match` | `{etag, refused, problems}` (5.15) | `conflict`, `already_exists`, `invalid_file`, `limit_exceeded`, `payload_too_large`, `precondition_required` |
-| `PATCH /api/files` | `file.write` | volume or inventory | Query `path`. Body `target`, `value`, `expected`, `if_match?` | `{etag, line, unchanged}` (5.16) | `conflict`, `already_exists`, `edit_unsupported`, `invalid_file`, `limit_exceeded`, `payload_too_large` |
-| `POST /api/files` | `file.write` | volume or inventory | Body `files` | `201 {created}` (5.17) | `already_exists`, `invalid_file`, `limit_exceeded`, `payload_too_large` |
+| `PUT /api/files` | `file.write` | volume or inventory | Query `path`. Body `text`. Header `If-Match` or `If-None-Match` | `{etag, refused, problems}` (5.15) | `conflict`, `already_exists`, `invalid_file`, `limit_exceeded`, `payload_too_large`, `precondition_required`, `read_only_store` |
+| `PATCH /api/files` | `file.write` | volume or inventory | Query `path`. Body `target`, `value`, `expected`, `if_match?` | `{etag, line, unchanged}` (5.16) | `conflict`, `already_exists`, `edit_unsupported`, `invalid_file`, `limit_exceeded`, `payload_too_large`, `read_only_store` |
+| `POST /api/files` | `file.write` | volume or inventory | Body `files` | `201 {created}` (5.17) | `already_exists`, `invalid_file`, `limit_exceeded`, `payload_too_large`, `read_only_store` |
 | `GET /api/rules` | `file.read` | volume | none | The rules (5.18) | none |
 | `GET /api/runs` | `file.read` | inventory | Query `inventory`, `playbook`, `limit?`, `after?` | A page of run summaries (5.19) | none |
 | `GET /api/runs/{r}` | `file.read` | inventory of the run | none | The run record (5.19) | none |
@@ -164,10 +165,11 @@ The last three routes are on the ops listener (5.1). The path of each other rout
 
 ```json
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "build": "4e1c7a0b93d2",
   "profile": "volume",
   "mode": "open",
+  "read_only": false,
   "now": "2026-12-09T10:00:00.000Z",
   "runner": {"enabled": true, "execute": true, "allow_apply": true, "max_hosts": 50,
              "forks": 5, "run_timeout_s": 1800, "ssh_sign_timeout_s": 45, "signer_lost_grace_s": 300},
@@ -183,6 +185,7 @@ The values above are examples. Each member is as follows:
 
 - `version` is the version of Pupitre. `build` is the build id of the static files (5.28).
 - `profile` is `volume` or `postgres` (1.3). `mode` is `open` or `authzen` (3.2).
+- `read_only` is the value of `storage.read_only` (6.10). With `true`, the page hides each control that writes a file (12.3).
 - `now` is the time of the server. The page computes ages from it.
 - `runner.enabled` is the value of `runner.enabled` (6.12). `runner.execute` is the value of `runner.execute` of the instance that answers.
 - `runner.allow_apply` is `true` in the mode `authzen`. In the mode `open`, it is the value of `runner.allow_apply_in_open_mode` (3.22).
@@ -196,7 +199,7 @@ With `runner.enabled = false`, `runner` is `{"enabled": false}` and `keys` is ab
 
 ### 5.9 The tree
 
-`GET /api/tree` gives the volume, the inventories and the playbooks. The Volume view (12.17) reads it and no other route.
+`GET /api/tree` gives the volume, the inventories and the playbooks. The Volume view (12.17) reads it and the member `read_only` of the session (5.8). It reads no other route.
 
 ```json
 {
@@ -212,7 +215,7 @@ With `runner.enabled = false`, `runner` is `{"enabled": false}` and `keys` is ab
 
 - `volume.id` is the id of the volume (2.1). `volume.profile` is the profile.
 - `volume.path` and `volume.rescan_interval_s` are present only in the profile `volume` (6.10).
-- `volume.history_keep` is the value of `storage.volume.history_keep` (6.10).
+- `volume.history_keep` is the value of `storage.volume.history_keep` (6.10). It is present only with `storage.read_only = false`.
 - `volume.inventories_dir` and `volume.playbooks_dir` are the values of `storage.volume.inventories_dir` and `storage.volume.playbooks_dir` (6.10). The New menu makes its paths from them (12.15).
 - `volume.revision` is the revision of the volume (2.17).
 - `volume.counts` gives the counts of playbooks, inventories, roles, files and refused files of the volume.
@@ -456,6 +459,7 @@ The outline has the caps of 10.23. A failed plan gives the answers of 10.20. Thi
 
 The answer is `200` for an overwrite and `201` for a create. The body is `{"etag": "<etag>", "refused": <boolean>, "problems": [...]}`. `etag` is the etag after the write. `refused` and `problems` are as in 5.14, for the written text.
 
+- With `storage.read_only = true`, the route gives `403 read_only_store` (2.32, 3.13). It changes nothing.
 - A write that makes the file refused is still written (2.12). The answer lists the problems.
 - A text that breaks 2.4 gives `422 invalid_file` with `errors`. Pupitre writes nothing.
 - A text above `limits.max_file_bytes` gives `422 limit_exceeded`. A file above `limits.max_volume_files`, `limits.max_file_depth` or `limits.max_volume_bytes` gives the same code (6.14).
@@ -496,6 +500,7 @@ The answer is `200 {"etag": "<etag>", "line": <n>, "unchanged": <boolean>}`. `et
 - A file or a value that cannot take a value edit gives `422 edit_unsupported` with a `reason` of 2.13.
 - A value that makes the file not valid, for example a value with a template marker, gives `422 invalid_file` with `errors`.
 - A result above a limit of 5.15 gives `422 limit_exceeded`.
+- With `storage.read_only = true`, the route gives `403 read_only_store` (2.32, 3.13). It changes nothing.
 
 ### 5.17 Create files
 
@@ -503,6 +508,7 @@ The answer is `200 {"etag": "<etag>", "line": <n>, "unchanged": <boolean>}`. `et
 
 The answer is `201 {"created": [{"path": "<path>", "etag": "<etag>", "refused": <boolean>}]}`, in the order of the request. `etag` and `refused` are as in 5.15.
 
+- With `storage.read_only = true`, the route gives `403 read_only_store` (2.32, 3.13). It changes nothing.
 - A path that exists gives `409 already_exists`. Pupitre creates no file.
 - A text or a path that is not valid (2.14), or a path that comes two times in the request, gives `422 invalid_file` with `errors`.
 - More than 256 files give `422 limit_exceeded` with the `limit` `files in one create request` (7.10). The server counts the files before it reads a path. A count above a limit of 5.15 gives the same code.

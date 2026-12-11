@@ -89,7 +89,9 @@ pub async fn get(state: &State, request: Request) -> HandlerResult {
         if let Some(secs) = settings.volume.rescan_interval_s {
             volume_pairs.push(("rescan_interval_s", Json::Int(i64::try_from(secs).unwrap_or(i64::MAX))));
         }
-        volume_pairs.push(("history_keep", Json::Int(i64::from(settings.volume.history_keep))));
+        if let Some(keep) = settings.volume.history_keep {
+            volume_pairs.push(("history_keep", Json::Int(i64::from(keep))));
+        }
         volume_pairs.push(("inventories_dir", Json::str(settings.volume.inventories_dir.clone())));
         volume_pairs.push(("playbooks_dir", Json::str(settings.volume.playbooks_dir.clone())));
         volume_pairs.push(("revision", Json::Int(i64::try_from(snapshot.revision).unwrap_or(i64::MAX))));

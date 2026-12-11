@@ -76,12 +76,13 @@ pub fn actions_answer(access: &AnyAccess) -> HandlerResult {
     Ok(response)
 }
 
-/// The answer of `GET /.well-known/procurauth/resources` (3.16). `raw_query` is the query string
+/// The answer of `GET /.well-known/procurauth/resources` (3.16). `published` is the triple
+/// `runner.enabled`, `runner.server_key_store` and `storage.read_only` that decides the actions (3.3). `raw_query` is the query string
 /// as the client sent it, with no `?`. The mode `open` has no such route: `404 not_found`.
 pub async fn resources_answer(
     access: &AnyAccess,
     mode: &ModeSettings,
-    runner: (bool, bool),
+    published: (bool, bool, bool),
     subject: &Subject,
     raw_query: &str,
     tree: &impl OptionsTree,
@@ -91,8 +92,9 @@ pub async fn resources_answer(
         return Err(ApiError::not_found());
     };
     let settings = OptionsSettings {
-        runner_enabled: runner.0,
-        server_key_store: runner.1,
+        runner_enabled: published.0,
+        server_key_store: published.1,
+        read_only: published.2,
         max_questions: *options_max_questions,
         page_items: *options_page_items,
     };
@@ -130,7 +132,7 @@ pub async fn resources(state: &State, request: Request) -> HandlerResult {
     resources_answer(
         &state.access,
         &state.settings.mode,
-        (state.settings.runner_enabled(), state.settings.server_key_store()),
+        (state.settings.runner_enabled(), state.settings.server_key_store(), state.settings.read_only),
         &request.subject,
         &raw_query(&request),
         &tree,

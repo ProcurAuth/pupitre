@@ -32,6 +32,12 @@ test("12.3 the volume row has the tag writable and its children are the inventor
   assert.deepEqual(m.inventories.map((i) => i.name), ["production", "staging"]);
 });
 
+test("12.3 with a read-only store the tag of the volume row is read-only", () => {
+  assert.equal(S.selectorModel(tree(P), true).tag, "read-only");
+  assert.equal(S.selectorModel(tree(P), false).tag, "writable");
+  assert.equal(S.selectorModel(tree(P)).tag, "writable");
+});
+
 test("12.3 a folder with ONE playbook is one row folder/file.yml; a folder with two is a row with a chevron; files of the root come first", () => {
   const rows = S.selectorModel(tree(P)).inventories[0].children;
   assert.deepEqual(rows.map((r) => `${r.kind}:${r.label}`), ["playbook:site.yml", "playbook:job/update-job.yml", "folder:mailer", "folder:proxy"]);

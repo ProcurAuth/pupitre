@@ -43,14 +43,18 @@ telemetry {{
 }}
 storage {{
   secret_key_file = "{key}"
+  read_only       = false
   volume "web" {{
     path            = "{volume}"
+    rescan_interval = "5s"
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }}
   sqlite {{
-    path = "{state}"
+    path      = "{state}"
+    max_bytes = 4294967296
   }}
 }}
 access {{

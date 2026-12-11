@@ -16,7 +16,8 @@ use pupitre_core::json::Json;
 use super::harness::{EXCLUDED_DIR, FILE_LIMITS, FileHarness, HISTORY_KEEP, Profile, file_layout};
 use crate::store::FileStore;
 use crate::types::{
-    EditResult, Loaded, NewFileBytes, Precondition, RejectReason, StoreError, StoredFile, VersionKind, Written,
+    EditResult, Loaded, NewFileBytes, Precondition, RejectReason, SeedOutcome, StoreError, StoredFile, VersionKind,
+    Written,
 };
 use crate::volume::merge_rejected;
 
@@ -464,6 +465,154 @@ pub async fn excluded_folder_is_never_read_or_written(harness: &FileHarness) {
     assert_eq!(harness.store.create_files(&new).await.unwrap_err(), StoreError::NotFound);
 }
 
+/// The text of the seed tests: a path and a file that the harness accepts.
+const SEED_TEXT: &[u8] = b"---\n- hosts: all\n  tasks: []\n";
+
+/// `seed_file` on the profile `postgres` creates a path that has no version, with the version 1, the kind `create`
+/// and the etag of the bytes. A second call with the same bytes gives `unchanged` and writes nothing. A call with
+/// other bytes gives `kept` and writes nothing. On the profile `volume` it gives `Unsupported` (2.29, 2.31).
+pub async fn seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one(harness: &FileHarness) {
+    let at = path("playbooks/site.yml");
+    match harness.profile {
+        Profile::Volume => {
+            assert!(matches!(harness.store.seed_file(&at, SEED_TEXT).await, Err(StoreError::Unsupported(_))));
+            let files = [NewFileBytes { path: at.clone(), bytes: SEED_TEXT.to_vec() }];
+            assert!(matches!(harness.store.seed_files(&files).await, Err(StoreError::Unsupported(_))));
+            assert_eq!(harness.store.get(&at).await.unwrap_err(), StoreError::NotFound);
+        }
+        Profile::Postgres => {
+            let outcome = harness.store.seed_file(&at, SEED_TEXT).await.expect("the seed works");
+            assert_eq!(outcome, SeedOutcome::Created);
+            let file = read(harness, "playbooks/site.yml").await;
+            assert_eq!((file.bytes.as_slice(), file.version, file.etag), (SEED_TEXT, 1, Etag::of(SEED_TEXT)));
+            assert_eq!(kinds(harness, "playbooks/site.yml").await, vec![(1, VersionKind::Create)]);
+            let version = harness.store.version(&at, 1).await.expect("version 1 reads");
+            assert_eq!(version.info.etag, Some(Etag::of(SEED_TEXT)));
+            let revision = harness.store.load().await.expect("the load works").revision;
+            assert!(revision > 0, "the seed took a change number");
+            // The same bytes: nothing is written.
+            assert_eq!(harness.store.seed_file(&at, SEED_TEXT).await.unwrap(), SeedOutcome::Unchanged);
+            // Other bytes: the store keeps its file.
+            let other = b"---\n- hosts: web\n  tasks: []\n";
+            assert_eq!(harness.store.seed_file(&at, other).await.unwrap(), SeedOutcome::Kept);
+            let file = read(harness, "playbooks/site.yml").await;
+            assert_eq!((file.bytes.as_slice(), file.version), (SEED_TEXT, 1));
+            assert_eq!(kinds(harness, "playbooks/site.yml").await, vec![(1, VersionKind::Create)]);
+            assert_eq!(harness.store.load().await.expect("the load works").revision, revision);
+            // A file that was edited in the page is held too.
+            let saved = save(harness, "playbooks/site.yml", file.etag, "edited: true\n").await.expect("the save works");
+            assert_eq!(harness.store.seed_file(&at, SEED_TEXT).await.unwrap(), SeedOutcome::Kept);
+            assert_eq!(read(harness, "playbooks/site.yml").await.etag, saved.etag);
+            assert_eq!(kinds(harness, "playbooks/site.yml").await.len(), 2);
+        }
+    }
+}
+
+/// `seed_file` gives `deleted` for a path whose head version has the kind `delete`, and it writes no version (2.29).
+pub async fn seed_file_gives_deleted_for_a_delete_head_and_writes_no_version(harness: &FileHarness) {
+    if harness.profile == Profile::Volume {
+        return; // The seed works on the profile postgres only.
+    }
+    let at = path("playbooks/old.yml");
+    create(harness, "playbooks/old.yml", "old: 1\n").await;
+    harness.store.import_volume(&[]).await.expect("the import deletes the file");
+    let expected = vec![(1, VersionKind::Create), (2, VersionKind::Delete)];
+    assert_eq!(kinds(harness, "playbooks/old.yml").await, expected);
+    let revision = harness.store.load().await.expect("the load works").revision;
+    assert_eq!(harness.store.seed_file(&at, b"old: 1\n").await.unwrap(), SeedOutcome::Deleted);
+    assert_eq!(harness.store.seed_file(&at, b"old: 2\n").await.unwrap(), SeedOutcome::Deleted);
+    assert_eq!(kinds(harness, "playbooks/old.yml").await, expected, "no version, and the head stays `delete`");
+    assert_eq!(harness.store.get(&at).await.unwrap_err(), StoreError::NotFound);
+    assert_eq!(harness.store.load().await.expect("the load works").revision, revision);
+}
+
+/// Two `seed_file` calls for one path at the same time give exactly one `created`, one version and no error (2.29).
+pub async fn two_seed_file_calls_for_one_path_give_one_created(harness: &FileHarness) {
+    if harness.profile == Profile::Volume {
+        return; // The seed works on the profile postgres only.
+    }
+    for (name, second) in [("same.yml", SEED_TEXT), ("other.yml", &b"---\n- hosts: web\n  tasks: []\n"[..])] {
+        let at = path(&format!("playbooks/{name}"));
+        let (one, two) = tokio::join!(harness.store.seed_file(&at, SEED_TEXT), harness.store.seed_file(&at, second));
+        let (one, two) = (one.expect("the first call gives no error"), two.expect("the second call gives no error"));
+        let held = if second == SEED_TEXT { SeedOutcome::Unchanged } else { SeedOutcome::Kept };
+        let created = [one, two].iter().filter(|o| **o == SeedOutcome::Created).count();
+        assert_eq!(created, 1, "{name}: exactly one call creates the path ({one:?}, {two:?})");
+        assert!([one, two].contains(&held), "{name}: the other call counts the held path ({one:?}, {two:?})");
+        let versions = kinds(harness, &format!("playbooks/{name}")).await;
+        assert_eq!(versions, vec![(1, VersionKind::Create)], "{name}: one version");
+    }
+}
+
+/// With `storage.read_only = true`, each method that writes gives `ReadOnly`, writes nothing and takes no lock. The
+/// check comes first. The methods that read give the same answers as with `false` (2.31, 2.32). The harness is the
+/// one of `FileHarness::open_read_only` with `READ_ONLY_FILES`.
+pub async fn a_read_only_store_refuses_each_write_and_reads_as_usual(harness: &FileHarness) {
+    let site = path("playbooks/site.yml");
+    let before = harness.store.load().await.expect("the load works");
+    assert_eq!(before.files.len(), READ_ONLY_FILES.len(), "the store holds the files of the harness");
+    let history_before = kinds(harness, "playbooks/site.yml").await;
+    let etag = Etag::of(READ_ONLY_FILES[1].1.as_bytes());
+    let request = EditRequest {
+        target: EditTarget::YamlPath(vec![PathStep::Key("a".to_string())]),
+        new: Json::Int(2),
+        expected: Some(Json::Int(1)),
+        etag: Some(etag),
+    };
+    // A write that would give another error with `false` gives `ReadOnly`: the check comes first.
+    let bad_bytes: &[u8] = &[0xff, 0xfe];
+    let excluded = path(&format!("{EXCLUDED_DIR}/x.yml"));
+    let deep = path("playbooks/a/b/c/d/e/f/g.yml");
+    let put = |at: &RelPath, bytes: &[u8], precondition: Precondition| {
+        let at = at.clone();
+        let bytes = bytes.to_vec();
+        async move { harness.store.put(&at, &bytes, &precondition).await }
+    };
+    assert_eq!(put(&site, b"a: 2\n", Precondition::Etag(etag)).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(put(&site, b"a: 2\n", Precondition::Create).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(put(&site, bad_bytes, Precondition::Create).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(put(&excluded, b"a: 1\n", Precondition::Create).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(put(&deep, b"a: 1\n", Precondition::Create).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(harness.store.edit(&site, &request).await.unwrap_err(), StoreError::ReadOnly);
+    let new = [NewFileBytes { path: path("playbooks/new.yml"), bytes: b"b: 1\n".to_vec() }];
+    assert_eq!(harness.store.create_files(&new).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(harness.store.create_files(&[]).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(harness.store.import_volume(&new).await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(harness.store.seed_file(&path("playbooks/new.yml"), b"b: 1\n").await.unwrap_err(), StoreError::ReadOnly);
+    assert_eq!(harness.store.seed_files(&new).await.unwrap_err(), StoreError::ReadOnly);
+    // The state did not change, and the read methods give the same answers.
+    let after = harness.store.load().await.expect("the load works");
+    assert_eq!(after, before, "the files, the marks and the revision are the same");
+    assert_eq!(kinds(harness, "playbooks/site.yml").await, history_before);
+    assert_eq!(harness.store.get(&path("playbooks/new.yml")).await.unwrap_err(), StoreError::NotFound);
+    let file = read(harness, "playbooks/site.yml").await;
+    assert_eq!(file.bytes, READ_ONLY_FILES[1].1.as_bytes());
+    let changes = harness.store.poll(&after.marks).await.expect("the poll works");
+    assert!(changes.changed.is_empty() && changes.removed.is_empty());
+    assert!(!harness.store.holds_no_file().await.expect("the check works"));
+    match harness.profile {
+        Profile::Volume => {
+            assert!(matches!(harness.store.export_volume().await, Err(StoreError::Unsupported(_))));
+            let folder = harness.folder().expect("the folder");
+            assert!(!folder.join(".history").exists(), "a read-only store never makes `.history/`");
+            // A person writes a file outside: the rescan shows it, and no version is written.
+            harness.change_outside("playbooks/outside.yml", b"o: 1\n").await;
+            let changes = harness.store.poll(&after.marks).await.expect("the poll works");
+            assert_eq!(changes.changed.iter().map(|f| f.path.as_str()).collect::<Vec<_>>(), ["playbooks/outside.yml"]);
+            assert!(!folder.join(".history").exists());
+        }
+        Profile::Postgres => {
+            let exported = harness.store.export_volume().await.expect("the export works");
+            assert_eq!(exported.len(), READ_ONLY_FILES.len(), "a read-only store exports");
+        }
+    }
+}
+
+/// The files that `FileHarness::open_read_only` puts in the store for `a_read_only_store_refuses_each_write_and_reads_as_usual`.
+/// The second one is the file that the property edits.
+pub const READ_ONLY_FILES: &[(&str, &str)] =
+    &[("inventories/production/hosts.yml", "---\nall:\n  hosts: {}\n"), ("playbooks/site.yml", "a: 1\n")];
+
 /// The names of the properties of the suite, in the order of 2.31.
 pub const PROPERTIES: &[&str] = &[
     "create_then_read_gives_version_1",
@@ -478,6 +627,10 @@ pub const PROPERTIES: &[&str] = &[
     "history_keep_removes_oldest_keeps_numbers",
     "crash_between_version_and_file_is_external",
     "import_and_export_give_the_same_etags",
+    "seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one",
+    "seed_file_gives_deleted_for_a_delete_head_and_writes_no_version",
+    "two_seed_file_calls_for_one_path_give_one_created",
+    "a_read_only_store_refuses_each_write_and_reads_as_usual",
 ];
 
 /// Run each property of the suite. Each property runs on a store of its own, opened for the profile of the
@@ -498,4 +651,11 @@ pub async fn run_all(harness: &FileHarness) {
     import_and_export_give_the_same_etags(&FileHarness::open(profile).await).await;
     excluded_folder_is_never_read_or_written(&FileHarness::open(profile).await).await;
     a_yaml_key_path_on_an_ini_hosts_file_is_unsupported(&FileHarness::open(profile).await).await;
+    seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one(&FileHarness::open(profile).await).await;
+    seed_file_gives_deleted_for_a_delete_head_and_writes_no_version(&FileHarness::open(profile).await).await;
+    two_seed_file_calls_for_one_path_give_one_created(&FileHarness::open(profile).await).await;
+    a_read_only_store_refuses_each_write_and_reads_as_usual(
+        &FileHarness::open_read_only(profile, READ_ONLY_FILES).await,
+    )
+    .await;
 }

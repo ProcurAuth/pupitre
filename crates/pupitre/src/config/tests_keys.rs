@@ -385,13 +385,9 @@ fn p6_7_the_blocks_and_the_keys_of_the_mode_authzen_and_of_the_telemetry() {
         let errors = hclconf::check_text(&drop_block(&pg, block), &SCHEMA, &env(&[])).unwrap_err();
         assert!(messages(&errors).contains(&format!("{block}: missing block")), "{}", messages(&errors));
     }
-    // The block `storage.postgres.tls`.
-    let errors = hclconf::check_text(&drop_block(&pg, "storage.postgres.tls"), &SCHEMA, &env(&[])).unwrap_err();
-    assert!(messages(&errors).contains("storage.postgres.tls: missing block"), "{}", messages(&errors));
-    let disabled = set(&pg, "storage.postgres", "sslmode", "\"disable\"");
-    let errors = hclconf::check_text(&disabled, &SCHEMA, &env(&[])).unwrap_err();
-    assert!(messages(&errors).contains("storage.postgres.tls: not permitted"), "{}", messages(&errors));
-    assert!(f.load_text(&drop_block(&disabled, "storage.postgres.tls")).is_ok());
+    // The keys `ca_file` and `server_name` follow the mode `tls_mode`: stage 3 checks them (C19), so stage 1 accepts both.
+    let disabled = set(&pg, "storage.postgres", "tls_mode", "\"disable\"");
+    assert!(hclconf::check_text(&disabled, &SCHEMA, &env(&[])).is_ok());
     // The keys of the telemetry are necessary when it is on.
     let on = set(&vol, "telemetry", "enabled", "true");
     let all = errors_of_text(&on);

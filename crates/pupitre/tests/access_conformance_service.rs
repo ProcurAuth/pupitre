@@ -91,7 +91,7 @@ impl State {
 }
 
 fn build(config: &AuthzenConfig) -> AnyAccess {
-    let facts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: MAX_HOSTS };
+    let facts = DocumentFacts { runner_enabled: true, server_key_store: true, max_hosts: MAX_HOSTS, read_only: false };
     AnyAccess::Authzen(Box::new(AuthzenAccess::new(config, facts, OPTIONS_MAX_QUESTIONS).unwrap()))
 }
 
@@ -192,7 +192,9 @@ async fn handle(state: Arc<State>, req: Request<Incoming>) -> Result<Response<Fu
     };
     let reply = match (method.as_str(), path.as_str()) {
         ("GET", "/.well-known/procurauth/resources") => {
-            match resources_answer(&access, &state.mode, (true, true), &subject, &query, &tree(), &cursor_key()).await {
+            match resources_answer(&access, &state.mode, (true, true, false), &subject, &query, &tree(), &cursor_key())
+                .await
+            {
                 Ok(response) => response,
                 Err(error) => error_response(&error),
             }

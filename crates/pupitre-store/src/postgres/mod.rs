@@ -77,16 +77,17 @@ impl std::fmt::Debug for PgPassword {
     }
 }
 
-/// The TLS setting of the link (6.19): `sslmode = "disable"` or `sslmode = "verify-full"` with its block.
+/// The TLS setting of the link (6.19): `tls_mode = "disable"`, or `tls_mode = "verify-full"` with `ca_file` and
+/// `server_name`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PgTls {
-    /// `sslmode = "disable"`.
+    /// `tls_mode = "disable"`.
     Disable,
-    /// `sslmode = "verify-full"`.
+    /// `tls_mode = "verify-full"`.
     VerifyFull {
-        /// The PEM text of the CA certificates (`storage.postgres.tls.ca_file`).
+        /// The PEM text of the CA certificates (`storage.postgres.ca_file`).
         ca_pem: Vec<u8>,
-        /// The name that the certificate MUST hold (`storage.postgres.tls.server_name`).
+        /// The name that the certificate MUST hold (`storage.postgres.server_name`).
         server_name: String,
     },
 }
@@ -106,7 +107,7 @@ pub struct PostgresSettings {
     pub user: String,
     /// `storage.postgres.password`.
     pub password: PgPassword,
-    /// `storage.postgres.sslmode` and the block `storage.postgres.tls`.
+    /// `storage.postgres.tls_mode`, `ca_file` and `server_name`.
     pub tls: PgTls,
     /// `storage.postgres.max_connections`: the size of the pool (2.19).
     pub max_connections: u32,

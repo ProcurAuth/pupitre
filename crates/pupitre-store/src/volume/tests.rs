@@ -46,6 +46,7 @@ fn prepare() -> (tempfile::TempDir, PathBuf, VolumeSettings) {
             max_yaml_depth: 32,
         },
         history_keep: 5,
+        read_only: false,
     };
     (dir, root, settings)
 }
@@ -317,4 +318,118 @@ async fn p2_12_an_fsync_error_after_the_rename_updates_the_model_before_the_erro
     let state = store.inner.lock();
     assert_eq!(state.known.get(&at).map(|k| k.etag), Some(new));
     assert!(state.revision > revision, "the revision follows the disk");
+}
+
+/// 2.16: with `read_only = false`, the open makes a write probe after it takes the locks. A fault of the probe stops
+/// the open with a message that names `storage.volume.path`, and no probe file stays.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_16_a_fault_of_the_write_probe_stops_the_open_and_leaves_no_file() {
+    for point in [FaultPoint::Write, FaultPoint::Fsync] {
+        let (_dir, root, settings) = prepare();
+        let faults = Faults::new();
+        faults.fail_once(point, 30);
+        let StoreError::Unavailable(message) = VolumeFileStore::open_with(&settings, faults).unwrap_err() else {
+            panic!("{point:?}: Unavailable");
+        };
+        assert!(message.contains("storage.volume.path"), "{point:?}: {message}");
+        assert!(message.contains("Read-only file system"), "{point:?}: the cause is in the message: {message}");
+        assert!(entries(&root).iter().all(|n| !n.ends_with(".tmp")), "{point:?}: {:?}", entries(&root));
+    }
+}
+
+/// 2.16: the probe comes after the locks. A second open on a locked folder gives `Locked` and never reaches the
+/// probe, so it writes nothing.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_16_the_locks_come_before_the_write_probe() {
+    let (_dir, root, settings) = prepare();
+    let first = VolumeFileStore::open_with(&settings, Faults::new()).expect("the volume opens");
+    let faults = Faults::new();
+    faults.fail_once(FaultPoint::Write, 30);
+    let error = VolumeFileStore::open_with(&settings, faults.clone()).unwrap_err();
+    assert!(matches!(error, StoreError::Locked { .. }), "{error:?}");
+    // The fault is still armed: the first call never reached the probe. The next open meets it.
+    drop(first);
+    let StoreError::Unavailable(message) = VolumeFileStore::open_with(&settings, faults).unwrap_err() else {
+        panic!("Unavailable");
+    };
+    assert!(message.contains("storage.volume.path"), "{message}");
+    assert!(entries(&root).iter().all(|n| !n.ends_with(".tmp")));
+}
+
+/// 2.16, 2.32: a store that is not read-only passes the probe on a folder that it can write, and the probe leaves
+/// no file. A read-only store makes no probe: a fault of the probe never fires.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_32_a_read_only_open_makes_no_probe_and_no_clean_up() {
+    let (_dir, root, mut settings) = prepare();
+    settings.read_only = true;
+    let leftover = root.join("playbooks/.0123456789abcdef.tmp");
+    std::fs::write(&leftover, b"x").unwrap();
+    std::fs::write(root.join(".fedcba9876543210.tmp"), b"x").unwrap();
+    let before = entries(&root);
+    let faults = Faults::new();
+    // A fault on the write or on `fsync` fires at the probe of a store that is not read-only.
+    faults.fail_once(FaultPoint::Write, 30);
+    faults.fail_once(FaultPoint::Fsync, 30);
+    let store = VolumeFileStore::open_with(&settings, faults).expect("a read-only store opens with these faults");
+    assert_eq!(entries(&root), before, "no probe file, no clean-up, no `.history/`");
+    assert!(leftover.exists() && root.join(".fedcba9876543210.tmp").exists());
+    assert!(!root.join(".history").exists());
+    assert_eq!(store.take_cleanup_cut(), None);
+    drop(store);
+    // The same folder with `read_only = false`: the clean-up removes both files.
+    settings.read_only = false;
+    let store = VolumeFileStore::open_with(&settings, Faults::new()).expect("the volume opens");
+    assert!(!leftover.exists() && !root.join(".fedcba9876543210.tmp").exists());
+    drop(store);
+}
+
+/// 2.32: a read-only store takes the `flock` of the root, as a store that is not read-only does. A second open gives
+/// `Locked`, with `true` and with `false`.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_32_a_read_only_store_takes_the_flock_of_the_root() {
+    let (_dir, _root, mut settings) = prepare();
+    settings.read_only = true;
+    let first = VolumeFileStore::open_with(&settings, Faults::new()).expect("the volume opens");
+    for read_only in [true, false] {
+        settings.read_only = read_only;
+        let error = VolumeFileStore::open_with(&settings, Faults::new()).unwrap_err();
+        assert!(matches!(error, StoreError::Locked { .. }), "read_only {read_only}: {error:?}");
+    }
+    drop(first);
+}
+
+/// 2.32: a read-only store reads no `history_keep`, so any value opens. A store that is not read-only refuses 0.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_32_a_read_only_store_reads_no_history_keep() {
+    let (_dir, _root, mut settings) = prepare();
+    settings.history_keep = 0;
+    assert!(VolumeFileStore::open_with(&settings, Faults::new()).is_err());
+    settings.read_only = true;
+    VolumeFileStore::open_with(&settings, Faults::new()).expect("a read-only store reads no history_keep");
+}
+
+/// 2.32: the store of the profile `volume` holds no file when the folder has no regular file of the model. A refused
+/// entry counts as a file. A folder above a limit is not empty.
+#[tokio::test(flavor = "multi_thread")]
+async fn p2_32_the_volume_holds_no_file_when_it_has_no_file_of_the_model() {
+    let (_dir, root, mut settings) = prepare();
+    settings.read_only = true;
+    let store = VolumeFileStore::open_with(&settings, Faults::new()).expect("the volume opens");
+    assert!(store.holds_no_file().await.unwrap(), "folders only");
+    std::fs::write(root.join(".hidden"), b"x").unwrap();
+    std::fs::create_dir_all(root.join(".git/objects")).unwrap();
+    std::fs::write(root.join(".git/objects/o"), b"x").unwrap();
+    assert!(store.holds_no_file().await.unwrap(), "a name that starts with a dot is no file");
+    std::os::unix::fs::symlink("/nonexistent", root.join("playbooks/link.yml")).unwrap();
+    assert!(!store.holds_no_file().await.unwrap(), "a refused entry counts as a file");
+    std::fs::remove_file(root.join("playbooks/link.yml")).unwrap();
+    assert!(store.holds_no_file().await.unwrap());
+    std::fs::write(root.join("playbooks/a.yml"), b"a: 1\n").unwrap();
+    assert!(!store.holds_no_file().await.unwrap());
+    drop(store);
+    // A folder above a limit is not empty.
+    std::fs::write(root.join("playbooks/b.yml"), b"b: 1\n").unwrap();
+    settings.limits.max_volume_files = 1;
+    let store = VolumeFileStore::open_with(&settings, Faults::new()).expect("the volume opens");
+    assert!(!store.holds_no_file().await.unwrap());
 }

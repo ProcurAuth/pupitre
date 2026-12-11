@@ -45,14 +45,14 @@ pub struct Server<'a> {
     pub database: &'a str,
     pub user_file: &'a Path,
     pub password_file: &'a Path,
-    /// The CA file and the server name for `verify-full`. `None` gives `sslmode = "disable"`.
+    /// The CA file and the server name for `verify-full`. `None` gives `tls_mode = "disable"`.
     pub tls: Option<(&'a Path, &'a str)>,
 }
 
 /// The block `storage` with the volume of the tests.
 fn volume_block() -> String {
     format!(
-        "  volume \"{VOLUME}\" {{\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n"
+        "  volume \"{VOLUME}\" {{\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n    history_keep    = 100\n"
     )
 }
 
@@ -60,13 +60,13 @@ fn volume_block() -> String {
 pub fn postgres_config(key_file: &Path, server: &Server<'_>) -> String {
     let tls = match server.tls {
         Some((ca, name)) => format!(
-            "    sslmode = \"verify-full\"\n    tls {{\n      ca_file     = \"{}\"\n      server_name = \"{name}\"\n    }}\n",
+            "    tls_mode = \"verify-full\"\n    ca_file     = \"{}\"\n    server_name = \"{name}\"\n",
             ca.display()
         ),
-        None => "    sslmode = \"disable\"\n".to_string(),
+        None => "    tls_mode = \"disable\"\n".to_string(),
     };
     format!(
-        "storage {{\n  secret_key_file = \"{key}\"\n{volume}  }}\n  postgres {{\n    host          = \"{host}\"\n    port          = {port}\n    database      = \"{db}\"\n    user_file     = \"{user}\"\n    password_file = \"{password}\"\n{tls}    connect_timeout = \"1s\"\n  }}\n}}\n{OTHER_BLOCKS}",
+        "storage {{\n  secret_key_file = \"{key}\"\n  read_only       = false\n{volume}  }}\n  postgres {{\n    host          = \"{host}\"\n    port          = {port}\n    database      = \"{db}\"\n    user_file     = \"{user}\"\n    password_file = \"{password}\"\n{tls}    max_connections = 8\n    connect_timeout = \"1s\"\n    statement_timeout = \"10s\"\n    poll_interval = \"5s\"\n  }}\n}}\n{OTHER_BLOCKS}",
         key = key_file.display(),
         volume = volume_block(),
         host = server.host,
@@ -80,7 +80,7 @@ pub fn postgres_config(key_file: &Path, server: &Server<'_>) -> String {
 /// A file with the block `storage.sqlite`.
 pub fn sqlite_config(key_file: &Path, files: &Path, db: &Path) -> String {
     format!(
-        "storage {{\n  secret_key_file = \"{key}\"\n  volume \"{VOLUME}\" {{\n    path            = \"{files}\"\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n  }}\n  sqlite {{\n    path = \"{db}\"\n  }}\n}}\n{OTHER_BLOCKS}",
+        "storage {{\n  secret_key_file = \"{key}\"\n  read_only       = false\n  volume \"{VOLUME}\" {{\n    path            = \"{files}\"\n    rescan_interval = \"5s\"\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n    history_keep    = 100\n  }}\n  sqlite {{\n    path      = \"{db}\"\n    max_bytes = 4294967296\n  }}\n}}\n{OTHER_BLOCKS}",
         key = key_file.display(),
         files = files.display(),
         db = db.display(),
@@ -121,3 +121,32 @@ pub fn volume_profile_file(dir: &Path) -> PathBuf {
     write(&config, &sqlite_config(&key, &dir.join("files"), &dir.join("state.db")));
     config
 }
+
+/// A configuration text with `storage.read_only = true`: the key `history_keep` is not permitted then (C18).
+pub fn read_only(text: &str) -> String {
+    text.replace("read_only       = false", "read_only       = true").replace("    history_keep    = 100\n", "")
+}
+
+/// A configuration text of the profile `postgres` with the key `seed_path`.
+pub fn with_seed_path(text: &str, folder: &Path) -> String {
+    text.replace(
+        "    poll_interval = \"5s\"\n",
+        &format!("    poll_interval = \"5s\"\n    seed_path     = \"{}\"\n", folder.display()),
+    )
+}
+
+/// A configuration text with a block `limits` that sets the keys of `pairs`.
+pub fn with_limits(text: &str, pairs: &[(&str, u64)]) -> String {
+    let body: String = pairs.iter().map(|(k, v)| format!("  {k} = {v}\n")).collect();
+    format!("{text}\nlimits {{\n{body}}}\n")
+}
+
+/// Write a file of a folder with the folders above it.
+pub fn put(root: &Path, path: &str, text: &str) {
+    let full = root.join(path);
+    std::fs::create_dir_all(full.parent().expect("a parent")).expect("make the folders");
+    std::fs::write(full, text).expect("write a file");
+}
+
+/// A valid hosts file of one inventory.
+pub const HOSTS: &str = "all:\n  hosts:\n    h1:\n      ansible_connection: local\n";

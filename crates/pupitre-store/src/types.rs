@@ -83,6 +83,8 @@ pub enum StoreError {
     Unsupported(&'static str),
     /// `storage.secret_key` does not match the key check of the store (2.27).
     KeyMismatch,
+    /// A write of a file with `storage.read_only = true` (2.32). It comes before any I/O. It is not retryable.
+    ReadOnly,
     /// The store has an earlier schema (2.28). The message says to make a new store.
     SchemaOlder {
         /// The version that the store has.
@@ -123,6 +125,7 @@ impl fmt::Display for StoreError {
             StoreError::Edit(e) => write!(f, "{e}"),
             StoreError::InvalidFile(reason) => write!(f, "invalid_file: {reason}"),
             StoreError::Unsupported(what) => write!(f, "not supported: {what}"),
+            StoreError::ReadOnly => f.write_str("The store is read-only."),
             StoreError::KeyMismatch => f.write_str("storage.secret_key does not match the key of the store"),
             StoreError::SchemaOlder { found, expected } => {
                 write!(f, "the store has the schema {found} and this binary needs {expected}: make a new store")
@@ -355,6 +358,39 @@ pub struct ImportReport {
     pub imported: u64,
     /// The files written as a version of kind `delete`.
     pub deleted: u64,
+}
+
+/// What the seed did with one path (2.29).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SeedOutcome {
+    /// The path was never held. The seed wrote the version 1 of kind `create`.
+    Created,
+    /// The store holds the path with the same bytes. The seed wrote nothing.
+    Unchanged,
+    /// The store holds the path with other bytes. The seed wrote nothing.
+    Kept,
+    /// The head version of the path has the kind `delete`. The seed wrote nothing.
+    Deleted,
+}
+
+/// The most paths that `SeedReport::kept_paths` holds (2.29).
+pub const SEED_KEPT_PATHS_MAX: usize = 50;
+
+/// The result of `seed_files` (2.29). The counts are the counts of this call.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SeedReport {
+    /// The files that the call read: the sum of the four counts that follow.
+    pub files: u64,
+    /// The files that the call wrote.
+    pub created: u64,
+    /// The held files with the same bytes.
+    pub unchanged: u64,
+    /// The held files with other bytes.
+    pub kept: u64,
+    /// The paths whose head version has the kind `delete`.
+    pub deleted: u64,
+    /// The first `SEED_KEPT_PATHS_MAX` paths of the `kept` files, in the byte order of the paths.
+    pub kept_paths: Vec<RelPath>,
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -593,6 +629,11 @@ mod tests {
             assert_eq!(VersionKind::from_name(name).map(VersionKind::name), Some(name));
         }
         assert_eq!(VersionKind::from_name("restore"), None);
+    }
+
+    #[test]
+    fn p2_32_the_read_only_error_has_the_text_of_the_spec() {
+        assert_eq!(StoreError::ReadOnly.to_string(), "The store is read-only.");
     }
 
     #[test]

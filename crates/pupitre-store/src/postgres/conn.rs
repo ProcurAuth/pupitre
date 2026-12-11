@@ -44,9 +44,9 @@ where
 /// The TLS setting of a store, built one time.
 #[derive(Clone)]
 pub(crate) enum Tls {
-    /// `sslmode = "disable"`.
+    /// `tls_mode = "disable"`.
     None,
-    /// `sslmode = "verify-full"`.
+    /// `tls_mode = "verify-full"`.
     Rustls(FixedNameTls),
 }
 
@@ -63,15 +63,14 @@ pub(crate) fn build_tls(settings: &PostgresSettings) -> Result<Tls, StoreError> 
     let mut roots = rustls::RootCertStore::empty();
     let mut count = 0usize;
     for item in CertificateDer::pem_slice_iter(ca_pem) {
-        let cert =
-            item.map_err(|e| unavailable(format!("storage.postgres.tls.ca_file: not a PEM certificate: {e}")))?;
+        let cert = item.map_err(|e| unavailable(format!("storage.postgres.ca_file: not a PEM certificate: {e}")))?;
         roots
             .add(cert)
-            .map_err(|e| unavailable(format!("storage.postgres.tls.ca_file: a certificate is not usable: {e}")))?;
+            .map_err(|e| unavailable(format!("storage.postgres.ca_file: a certificate is not usable: {e}")))?;
         count += 1;
     }
     if count == 0 {
-        return Err(unavailable("storage.postgres.tls.ca_file: the file holds no certificate".to_string()));
+        return Err(unavailable("storage.postgres.ca_file: the file holds no certificate".to_string()));
     }
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(provider)

@@ -30,6 +30,7 @@ http.workspace = true
 bytes.workspace = true
 sha2.workspace = true
 getrandom.workspace = true
+rustix.workspace = true
 close_fds.workspace = true
 serde_json.workspace = true
 procurauth-pep.workspace = true

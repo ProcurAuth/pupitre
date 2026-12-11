@@ -14,7 +14,7 @@ const createModel = require('./model.cjs');
  * @param {object} o
  * @param {object} o.seed     The seed (tests/page/seed/*.json).
  * @param {object} o.config   The config of the fake (DEFAULT_CONFIG with the changes of the caller).
- * @param {object} o.variant  `{scale, key}`: the variant of the page (`key` is `none`, `saved`, `pass` or `wrongpass`).
+ * @param {object} o.variant  `{scale, key, read_only}`: the variant of the page (`key` is `none`, `saved`, `pass` or `wrongpass`; `read_only` is the member of the session, 5.8).
  * @param {() => number} [o.clock] The clock in milliseconds. Default: the real clock, moved so that the time of the seed is now.
  * @param {object} [o.hooks]  The hooks of the extensions (`sealKeyId`, `outcome`).
  */

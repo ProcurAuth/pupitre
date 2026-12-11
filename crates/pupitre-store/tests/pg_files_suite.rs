@@ -49,6 +49,30 @@ property!(
     a_yaml_key_path_on_an_ini_hosts_file_is_unsupported
 );
 
+property!(
+    p2_31_seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one,
+    "2.31, 2.29",
+    seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one
+);
+property!(
+    p2_31_seed_file_gives_deleted_for_a_delete_head_and_writes_no_version,
+    "2.31, 2.29",
+    seed_file_gives_deleted_for_a_delete_head_and_writes_no_version
+);
+property!(
+    p2_31_two_seed_file_calls_for_one_path_give_one_created,
+    "2.31, 2.29, 2.19",
+    two_seed_file_calls_for_one_path_give_one_created
+);
+
+/// 2.31, 2.32: with `read_only = true`, each method that writes gives `ReadOnly` and the files do not change.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+#[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
+async fn p2_32_a_read_only_postgres_store_refuses_each_write_and_reads_as_usual() {
+    let harness = FileHarness::open_read_only(Profile::Postgres, file_store::READ_ONLY_FILES).await;
+    file_store::a_read_only_store_refuses_each_write_and_reads_as_usual(&harness).await;
+}
+
 /// 2.31: the whole suite in one call, each property on a store of its own.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 #[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]

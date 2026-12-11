@@ -7,7 +7,7 @@ use hclconf::value::json_string;
 use hclconf::{ConfigError, Ref, Source};
 
 use super::keys::SCHEMA;
-use super::reach::{C6, FileItem, ListItem, PathItem, c6_errors};
+use super::reach::{C6, FileItem, ListItem, NAMED_FILE_KEYS, PathItem, c6_errors};
 use super::url::parse_http_url;
 use super::{View, Warning};
 
@@ -37,10 +37,17 @@ fn path_item(v: &View<'_>, key: &'static str) -> Option<PathItem> {
 /// `runner.enabled = true` only: the sandbox exists there only (4.20, 7.2 rule 6). The start check does the same
 /// tests after `realpath` (`reach::check`).
 fn c6(v: &View<'_>, config_file: &Path, errors: &mut Vec<ConfigError>) {
-    let first: Vec<PathItem> = ["storage.volume.path", "storage.sqlite.path", "runner.work_dir", "runner.secrets_dir"]
-        .into_iter()
-        .filter_map(|k| path_item(v, k))
-        .collect();
+    // In the profile `postgres`, the seed folder takes the place of the volume folder (6.16).
+    let postgres = v.has_block("storage.postgres");
+    let first: Vec<PathItem> = [
+        if postgres { "storage.postgres.seed_path" } else { "storage.volume.path" },
+        "storage.sqlite.path",
+        "runner.work_dir",
+        "runner.secrets_dir",
+    ]
+    .into_iter()
+    .filter_map(|k| path_item(v, k))
+    .collect();
     let mut lists: Vec<ListItem> = Vec::new();
     for key in ["runner.sandbox_read_paths", "runner.collections_paths"] {
         if let (Some(k), Some(items)) = (v.key(key), v.texts(key)) {
@@ -67,12 +74,19 @@ fn c6(v: &View<'_>, config_file: &Path, errors: &mut Vec<ConfigError>) {
             });
         }
     }
+    let named: Vec<FileItem> = NAMED_FILE_KEYS
+        .into_iter()
+        .filter_map(|key| {
+            let value = v.text(key)?.to_string();
+            Some(FileItem { what: format!("`{key}`"), shown: value.clone(), value, secret: false })
+        })
+        .collect();
     let fixed = if v.bool("runner.enabled") == Some(true) {
         pupitre_runner::child::sandbox::fixed_paths().into_iter().map(str::to_string).collect()
     } else {
         Vec::new()
     };
-    errors.extend(c6_errors(&C6 { first, lists, files, fixed }));
+    errors.extend(c6_errors(&C6 { first, lists, files, named, fixed }));
 }
 
 fn storage_profile(v: &View<'_>, errors: &mut Vec<ConfigError>) {
@@ -126,7 +140,7 @@ fn storage_profile(v: &View<'_>, errors: &mut Vec<ConfigError>) {
     }
     // The necessary keys of the block of the profile. The engine cannot see them, as it reads no profile.
     let wanted: &[&str] = if sqlite {
-        &["storage.sqlite.path"]
+        &["storage.volume.rescan_interval", "storage.sqlite.path", "storage.sqlite.max_bytes"]
     } else {
         &[
             "storage.postgres.host",
@@ -134,14 +148,19 @@ fn storage_profile(v: &View<'_>, errors: &mut Vec<ConfigError>) {
             "storage.postgres.database",
             "storage.postgres.user",
             "storage.postgres.password",
-            "storage.postgres.sslmode",
+            "storage.postgres.tls_mode",
+            "storage.postgres.max_connections",
+            "storage.postgres.connect_timeout",
+            "storage.postgres.statement_timeout",
+            "storage.postgres.poll_interval",
         ]
     };
     for path in wanted {
         if v.key(path).is_none()
             && let Some(key) = super::SCHEMA.key(path)
         {
-            errors.push(ConfigError::new(*path, missing_key_message(key), None));
+            // The key of the volume shows the label of its block (6.16).
+            errors.push(ConfigError::new(super::display_of(v, path), missing_key_message(key), None));
         }
     }
     // C10
@@ -166,6 +185,80 @@ fn storage_profile(v: &View<'_>, errors: &mut Vec<ConfigError>) {
                 k.line,
             ));
         }
+    }
+}
+
+/// The text of a Boolean mode that the file gives, or `None`.
+fn read_only(v: &View<'_>) -> Option<bool> {
+    v.bool("storage.read_only")
+}
+
+/// C17 to C20 (6.16): the rules of `storage.read_only` and of `storage.postgres.tls_mode`.
+fn storage_modes(v: &View<'_>, errors: &mut Vec<ConfigError>) {
+    let ro = read_only(v);
+    // C17
+    if ro == Some(true)
+        && let Some(k) = v.key("storage.postgres.seed_path")
+    {
+        errors.push(ConfigError::at(
+            k.display.clone(),
+            "not permitted with storage.read_only = true (a read-only store takes no seed)",
+            k.line,
+        ));
+    }
+    // C18
+    match (ro, v.key("storage.volume.history_keep")) {
+        (Some(true), Some(k)) => errors.push(ConfigError::at(
+            k.display.clone(),
+            "not permitted with storage.read_only = true (a read-only store keeps no version)",
+            k.line,
+        )),
+        (Some(false), None) if v.has_block("storage.volume") => errors.push(ConfigError::new(
+            super::display_of(v, "storage.volume.history_keep"),
+            "missing attribute; expected an integer from 1 to 10000, necessary with storage.read_only = false",
+            v.key("storage.read_only").map(|k| k.line),
+        )),
+        _ => {}
+    }
+    if !v.has_block("storage.postgres") {
+        return;
+    }
+    let (ca_file, server_name) = (v.key("storage.postgres.ca_file"), v.key("storage.postgres.server_name"));
+    match v.text("storage.postgres.tls_mode") {
+        // C19 and C20
+        Some("verify-full") => {
+            if ca_file.is_none() {
+                errors.push(ConfigError::new(
+                    "storage.postgres.ca_file",
+                    "missing attribute; expected an absolute path of 1 to 4096 bytes, necessary with storage.postgres.tls_mode = \"verify-full\"",
+                    v.key("storage.postgres.tls_mode").map(|k| k.line),
+                ));
+            }
+            if server_name.is_none()
+                && let Some(host) = v.text("storage.postgres.host")
+                && host.parse::<std::net::IpAddr>().is_ok()
+            {
+                errors.push(ConfigError::new(
+                    "storage.postgres.server_name",
+                    format!(
+                        "missing attribute; expected a DNS name that the certificate holds, because the host of storage.postgres ({}) is an IP address",
+                        json_string(host)
+                    ),
+                    v.key("storage.postgres.host").map(|k| k.line),
+                ));
+            }
+        }
+        // C19
+        Some("disable") => {
+            for key in [ca_file, server_name].into_iter().flatten() {
+                errors.push(ConfigError::at(
+                    key.display.clone(),
+                    "not permitted with storage.postgres.tls_mode = \"disable\"",
+                    key.line,
+                ));
+            }
+        }
+        _ => {}
     }
 }
 
@@ -257,15 +350,22 @@ fn runner_keys(v: &View<'_>, errors: &mut Vec<ConfigError>) {
 
 /// The two numbers of 3.15: the most questions of one item of the options route and of its parent, for the
 /// actions that the file publishes, and 2 plus `limits.max_inventories`.
-pub(super) fn c9_numbers(runner_enabled: bool, server_key_store: bool, max_inventories: u64) -> (u64, u64) {
+pub(super) fn c9_numbers(
+    runner_enabled: bool,
+    server_key_store: bool,
+    read_only: bool,
+    max_inventories: u64,
+) -> (u64, u64) {
     use crate::access::{most_questions_of_one_item, published};
-    let of_one_item = most_questions_of_one_item(&published(runner_enabled, server_key_store)) as u64;
+    // The action `file.write` does not exist with `storage.read_only = true` (3.3).
+    let actions = published(runner_enabled, server_key_store, read_only);
+    let of_one_item = most_questions_of_one_item(&actions) as u64;
     (of_one_item, 2 + max_inventories)
 }
 
 /// C9 (3.15, 6.16): in the mode `authzen`, `access.options_max_questions` is not below the larger of two
 /// numbers. The first is the most questions of one item of the options route and of its parent, for the
-/// actions that the file publishes (`runner.enabled` and `runner.server_key_store`). The second is 2 plus
+/// actions that the file publishes (`runner.enabled`, `runner.server_key_store` and `storage.read_only`). The second is 2 plus
 /// `limits.max_inventories`. The rule applies to the default of a key that the file does not write.
 fn c9(v: &View<'_>, errors: &mut Vec<ConfigError>, line: &dyn Fn(&str) -> Option<u32>) {
     if v.text("access.mode") != Some("authzen") {
@@ -278,13 +378,14 @@ fn c9(v: &View<'_>, errors: &mut Vec<ConfigError>, line: &dyn Fn(&str) -> Option
     };
     let runner = v.bool("runner.enabled") == Some(true);
     let key_store = runner && v.bool("runner.server_key_store") == Some(true);
-    let (of_one_item, of_inventories) = c9_numbers(runner, key_store, inventories);
+    let read_only = read_only(v) == Some(true);
+    let (of_one_item, of_inventories) = c9_numbers(runner, key_store, read_only, inventories);
     if questions >= of_one_item.max(of_inventories) {
         return;
     }
     let message = if of_one_item > of_inventories {
         format!(
-            "expected {of_one_item} or more (the most questions of one item and of its parent, with runner.enabled = {runner} and runner.server_key_store = {key_store}), found {questions}"
+            "expected {of_one_item} or more (the most questions of one item and of its parent, with runner.enabled = {runner}, runner.server_key_store = {key_store} and storage.read_only = {read_only}), found {questions}"
         )
     } else {
         format!("expected {of_inventories} or more (2 plus limits.max_inventories, {inventories}), found {questions}")
@@ -315,6 +416,7 @@ pub(crate) fn contradictions(v: &View<'_>, config_file: &Path) -> Vec<ConfigErro
         }
     }
     storage_profile(v, &mut errors);
+    storage_modes(v, &mut errors);
     c6(v, config_file, &mut errors);
     // C7: plain_http and the scheme of the PDP URL agree.
     if let (Some(url), Some(plain)) = (v.text("access.pdp.url"), v.bool("access.pdp.plain_http"))

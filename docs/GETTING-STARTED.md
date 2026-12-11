@@ -2,7 +2,7 @@
 
 This guide takes the profile `volume` from zero to the first Check. It uses the example in `examples/volume`. The example has one configuration file and a small Ansible folder. All data are synthetic.
 
-Pupitre has two profiles. The profile `volume` serves one Ansible folder on disk, with one instance. This guide uses it. The profile `postgres` is for several instances. [Operations](OPERATIONS.md) tells how to run it.
+Pupitre has two profiles. The profile `volume` serves one Ansible folder on disk, with one instance. This guide uses it. The profile `postgres` is for several instances. It can also fill a new store from the Ansible folder of a container image. [Operations](OPERATIONS.md) tells how to run it.
 
 ## What you need
 
@@ -21,7 +21,7 @@ The user of Pupitre has no login session and no user manager of systemd. The sta
 Download the archive and the checksum file. Check the archive, then unpack it. Put the binary in a folder of your `PATH`.
 
 ```sh
-VERSION=0.1.1
+VERSION=0.1.2
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/pupitre_${VERSION}_linux_amd64.tar.gz"
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
@@ -30,7 +30,7 @@ sudo install -m 0755 "pupitre_${VERSION}_linux_amd64/pupitre" /usr/local/bin/pup
 pupitre --version
 ```
 
-The last command prints `pupitre 0.1.1` and the licence. The binary is static. It needs no library. To build it from the source, read [DEVELOPMENT.md](DEVELOPMENT.md).
+The last command prints `pupitre 0.1.2` and the licence. The binary is static. It needs no library. To build it from the source, read [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## 2. Make the user and the folders
 
@@ -144,7 +144,7 @@ The task of the role changes nothing in a Check. It shows the difference: the fi
 - **Details.** The tree shows the files that the pair reads. A click on a variable name opens its file at its line.
 - **Rules.** The kebab menu at the right of the header opens the Rules page. It lists the rules of the safe subset of Ansible, the permitted modules and the refused variables.
 
-The example has the key `runner.allow_apply_in_open_mode = false`. So the page refuses an Apply. To start an Apply, read [Access](ACCESS.md) first. In the mode `open`, each person who reaches the page can write each file of the folder, so can change code.
+The example has the key `runner.allow_apply_in_open_mode = false`. So the page refuses an Apply. To start an Apply, read [Access](ACCESS.md) first. In the mode `open`, with `storage.read_only = false`, each person who reaches the page can write each file of the folder, so can change code.
 
 ## 8. Stop and clean
 

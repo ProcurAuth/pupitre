@@ -54,6 +54,16 @@ impl Fixture {
         text
     }
 
+    /// The text with the export of the spans on, an `https` endpoint and a CA file `otel-ca.pem` in the fixture folder.
+    pub(super) fn with_telemetry(&self, text: &str) -> String {
+        let ca = self.write("otel-ca.pem", CA_A);
+        let text = set(text, "telemetry", "enabled", "true");
+        let text = set(&text, "telemetry", "otlp_endpoint", "\"https://otel.example.org:4318\"");
+        let text = set(&text, "telemetry", "service_name", "\"pupitre\"");
+        let text = set(&text, "telemetry", "export_interval", "\"15s\"");
+        set(&text, "telemetry", "ca_file", &format!("\"{ca}\""))
+    }
+
     pub(super) fn load_text(&self, text: &str) -> Result<LoadedConfig, Vec<ConfigError>> {
         self.load_with_env(text, &[])
     }
@@ -331,10 +341,11 @@ fn p6_22_print_config_shows_the_value_and_the_source_of_each_key() {
     assert!(text.contains("storage.profile = volume (derived)\n"));
     assert!(text.contains(&format!("storage.secret_key = <hidden>  # file:{key_file}\n")));
     assert!(text.contains("storage.volume \"web\".path = \"/srv/ansible\"  # file\n"));
-    assert!(text.contains("storage.volume \"web\".history_keep = 100  # default\n"));
-    assert!(text.contains("storage.volume \"web\".rescan_interval = \"5s\"  # default\n"));
+    assert!(text.contains("storage.read_only = false  # file\n"));
+    assert!(text.contains("storage.volume \"web\".history_keep = 100  # file\n"));
+    assert!(text.contains("storage.volume \"web\".rescan_interval = \"5s\"  # file\n"));
     assert!(text.contains("storage.volume \"web\".excluded_dirs = [\"secrets\"]  # file\n"));
-    assert!(text.contains("storage.sqlite.max_bytes = 4294967296  # default\n"));
+    assert!(text.contains("storage.sqlite.max_bytes = 4294967296  # file\n"));
     assert!(text.contains("runner.ssh_ports = [22]  # default\n"));
     assert!(text.contains("runner.sandbox_read_paths = []  # default\n"));
     assert!(text.contains("runner.plan.timeout = \"60s\"  # default\n"));

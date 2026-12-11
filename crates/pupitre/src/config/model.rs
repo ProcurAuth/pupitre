@@ -119,6 +119,8 @@ impl StorageProfile {
 pub struct StorageConfig {
     /// `storage.secret_key`: 64 lower-case hexadecimal characters (2.27).
     pub secret_key: Secret,
+    /// `storage.read_only`: the store accepts no write of a file (2.32).
+    pub read_only: bool,
     /// The one block `storage.volume "<id>"`.
     pub volume: VolumeConfig,
     /// The profile and its blocks.
@@ -146,8 +148,41 @@ pub struct VolumeConfig {
     pub playbooks_dir: String,
     /// `excluded_dirs`: relative paths (6.6).
     pub excluded_dirs: Vec<String>,
-    /// `history_keep`
-    pub history_keep: u32,
+    /// `history_keep`: `None` with `storage.read_only = true` (C18).
+    pub history_keep: Option<u32>,
+}
+
+/// The part of the configuration that `check-files` reads (6.33). The read mode is None (6.20), so the part holds no
+/// value of an `_env` or `_file` key.
+#[derive(Debug, Clone)]
+pub struct CheckFilesConfig {
+    /// `storage.read_only`
+    pub read_only: bool,
+    /// The block `storage.volume "<id>"`: the layout keys.
+    pub volume: VolumeConfig,
+    /// The folder that the command reads.
+    pub target: CheckFilesTarget,
+    /// The block `limits`, with the defaults.
+    pub limits: LimitsConfig,
+    /// The lists of the block `playbooks`. Both lists are empty when the block is absent (`runner.enabled = false`).
+    pub playbooks: PlaybooksConfig,
+    /// The cap of `forks` that the rule A17 applies: `runner.forks` with `runner.enabled = true`, else `u32::MAX`.
+    pub max_forks: u32,
+}
+
+/// The folder that `check-files` reads (6.33).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CheckFilesTarget {
+    /// The profile `volume`: `storage.volume.path`.
+    Volume {
+        /// `storage.volume.path`
+        path: PathBuf,
+    },
+    /// The profile `postgres`: `storage.postgres.seed_path`.
+    Seed {
+        /// `storage.postgres.seed_path`, or `None` when the file has no such key.
+        path: Option<PathBuf>,
+    },
 }
 
 /// The blocks of one profile (6.10).
@@ -186,7 +221,7 @@ pub struct PostgresConfig {
     pub user: String,
     /// `password`
     pub password: Secret,
-    /// `sslmode` and the block `tls`.
+    /// `tls_mode`, `ca_file` and `server_name`.
     pub tls: PostgresTls,
     /// `max_connections`
     pub max_connections: u32,
@@ -196,18 +231,20 @@ pub struct PostgresConfig {
     pub statement_timeout: Duration,
     /// `poll_interval`
     pub poll_interval: Duration,
+    /// `seed_path`: the folder of the seed, or `None` for a store with no seed (2.29).
+    pub seed_path: Option<PathBuf>,
 }
 
-/// `storage.postgres.sslmode` with the block `storage.postgres.tls`.
+/// `storage.postgres.tls_mode` with `ca_file` and `server_name`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PostgresTls {
     /// `disable`
     Disable,
     /// `verify-full`
     VerifyFull {
-        /// The bytes of `storage.postgres.tls.ca_file`.
+        /// The bytes of `storage.postgres.ca_file`.
         ca_pem: Vec<u8>,
-        /// `storage.postgres.tls.server_name`
+        /// `storage.postgres.server_name`, or `storage.postgres.host` when the key is absent (6.10).
         server_name: String,
     },
 }

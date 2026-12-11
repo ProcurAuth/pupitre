@@ -50,7 +50,7 @@ The header has no user chip and no name. Pupitre shows no user name. On the Rule
 
 The selector is one button. Its text is `<inventory> / <playbook file>`. A press opens one menu under the button. The menu is a tree.
 
-- The first row is the volume. It has the tag `writable`. Its children are the inventories.
+- The first row is the volume. It has the tag `writable`, or the tag `read-only` when `GET /api/session` gives `read_only = true` (5.8). Its children are the inventories.
 - An inventory has the playbooks at its root, then the folders of the playbooks folder.
 - A folder with two playbooks or more is a row with a chevron. A press opens or closes it.
 - A folder with one playbook is not a row. The playbook shows as one row `folder/file.yml`, with no chevron. This holds at each depth.
@@ -60,6 +60,13 @@ The selector is one button. Its text is `<inventory> / <playbook file>`. A press
 - A press on a playbook row closes the menu and selects the pair.
 
 The page gets the tree from `GET /api/tree` (5.9). The tree holds only the items that the display filter permits (3.15). The page shows the volume, the inventories and the playbooks that the tree gives.
+
+**The read-only store.** When `GET /api/session` gives `read_only = true` (5.8), the page never writes a file. It shows no button `New` (12.15), no switch `Edit` in the Details tab (12.14) and none in the block `Ansible options` (12.7).
+
+- A cell of the Hosts tab is read-only (12.13).
+- A field of the Run tab keeps its page value for the run, and it sends no write (12.6).
+- The runs, the keys and the options of a run work as before.
+- The server gives `403 read_only_store` to a write that comes in spite of this (12.20).
 
 A change of the pair resets the state of the page:
 
@@ -155,7 +162,7 @@ The Run tab has two columns above two full-width rows.
 - A `vars_prompt` field shows in the card, like any Run variable.
 - A key press updates the page value and the command preview (12.8). It writes nothing.
 
-**The field write.** A text, number or list field writes when the user leaves it, on the `change` event. Enter leaves the field. A switch writes at once. The write goes to the target of 10.14, with the route of 5.16.
+**The field write.** A text, number or list field writes when the user leaves it, on the `change` event. Enter leaves the field. A switch writes at once. The write goes to the target of 10.14, with the route of 5.16. With `read_only = true`, the field sets the page value only, and the page shows no toast `written to <file>` (12.3).
 
 - After a good write, a toast shows `written to <file>`. `<file>` is the file that 10.14 names.
 - After a refused write, the field keeps the typed text. It shows a red edge and the error of 12.20. The page does not undo the text.
@@ -201,7 +208,7 @@ These sources are the values `file`, `pupitre` and `default` of 10.17.
 - A value shows as the file writes it. A boolean is blue, a number is green and a text is dark red. A list shows as chips. An empty list is `[]` in grey italic.
 - A blue rail marks the options that the file sets.
 
-**The `Edit` switch.** With `Edit` on, the value of each row whose option is permitted and not forced becomes a field (10.17). It is a select for a boolean or a list of choices, and a text field for the others.
+**The `Edit` switch.** With `read_only = true`, the switch is absent (12.3). With `Edit` on, the value of each row whose option is permitted and not forced becomes a field (10.17). It is a select for a boolean or a list of choices, and a text field for the others.
 
 - A field writes `ansible.cfg` when the user leaves it (5.16, 10.14). A toast shows `written to ansible.cfg`.
 - An option that the file does not set gets a line in its section. The server creates a section that is absent (2.13).
@@ -477,7 +484,7 @@ Under 1180 px, the summary takes its own line. The precedence line wraps under t
 - A cell has a field and an origin chip. The chip names the layer that gives the value (10.13). For the layers `group_vars` and `host_vars`, the chip shows `group_vars/<group>` or `host_vars/<host>`, from the `file` of the cell. The chip `overrides` marks a host layer value that wins over a role default. Its title is `host_vars value over a role default`.
 - A cell with `play_wins` has the mark `play`. Its title is `A play sets this variable. A task sees the value of the play.`
 - A secret cell shows `hidden` and is read-only.
-- A cell write goes to the target of 10.14. The target is not always the host file. The toast is `written to <file>`. A cell of the type `float` is read-only.
+- A cell write goes to the target of 10.14. The target is not always the host file. The toast is `written to <file>`. A cell of the type `float` is read-only. With `read_only = true`, each cell is read-only (12.3).
 - A cell that differs from the other cells of its row has a mark. The mark follows the typed value.
 - The page computes `differs` from the shown values.
 
@@ -498,7 +505,7 @@ The Details tab shows a file tree and one file.
 
 - For a playbook, the run selector (`Plan only`, the live run, or a past run) and the count `N steps · M plays`.
 - A switch between `Plan` and `Code` for a playbook. A switch between `Variables` and `Code` for a vars file.
-- The switch `Edit`.
+- The switch `Edit`. It is absent with `read_only = true` (12.3).
 - A folder button. Its tooltip gives the volume facts of 12.17.
 
 **The Plan view.** The page gets the plan from `GET /api/plan` (5.11).
@@ -533,7 +540,7 @@ The Details tab shows a file tree and one file.
 
 ### 12.15 The New menu
 
-The button `New` in the header opens a menu with four items. The menu has no secret item and no key item.
+The button `New` in the header opens a menu with four items. The menu has no secret item and no key item. With `read_only = true`, the page shows no button `New` (12.3).
 
 | Item | Dialog | Result |
 |---|---|---|
@@ -571,7 +578,8 @@ The view shows:
 - The path of the volume, in the profile `volume` only.
 - The counts of playbooks, inventories and roles.
 - The count of refused files, and the list of refused files. Each file is a link that opens Details on it.
-- The value of `storage.volume.history_keep` (6.10).
+- The value of `storage.volume.history_keep` (6.10), when `read_only` is `false`.
+- The line `Read-only: yes` or `Read-only: no`, from `read_only` of the session (5.8).
 - The rescan interval, in the profile `volume` only (`storage.volume.rescan_interval`, 6.10).
 
 The view has no path field and no button. A tooltip with the same facts stands on the folder button of the Details tab.
@@ -605,7 +613,7 @@ The page keeps its state in the query string, so that a link, a reload and Back 
 | `host` | A host name | The Hosts tab, on the tab of this selected host. |
 | `file` | `path` or `path:line` | The Details tab, on this file and line. |
 | `view` | `plan`, `code`, `vars` | The view of the Details tab. |
-| `edit` | `1` | The Details tab with `Edit` on. |
+| `edit` | `1` | The Details tab with `Edit` on. With `read_only = true`, the page ignores it (12.3). |
 | `opts` | `open`, `unset` | The Run tab with the block `Ansible options` open. `unset` also turns `Unset` on. |
 | `page` | `rules`, `volume` | The Rules page or the Volume view. |
 | `theme` | `light`, `dark`, `system` | The theme for this load only. The page stores nothing. |
@@ -648,6 +656,7 @@ Every failed call shows one error toast. The toast has the message of the error 
 | `seal_key_changed` | The page seals again one time (11.11). A second refusal shows the toast. |
 | `run_finished` | The page reads the run again. The toast is not shown. |
 | `invalid_file` | The list of errors under the editor, or under the field. |
+| `read_only_store` | The toast. The page keeps its state, and it keeps the text that the user typed. It never shows this error in a normal use, because the page shows no write control (12.3). |
 | `edit_unsupported` | The field is read-only. The toast gives `reason` and a link that opens the file in Details. |
 | `limit_exceeded`, `store_over_limit` | The toast names `limit`. |
 | `plan_failed` | The toast names `reason`. |
@@ -800,5 +809,6 @@ The tests of the page cover these areas. The release gate of 8.12 runs them.
 | Secrets | The page keeps no private key, passphrase or vault password in a log, an address or a store in clear (12.24). |
 | Editors | The tokenizers of 12.25 on a sample of each language, and the bounds of the colour view. |
 | Reduced motion | No flash, no pulse and no blink with the system setting. |
+| Read-only store | With `read_only = true` in the session: the tag `read-only` on the volume row, no button `New`, no switch `Edit` in Details and in the block `Ansible options`, read-only cells in the Hosts tab, no write from a Run field, the line of 12.17, and the toast of `read_only_store`. With `false`: each control is present. |
 
 A check on the built page also proves that it knows no parameter outside 12.19.

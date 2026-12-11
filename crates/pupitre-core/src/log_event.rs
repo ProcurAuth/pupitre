@@ -226,6 +226,10 @@ events! {
     VolumeLimitExceeded "volume.limit_exceeded" Error { volume: String, limit: String },
     VolumePollFailed "volume.poll_failed" Error { volume: String, error: String },
     VolumeCleanupCut "volume.cleanup_cut" Warn { volume: String, path: String },
+    StoreSeedDone "store.seed.done" Info {
+        path: String, files: u64, created: u64, unchanged: u64, kept: u64, deleted: u64, kept_paths: Vec<String>,
+        duration_ms: u64
+    },
     StoreMacInvalid "store.mac_invalid" Warn { run: String, result: String },
     RunCreated "run.created" Info {
         run: RunId, mode: RunMode, volume: String, inventory: String, playbook: String, hosts: u64
@@ -327,6 +331,16 @@ mod tests {
             VolumeLimitExceeded { volume: s("ops"), limit: s("limits.max_volume_files") },
             VolumePollFailed { volume: s("ops"), error: s("e") },
             VolumeCleanupCut { volume: s("ops"), path: s("playbooks") },
+            StoreSeedDone {
+                path: s("/opt/seed"),
+                files: 4,
+                created: 1,
+                unchanged: 1,
+                kept: 1,
+                deleted: 1,
+                kept_paths: vec![s("site.yml")],
+                duration_ms: 12,
+            },
             StoreMacInvalid { run: s("r"), result: s("bad") },
             RunCreated {
                 run: run(),
@@ -441,7 +455,7 @@ mod tests {
         from_table.sort();
         from_code.sort();
         assert_eq!(from_code, from_table);
-        assert_eq!(from_code.len(), 48);
+        assert_eq!(from_code.len(), 49);
         let mut unique = from_code.clone();
         unique.dedup();
         assert_eq!(unique.len(), from_code.len(), "an event name occurs two times");

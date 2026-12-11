@@ -73,6 +73,7 @@ pub fn session_json(state: &State, now: &str) -> Json {
         ("build", Json::str(s.build.clone())),
         ("profile", Json::str(s.profile.name())),
         ("mode", Json::str(s.mode_name())),
+        ("read_only", Json::Bool(s.read_only)),
         ("now", Json::str(now)),
     ];
     match &s.runner_facts {

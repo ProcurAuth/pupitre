@@ -44,8 +44,21 @@ property!(
     a_yaml_key_path_on_an_ini_hosts_file_is_unsupported
 );
 
+property!(
+    p2_31_seed_file_is_unsupported_on_the_volume_profile,
+    "2.31, 2.29",
+    seed_file_creates_a_new_path_and_writes_nothing_for_a_held_one
+);
+/// 2.31, 2.32: with `read_only = true`, each method that writes gives `ReadOnly`. The profile `volume` writes no
+/// `.history/` and reads the changes that come from outside.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn p2_32_a_read_only_volume_refuses_each_write_and_reads_as_usual() {
+    let harness = FileHarness::open_read_only(Profile::Volume, file_store::READ_ONLY_FILES).await;
+    file_store::a_read_only_store_refuses_each_write_and_reads_as_usual(&harness).await;
+}
+
 /// 2.31: the list of the properties is the list of the specification, and each one has a test above.
 #[test]
-fn p2_31_the_suite_has_twelve_properties() {
-    assert_eq!(file_store::PROPERTIES.len(), 12);
+fn p2_31_the_suite_has_sixteen_properties() {
+    assert_eq!(file_store::PROPERTIES.len(), 16);
 }

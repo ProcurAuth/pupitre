@@ -20,6 +20,9 @@ PG_PASSWORD_PATH = "/run/secrets/pg/password"
 PG_CA_PATH = "/run/secrets/pg-ca/ca.crt"
 PG_SERVER_NAME = "postgres.example.invalid"
 VOLUME_ID = "lab"
+HISTORY_KEEP = 100
+RESCAN_INTERVAL = "5s"
+SQLITE_MAX_BYTES = 4294967296
 
 # The modules that the playbooks of the lab use (6.13). A module outside the list makes the analysis refuse the file.
 MODULES = (
@@ -94,10 +97,12 @@ def build(
     server_overrides: dict = None,
     storage_overrides: dict = None,
     playbooks_overrides: dict = None,
+    read_only: bool = False,
 ) -> str:
     """The text of the configuration file of one instance.
 
     `profile` is `volume` or `postgres`. `execute` says if the instance is able to be the runner node (4.1).
+    `read_only` is the value of `storage.read_only`: with `True` the file has no `history_keep` (C18).
     The overrides replace one key of their block, or add an optional key.
     """
     if profile not in ("volume", "postgres"):
@@ -110,23 +115,38 @@ def build(
         block("telemetry", [("enabled", False)]),
     ]
     volume = [("inventories_dir", "inventories"), ("playbooks_dir", "playbooks"), ("excluded_dirs", [])]
+    if not read_only:
+        volume.append(("history_keep", HISTORY_KEEP))
     if profile == "volume":
+        volume.insert(0, ("rescan_interval", RESCAN_INTERVAL))
         volume.insert(0, ("path", VOLUME_PATH))
-    storage = ["storage {", "  secret_key_file = %s" % quote(STORE_KEY_PATH), "", block('volume "%s"' % VOLUME_ID, volume, "  "), ""]
+    storage = [
+        "storage {",
+        "  secret_key_file = %s" % quote(STORE_KEY_PATH),
+        "  read_only       = %s" % hcl_value(read_only),
+        "",
+        block('volume "%s"' % VOLUME_ID, volume, "  "),
+        "",
+    ]
     if profile == "volume":
-        sqlite = _apply([("path", SQLITE_PATH)], storage_overrides)
+        sqlite = _apply([("path", SQLITE_PATH), ("max_bytes", SQLITE_MAX_BYTES)], storage_overrides)
         storage.append(block("sqlite", sqlite, "  "))
     else:
         pg = [
             ("host", pg_host), ("port", 5432), ("database", "pupitre"), ("user_file", PG_USER_PATH),
-            ("password_file", PG_PASSWORD_PATH), ("sslmode", "verify-full"),
+            ("password_file", PG_PASSWORD_PATH), ("tls_mode", "verify-full"),
+            ("ca_file", PG_CA_PATH), ("server_name", PG_SERVER_NAME),
+            ("max_connections", 8), ("connect_timeout", "5s"), ("statement_timeout", "10s"), ("poll_interval", "5s"),
         ]
         pg = _apply(pg, storage_overrides)
+        if dict(pg)["tls_mode"] == "disable":
+            # `ca_file` and `server_name` are forbidden with `disable` (C19).
+            pg = [(k, v) for k, v in pg if k not in ("ca_file", "server_name")]
         storage.append("  postgres {")
         width = max(len(k) for k, _ in pg)
         for key, value in pg:
             storage.append("    %s = %s" % (key.ljust(width), hcl_value(value)))
-        storage += ["", "    tls {", "      ca_file     = %s" % quote(PG_CA_PATH), "      server_name = %s" % quote(PG_SERVER_NAME), "    }", "  }"]
+        storage.append("  }")
     storage.append("}")
     parts.append("\n".join(storage))
     parts.append(block("access", [("mode", "open")]))

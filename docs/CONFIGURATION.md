@@ -20,11 +20,11 @@ The file is the only source of the configuration. Pupitre reads an environment v
 | Typed once | Pupitre parses the file one time into one typed structure. The rest of the code reads only this structure. |
 | Single source | Pupitre clears its environment at start. No library reads `OTEL_*`, a proxy variable or a CA store variable. |
 | `_env` and `_file` | An attribute takes its value from one place that the file names. A secret accepts only `_env` and `_file`. |
-| Documented defaults | A key with a default can be absent. Each other key that applies is necessary. |
+| Documented defaults | A key with a default can be absent. A key that the table marks optional can be absent too. Each other key that applies is necessary. |
 | Effective configuration | `print-config` shows the value and the source of each key. `serve` writes the same values in its start log. |
 | Contradictions | Two keys that contradict each other stop the start. |
 
-A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples are `server.listen`, `access.mode` and `runner.max_hosts`. You must set these keys on purpose. A key that only bounds a resource can have a default.
+A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples are `server.listen`, `access.mode` and `runner.max_hosts`. You must set these keys on purpose. No key of the block `storage` has a default. A key outside this block that only bounds a resource can have a default.
 
 ## Syntax
 
@@ -101,16 +101,20 @@ The command `pupitre print-reference --format hcl --profile volume` prints a com
 ```hcl
 storage {
   secret_key_file = "/etc/pupitre/store-key"
+  read_only       = false
 
   volume "web" {
     path            = "/srv/ansible"
+    rescan_interval = "5s"
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }
 
   sqlite {
-    path = "/var/lib/pupitre/state.db"
+    path      = "/var/lib/pupitre/state.db"
+    max_bytes = 4294967296
   }
 }
 
@@ -127,6 +131,12 @@ The profile `postgres` keeps the files and the run state in PostgreSQL. Several 
 
 The command `pupitre print-reference --format hcl --profile postgres` prints a complete file. The file `examples/postgres/pupitre.hcl` is this file. It has TLS to PostgreSQL, the mode `authzen` and the runner node with the sandbox `landlock`. Each secret is a file below `/run/secrets`.
 
+The block `storage.postgres` can hold the optional key `seed_path`. It names a folder that fills a new store at start. It needs `storage.read_only = false`.
+
+The key `tls_mode` is `verify-full` or `disable`. With `verify-full`, the key `ca_file` is necessary. The key `server_name` is optional for a host name, and necessary for an IP address. [Operations](OPERATIONS.md) tells how to use them.
+
+The key `storage.read_only` is necessary in both profiles. With `true`, Pupitre writes no file of the volume, and the keys `history_keep` and `seed_path` are forbidden. [Operations](OPERATIONS.md) has a section for it. The part 6.34 of the specification tells how to rewrite a file of 0.1.1.
+
 An instance that is not a candidate for the runner node has `runner.execute = false` and none of the keys of the runner node. It keeps `runner.enabled` and the keys that the reference marks for each instance.
 
 [Operations](OPERATIONS.md) tells how to run this profile.
@@ -142,10 +152,10 @@ Stage 3 gives an error for each rule below. A rule that names a key with a defau
 | C3 | `storage.sqlite`, `storage.postgres` | Both blocks are present, or none is present. |
 | C4 | `storage.volume` | The block is absent, or more than one block is present. |
 | C5 | `storage.volume.path`, `storage.volume.rescan_interval`, `storage.postgres` | One of the two keys is present with `storage.postgres`. The key `storage.volume.path` is absent with `storage.sqlite`. |
-| C6 | The paths of the volume, of SQLite, of the runner and of the lists | Two paths overlap, or one is inside the other. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. |
+| C6 | The paths of the volume or of the seed folder, of SQLite, of the runner and of the lists | Two paths overlap, or one is inside the other. The configuration file or the path of a `_file` value is inside the data folder. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. |
 | C7 | `access.pdp.plain_http`, `access.pdp.url` | The value of `plain_http` does not agree with the scheme of the URL. |
 | C8 | `telemetry.ca_file`, `telemetry.otlp_endpoint` | The CA file is absent with an `https` endpoint, or present with an `http` endpoint. |
-| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories` | The mode is `authzen`, and `options_max_questions` is below 2 plus `max_inventories`. |
+| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories`, `storage.read_only` | The mode is `authzen`, and `options_max_questions` is below the larger of the two numbers of the access part. |
 | C10 | `runner.lease_ttl`, `runner.input_ttl`, `storage.sqlite` | One of the two keys is present with `storage.sqlite`. |
 | C11 | `runner.run_timeout` and four other timeouts | A timeout is equal to, or above, `runner.run_timeout`. |
 | C12 | `runner.key_types`, `runner.key_rsa_min_bits` | The key `key_rsa_min_bits` is present and the list has no `rsa`, or it is absent and the list has `rsa`. |
@@ -153,6 +163,10 @@ Stage 3 gives an error for each rule below. A rule that names a key with a defau
 | C14 | `storage.volume.excluded_dirs` and the two folders | An excluded folder is equal to, or holds, the folder of the inventories or of the playbooks. |
 | C15 | `limits.max_stored_keys`, `runner.server_key_store` | `limits.max_stored_keys` is in the file, and `runner.server_key_store` is not `true`. |
 | C16 | `runner.stored_key_max_age` and the two key stores | The key is present and both stores are `false`, or it is absent and one store is `true`. |
+| C17 | `storage.read_only`, `storage.postgres.seed_path` | The key `read_only` is `true` and `seed_path` is present. |
+| C18 | `storage.read_only`, `storage.volume.history_keep` | `read_only` is `false` and `history_keep` is absent, or `read_only` is `true` and `history_keep` is present. |
+| C19 | `storage.postgres.tls_mode`, `ca_file`, `server_name` | `tls_mode` is `verify-full` and `ca_file` is absent, or `tls_mode` is `disable` and `ca_file` or `server_name` is present. |
+| C20 | `storage.postgres.tls_mode`, `host`, `server_name` | `tls_mode` is `verify-full`, `host` is an IP address and `server_name` is absent. |
 
 ## Warnings
 
@@ -171,7 +185,8 @@ A warning never stops the start. `serve` writes it in the log at the level `warn
 | Command | What it does |
 | --- | --- |
 | `pupitre serve --config <path>` | Start the server. |
-| `pupitre check-config --config <path>` | Run the three stages. Print `the configuration is valid`. It sends nothing on the network and reads no file of the volume. |
+| `pupitre check-config --config <path>` | Run the three stages. Print `the configuration is valid`. It sends nothing on the network and reads no file of the volume. Use `check-files` to check the files. |
+| `pupitre check-files --config <path>` | Check the files of the volume, or of the seed folder, before a deploy. It reads no secret and opens no connection. It prints each fault and exits with 1 on a fault. |
 | `pupitre print-config --config <path>` | Print the effective configuration. |
 | `pupitre print-reference --format hcl --profile volume` | Print a complete file for the profile `volume`. Use `postgres` for the other profile. |
 | `pupitre print-reference --format markdown` | Print the configuration reference. |

@@ -241,3 +241,9 @@ test("p12_20_plan_failed_names_the_reason", () => {
   assert.equal(p.notFound, false);
   assert.equal(p.inline, false);
 });
+
+test("p12_20_read_only_store_gives_the_toast_with_the_message_and_the_code_and_nothing_else", () => {
+  const p = E.planFor(new ApiError({ status: 403, code: "read_only_store", message: "The store is read-only." }));
+  assert.equal(p.toast, "The store is read-only. (read_only_store)");
+  assert.equal(p.notFound || p.inline || p.reload || p.stopRelay || p.sealAgain || p.readOnly || p.keepOpen, false);
+});

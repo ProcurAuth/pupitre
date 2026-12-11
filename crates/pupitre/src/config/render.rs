@@ -21,7 +21,9 @@ pub fn render_entries(entries: &[super::EffectiveEntry]) -> String {
     let mut out = String::new();
     for entry in entries {
         if entry.source == DERIVED_SOURCE {
-            out.push_str(&format!("{} = {} (derived)\n", entry.key, entry.value.trim_matches('"')));
+            // The profile shows as a bare word. The derived name of the server shows in quotes (6.22).
+            let value = if entry.key == "storage.profile" { entry.value.trim_matches('"') } else { &entry.value };
+            out.push_str(&format!("{} = {} (derived)\n", entry.key, value));
         } else {
             out.push_str(&format!("{} = {}  # {}\n", entry.key, entry.value, entry.source));
         }
@@ -37,7 +39,7 @@ pub fn render_print_config(loaded: &LoadedConfig) -> String {
 
 const INTRO: [&str; 6] = [
     "This document is the reference of the configuration keys of Pupitre. It is part of part 6 of the specification. The command `pupitre print-reference --format markdown` generates it from the table of keys in the code. Do not edit it by hand.",
-    "Pupitre reads one HCL file. The file is the only source of the configuration. A key whose description gives a default can be absent: the default then applies, and `print-config` shows the source `default`. Each other key that applies is necessary, and each key that does not apply is forbidden.",
+    "Pupitre reads one HCL file. The file is the only source of the configuration. A key whose description gives a default can be absent: the default then applies, and `print-config` shows the source `default`. A key whose description says that it is optional can be absent too: it has no effect, and `print-config` prints no line for it. Each other key that applies is necessary, and each key that does not apply is forbidden.",
     "The column Forms uses three letters. V is a value in the file. E is `<name>_env`, the name of an environment variable. F is `<name>_file`, the absolute path of a file. Give exactly one form for each key. A secret accepts only E and F.",
     "A duration is a text with one whole number and one unit: `ms`, `s`, `m` or `h`. A size is a whole number of bytes. An integer is a whole number with no sign and no zero at the start. A text is in double quotes. A list is texts or whole numbers in brackets with commas.",
     "The profile follows from the block `storage.sqlite` (profile `volume`) or the block `storage.postgres` (profile `postgres`). The reference value is the value that the reference files use. It is not a default. Run `pupitre print-reference --format hcl --profile volume` or `--profile postgres` to get a complete file.",

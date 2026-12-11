@@ -136,6 +136,7 @@ fn volume(root: &Path, files: &[(&str, &str)]) -> Arc<AnyFileStore> {
         layout: layout(),
         limits: limits(),
         history_keep: 5,
+        read_only: false,
     };
     Arc::new(AnyFileStore::Volume(VolumeFileStore::open(&settings).unwrap()))
 }

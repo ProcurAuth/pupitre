@@ -26,11 +26,11 @@ The engine is the crate `hclconf` of the workspace, with its `PROVENANCE` file. 
 | 4. Typed once | Only the module `crates/pupitre/src/config/` uses `hclconf`. It builds one typed `Config`. The rest of the code reads only this structure. |
 | 5. Single source | `main` captures and clears the environment first (6.25). Only `crates/hclconf/src/env.rs` reads the environment. No dependency reads `OTEL_*`, a proxy variable or a CA store variable. The child of a run gets an explicit environment (4.19). |
 | 6. `_env` and `_file` | Exactly one form for each key. A secret accepts only `_env` and `_file` (6.5). |
-| 7. Documented defaults | A key with a default can be absent. Each other key that applies is necessary. The reference document comes from the table of keys (6.7, 6.23). |
+| 7. Documented defaults | A key with a default can be absent. A key that the table marks optional can be absent too. Each other key that applies is necessary. The reference document comes from the table of keys (6.7, 6.23). |
 | 8. Effective configuration | `print-config` prints the value and the source of each key, with the secrets hidden. `serve` writes the same lines in its start log (6.22, 6.24). |
 | 9. Contradictions | Two keys that contradict each other stop the start (6.16). |
 
-A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples: `server.listen`, `storage.volume.path`, `access.mode`, `runner.enabled` and `runner.max_hosts`. A key that only bounds a resource can have a default.
+A key that sets exposure, identity, storage, access or the power of the runner has no default. Examples: `server.listen`, `storage.read_only`, `storage.volume.path`, `access.mode`, `runner.enabled` and `runner.max_hosts`. No key of the block `storage` has a default. A key that only bounds a resource, outside the block `storage`, can have a default.
 
 ### 6.3 Syntax of the file
 
@@ -87,7 +87,7 @@ The column Forms of 6.8 to 6.14 gives the forms of each key. A key that has only
 
 The table of keys is `crates/pupitre/src/config/keys.rs`. Each key has a path, a type with its range, its forms, the rule of the modes, a reference value and a description. The engine checks the file against it (stage 1), and `print-reference` writes the reference files from it (6.23).
 
-- A key that applies is necessary, except a key that has a default. A key that does not apply is forbidden. So a key of a mode is necessary in that mode, and the file MUST NOT give it in another mode.
+- A key that applies is necessary, except a key that has a default and a key that the table marks optional with no default. An optional key with no default and no value has no effect, and `print-config` prints no line for it. A key that does not apply is forbidden. So a key of a mode is necessary in that mode, and the file MUST NOT give it in another mode.
 - The default of a key applies only when the key applies. `print-config` shows it with the source `default`.
 - The document `docs/configuration-reference.md` lists each block and each key. It comes from the table of keys, and a test of the crate `pupitre` compares it with the output of `print-reference --format markdown`.
 - A test of the crate `pupitre` compares each row of 6.8 to 6.14 with the table of keys.
@@ -141,33 +141,43 @@ The block holds the two listeners (5.1), the base path (5.2), the host names (7.
 
 The profile follows from the block that is present. The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`. Both blocks, or none, stop the start (6.16). `print-config` prints the line `storage.profile = volume (derived)` or `storage.profile = postgres (derived)` (6.22).
 
-Exactly one block `storage.volume "<id>"` exists, in both profiles. Its label is the id of the volume (2.1). The keys `path` and `rescan_interval` exist only in the profile `volume`. The keys `inventories_dir`, `playbooks_dir`, `excluded_dirs` and `history_keep` exist in both profiles. In the profile `postgres`, one database holds one volume (2.19). A second volume needs a second database.
+Exactly one block `storage.volume "<id>"` exists, in both profiles. Its label is the id of the volume (2.1). The keys `path` and `rescan_interval` exist only in the profile `volume`. The keys `inventories_dir`, `playbooks_dir` and `excluded_dirs` exist in both profiles. The key `history_keep` exists in both profiles when `storage.read_only` is `false`.
 
-`storage.secret_key` is necessary in both profiles (2.27). With `storage.postgres.sslmode = "verify-full"`, the block `storage.postgres.tls` is necessary. With `disable`, it is forbidden.
+In the profile `postgres`, one database holds one volume (2.19). A second volume needs a second database.
+
+No key of the block `storage` has a default. Each file gives the value of each key that applies.
+
+`storage.read_only` is necessary in both profiles. With `true`, the store accepts no write of a file (2.32). The keys `storage.volume.history_keep` and `storage.postgres.seed_path` are then forbidden. With `false`, `storage.volume.history_keep` is necessary.
+
+`storage.postgres.seed_path` is optional and has no default. With the key, `serve` fills a new store from a folder at each start (2.29). Without the key, the store gets no seed.
+
+`storage.secret_key` is necessary in both profiles (2.27). With `storage.postgres.tls_mode = "verify-full"`, the key `storage.postgres.ca_file` is necessary. The key `storage.postgres.server_name` is optional: when it is absent, the name is `storage.postgres.host`. It is necessary when the host is an IP address. With `disable`, both keys are forbidden.
 
 | Key | Type and range | Default | Forms | Profile | Meaning |
 |---|---|---|---|---|---|
 | `storage.secret_key` | text of 64 lower-case hexadecimal characters; secret | none | E, F | both | The secret key of the store (2.27). All instances of one store have the same key. |
+| `storage.read_only` | boolean | none | V | both | `true`: the store accepts no write of a file (2.32). `false`: the store accepts them. |
 | `storage.volume.path` | absolute path | none | V | `volume` | The folder of the volume (2.16). |
-| `storage.volume.rescan_interval` | duration `1s` to `1h` | `5s` | V | `volume` | The period of the rescan for external changes (2.17). |
+| `storage.volume.rescan_interval` | duration `1s` to `1h` | none | V | `volume` | The period of the rescan for external changes (2.17). |
 | `storage.volume.inventories_dir` | relative path | none | V | both | The folder of the inventories (2.2). |
 | `storage.volume.playbooks_dir` | relative path | none | V | both | The folder of the playbooks (2.2). |
 | `storage.volume.excluded_dirs` | list of 0 to 16 relative paths, each one time; `[]` is permitted | none | V | both | The folders that Pupitre never reads, lists or copies (2.2, 2.7). |
-| `storage.volume.history_keep` | integer 1 to 10000 | `100` | V | both | The versions kept for each file (2.15). |
+| `storage.volume.history_keep` | integer 1 to 10000 | none | V | both | The versions kept for each file (2.15). Necessary with `storage.read_only = false`, forbidden with `true` (C18). |
 | `storage.sqlite.path` | absolute path outside the volume; the parent folder exists | none | V | `volume` | The SQLite file of the run state (2.18). |
-| `storage.sqlite.max_bytes` | size 67108864 to 1099511627776 (64 MiB to 1 TiB) | `4294967296` | V | `volume` | The size at which Pupitre refuses a new run (2.18, 7.10). |
+| `storage.sqlite.max_bytes` | size 67108864 to 1099511627776 (64 MiB to 1 TiB) | none | V | `volume` | The size at which Pupitre refuses a new run (2.18, 7.10). |
 | `storage.postgres.host` | host name or IP address, 1 to 253 bytes | none | V | `postgres` | The host of the PostgreSQL server. |
 | `storage.postgres.port` | integer 1 to 65535 | none | V | `postgres` | The port of the PostgreSQL server. |
 | `storage.postgres.database` | text of 1 to 63 bytes | none | V | `postgres` | The name of the database. It holds one volume and serves only Pupitre (2.19, 7.2). |
 | `storage.postgres.user` | text of 1 to 63 bytes | none | V, E, F | `postgres` | The name of the account. |
 | `storage.postgres.password` | text of 1 to 1024 bytes; secret | none | E, F | `postgres` | The password of the account. |
-| `storage.postgres.sslmode` | `verify-full` or `disable` | none | V | `postgres` | The value `verify-full` checks the certificate and the name. |
-| `storage.postgres.tls.ca_file` | absolute path | none | V | `postgres` | A PEM file of CA certificates. Necessary with `verify-full`. |
-| `storage.postgres.tls.server_name` | DNS name of 1 to 253 bytes | none | V | `postgres` | The name that the certificate MUST hold. Necessary with `verify-full`. |
-| `storage.postgres.max_connections` | integer 2 to 64 | `8` | V | `postgres` | The size of the connection pool (2.19). |
-| `storage.postgres.connect_timeout` | duration `1s` to `1m` | `5s` | V | `postgres` | The longest wait for a connection (2.19). |
-| `storage.postgres.statement_timeout` | duration `100ms` to `1m` | `10s` | V | `postgres` | The longest statement (2.19). |
-| `storage.postgres.poll_interval` | duration `1s` to `5m` | `5s` | V | `postgres` | The period of the poll for changes of the files (2.19). |
+| `storage.postgres.tls_mode` | `verify-full` or `disable` | none | V | `postgres` | The value `verify-full` checks the certificate and the name. The value `disable` uses no TLS. |
+| `storage.postgres.ca_file` | absolute path | none | V | `postgres` | A PEM file of CA certificates. Necessary with `verify-full`, forbidden with `disable` (C19). |
+| `storage.postgres.server_name` | DNS name of 1 to 253 bytes | none | V | `postgres` | The name that the certificate MUST hold. Optional with `verify-full`: absent, the name is the host. Necessary when the host is an IP address (C20). Forbidden with `disable` (C19). |
+| `storage.postgres.max_connections` | integer 2 to 64 | none | V | `postgres` | The size of the connection pool (2.19). |
+| `storage.postgres.connect_timeout` | duration `1s` to `1m` | none | V | `postgres` | The longest wait for a connection (2.19). |
+| `storage.postgres.statement_timeout` | duration `100ms` to `1m` | none | V | `postgres` | The longest statement (2.19). |
+| `storage.postgres.poll_interval` | duration `1s` to `5m` | none | V | `postgres` | The period of the poll for changes of the files (2.19). |
+| `storage.postgres.seed_path` | absolute path | none | V | `postgres` | Optional. The folder of the seed (2.29). Absent: no seed. Forbidden with `storage.read_only = true` (C17). |
 
 ### 6.11 The block `access`
 
@@ -303,7 +313,7 @@ Stage 2 runs after the table of keys. It checks what the table cannot express:
 13. Each item of `playbooks.modules` matches `^[a-z0-9_]+\.[a-z0-9_]+\.[a-z0-9_]+$`. Each item of `playbooks.lookups` matches `^[a-z0-9_]+$` or that full form. An item occurs one time in its list.
 14. Each item of `runner.key_types`, `runner.ssh_ports`, `runner.collections_paths` and `runner.sandbox_read_paths` occurs one time. Each path of the two lists of paths is canonical.
 
-`check-config` runs the three stages and reads no file of the volume. `serve` also runs the start checks of this section, before it opens a port. A failed start check stops the start, and the error names the key and the cause.
+`check-config` runs the three stages. It reads no file of the volume and no file of the seed folder. The command `check-files` reads them (6.33). `serve` also runs the start checks of this section, before it opens a port. A failed start check stops the start, and the error names the key and the cause.
 
 The start check of each profile:
 
@@ -317,11 +327,22 @@ The start checks of the profile `volume`:
 - `inventories_dir` and `playbooks_dir` exist as folders inside the volume.
 - The volume is a folder mount. A single-file bind mount stops the start, because `rename` cannot replace it (2.16).
 - The parent folder of `storage.sqlite.path` exists and is a folder.
+- With `storage.read_only = false`, the write probe of 2.16 works. A volume that Pupitre cannot write stops the start. The error names the key `storage.volume.path` and the cause.
+- With `storage.read_only = true`, Pupitre makes no probe and removes no temporary file (2.32).
+- After `realpath`, a path of C6 is equal to or inside the data folder: `storage.postgres.seed_path` or `storage.volume.path`. These paths are the configuration file, each `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python` and each `ca_file`. This check runs before `serve` reads the seed folder, also with `runner.enabled = false`. The error names the key of the file, the path and the data folder. The key of the configuration file is `config file`.
+- After `realpath`, `storage.sqlite.path` does not overlap `storage.volume.path`. This check runs also with `runner.enabled = false`. The error names the key `storage.sqlite.path`, the path and the data folder.
+- The checks of C6 compare paths after `realpath`. They cannot see a bind mount of one folder in a second place. A file that a key names, in a second mount of the data folder, passes the check. Do not mount a data folder in a second place.
+- A read-only store that holds no file stops the start (2.32).
 
 The start checks of the profile `postgres`:
 
 - The table `volumes` has no row with an id other than the label of `storage.volume`. The error names the key `storage.volume` and the id of the row (2.19).
 - An account other than the owner of the schema `pupitre` has the right `CREATE` on it or is a member of the owner. An object in the schema has another owner. Such an account has a right on a table of the schema. The schema holds a trigger, a policy or a rule that the base schema does not make. A superuser of PostgreSQL and an account with `CREATEROLE` are not such accounts (7.13). The error names the key `storage.postgres` and the account or the object (2.28).
+- With the key `storage.postgres.seed_path`, `serve` reads and checks the seed folder before it opens a store (2.29). A folder that breaks a rule of 2.29 stops the start. This includes an absent folder and a folder with no file. `serve` then opens no connection to the database. The error names the key `storage.postgres.seed_path`, the cause and the path.
+- With the key `storage.postgres.seed_path`, the seed writes after the checks above and before the first load of the model. A fault of the database during the seed stops the start, as a fault of each other check of this list does. The error names the key `storage.postgres` and the cause.
+- After `realpath`, a path of C6 is equal to or inside the data folder: `storage.postgres.seed_path` or `storage.volume.path`. These paths are the configuration file, each `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python` and each `ca_file`. This check runs before `serve` reads the seed folder, also with `runner.enabled = false`. The error names the key of the file, the path and the data folder. The key of the configuration file is `config file`.
+- The checks of C6 compare paths after `realpath`. They cannot see a bind mount of one folder in a second place. A file that a key names, in a second mount of the data folder, passes the check. Do not mount a data folder in a second place.
+- A read-only store that holds no file stops the start (2.32).
 
 Each instance with `runner.enabled = true` runs start checks of the work folder and the sandbox, because it runs the helper (10.3). With `runner.sandbox = "landlock"`, they make a test rule set of Landlock. Then they start a test child: `sandbox-exec` with the rules of the phase `plan` on an empty plan folder, and `runner.ansible_python` with `-c` and an empty script. A child that does not end with the code 0 stops the start with the key `runner.sandbox` (4.20). A kernel with no Landlock of ABI 6 stops the start.
 
@@ -358,10 +379,10 @@ Stage 3 checks the contradictions. A rule that names a key with a default applie
 | C3 | `storage.sqlite`, `storage.postgres` | Both blocks are present, or none is present. |
 | C4 | `storage.volume` | The block is absent, or more than one block is present. |
 | C5 | `storage.volume.path`, `storage.volume.rescan_interval`, `storage.postgres` | One of the two keys is present with `storage.postgres`. `storage.volume.path` is absent with `storage.sqlite`. |
-| C6 | `storage.volume.path`, `storage.sqlite.path`, `runner.work_dir`, `runner.secrets_dir`, `runner.sandbox_read_paths`, `runner.collections_paths`, the configuration file, each `_file` path, the fixed paths of the sandbox (4.20, 4.22) | Two of the first four paths overlap: they are equal, or one is inside the other. One of the first four paths overlaps a path of the two lists. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. The configuration file, or the path of a `_file` value, is equal to or inside a path of the two lists, or holds one of them. One of the first four paths, the configuration file or the `_file` path of a secret overlaps a fixed path of the sandbox: `/usr`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, the files of `/etc` of 4.20, `/etc/ssl`, `/proc`, `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom` or `/dev/shm`. The fixed paths apply only with `runner.enabled = true`. |
+| C6 | `storage.volume.path`, `storage.postgres.seed_path`, `storage.sqlite.path`, `runner.work_dir`, `runner.secrets_dir`, `runner.sandbox_read_paths`, `runner.collections_paths`, the configuration file, each `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python`, each `ca_file`, the fixed paths of the sandbox (4.20, 4.22) | In the profile `postgres`, `storage.postgres.seed_path` takes the place of `storage.volume.path` among the first four paths. Two of the first four paths overlap: they are equal, or one is inside the other. One of the first four paths overlaps a path of the two lists. A path of `runner.sandbox_read_paths` is `/`, `/home`, `/etc`, `/run`, `/dev`, `/tmp` or `/var`. The configuration file or a `_file` path is equal to or inside a path of the two lists, or holds one. The data folder is `storage.postgres.seed_path` in the profile `postgres`, and `storage.volume.path` in the profile `volume`. The configuration file, a `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python` or a `ca_file` path is equal to or inside the data folder. The entries of `runner.path` are not compared with the data folder. With `runner.sandbox = "none"`, an entry of `runner.path` must not be inside the data folder. The error about the configuration file has the key `config file`. One of the first four paths, the configuration file or the `_file` path of a secret overlaps a fixed path of the sandbox. The fixed paths are `/usr`, `/bin`, `/sbin`, `/lib`, `/lib32`, `/lib64`, the files of `/etc` of 4.20, `/etc/ssl`, `/proc`, `/dev/null`, `/dev/zero`, `/dev/random`, `/dev/urandom` or `/dev/shm`. The fixed paths apply only with `runner.enabled = true`. |
 | C7 | `access.pdp.plain_http`, `access.pdp.url` | The value of `plain_http` does not agree with the scheme of the URL. |
 | C8 | `telemetry.ca_file`, `telemetry.otlp_endpoint` | The CA file is absent with an `https` endpoint, or present with an `http` endpoint. |
-| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories`, `runner.enabled`, `runner.server_key_store` | The mode is `authzen`, and `access.options_max_questions` is below the larger of the two numbers of 3.15. |
+| C9 | `access.mode`, `access.options_max_questions`, `limits.max_inventories`, `runner.enabled`, `runner.server_key_store`, `storage.read_only` | The mode is `authzen`, and `access.options_max_questions` is below the larger of the two numbers of 3.15. |
 | C10 | `runner.lease_ttl`, `runner.input_ttl`, `storage.sqlite` | One of the two keys is present with `storage.sqlite`. The profile `volume` has one instance and no lease. |
 | C11 | `runner.run_timeout`, `runner.plan.timeout`, `runner.ssh_connect_timeout`, `runner.ssh_sign_timeout`, `runner.signer_lost_grace` | One of the four other keys is equal to, or above, `runner.run_timeout`. Each one MUST end before the run (10.23, 4.22, 4.23, 4.24). |
 | C12 | `runner.key_types`, `runner.key_rsa_min_bits` | `runner.key_rsa_min_bits` is present and the list has no `rsa`, or it is absent and the list has `rsa`. |
@@ -369,6 +390,12 @@ Stage 3 checks the contradictions. A rule that names a key with a default applie
 | C14 | `storage.volume.excluded_dirs`, `storage.volume.inventories_dir`, `storage.volume.playbooks_dir` | An excluded folder is equal to, or holds, the folder of the inventories or the folder of the playbooks. |
 | C15 | `limits.max_stored_keys`, `runner.server_key_store` | `limits.max_stored_keys` is in the file, and `runner.server_key_store` is not `true`. This rule reads the file, not the default. |
 | C16 | `runner.stored_key_max_age`, `runner.server_key_store`, `runner.browser_key_store` | `runner.stored_key_max_age` is present and both store keys are `false`, or it is absent and one of them is `true`. |
+| C17 | `storage.read_only`, `storage.postgres.seed_path` | `storage.read_only` is `true` and `storage.postgres.seed_path` is present. A read-only store takes no seed. |
+| C18 | `storage.read_only`, `storage.volume.history_keep` | `storage.read_only` is `false` and `storage.volume.history_keep` is absent, or `storage.read_only` is `true` and the key is present. A read-only store keeps no version. |
+| C19 | `storage.postgres.tls_mode`, `storage.postgres.ca_file`, `storage.postgres.server_name` | `tls_mode` is `verify-full` and `ca_file` is absent, or `tls_mode` is `disable` and `ca_file` or `server_name` is present. |
+| C20 | `storage.postgres.tls_mode`, `storage.postgres.host`, `storage.postgres.server_name` | `tls_mode` is `verify-full`, `host` is an IP address and `server_name` is absent. A certificate holds a DNS name, so the host cannot give it. |
+
+C17 to C20 are rules of stage 3. The table of keys marks `history_keep`, `seed_path`, `ca_file` and `server_name` with manual conditions, so stage 1 does not refuse them first.
 
 The messages of the storage contradictions and of the key stores give the key, the expected value and the value found:
 
@@ -384,6 +411,15 @@ runner.input_ttl: not permitted with storage.sqlite (one instance, no lease)
 limits.max_stored_keys: not permitted unless runner.server_key_store = true (the server keeps no key)
 runner.stored_key_max_age: not permitted when runner.server_key_store and runner.browser_key_store are false (no key is stored)
 runner.stored_key_max_age: necessary when runner.server_key_store or runner.browser_key_store is true
+storage.read_only: missing attribute; expected a boolean
+storage.postgres.seed_path: not permitted with storage.read_only = true (a read-only store takes no seed)
+storage.volume.history_keep: not permitted with storage.read_only = true (a read-only store keeps no version)
+storage.volume.history_keep: missing attribute; expected an integer from 1 to 10000, necessary with storage.read_only = false
+storage.postgres.ca_file: missing attribute; expected an absolute path of 1 to 4096 bytes, necessary with storage.postgres.tls_mode = "verify-full"
+storage.postgres.ca_file: not permitted with storage.postgres.tls_mode = "disable"
+storage.postgres.server_name: not permitted with storage.postgres.tls_mode = "disable"
+storage.postgres.server_name: missing attribute; expected a DNS name that the certificate holds, because the host of storage.postgres ("192.0.2.10") is an IP address
+storage.postgres.seed_path: expected a canonical absolute path with no `.` or `..` segment, no repeated `/` and no `/` at the end, found "/opt/seed/"
 ```
 
 ### 6.17 Warnings
@@ -421,16 +457,20 @@ telemetry {
 
 storage {
   secret_key_file = "/run/secrets/pupitre/store-key"
+  read_only       = false
 
   volume "web" {
     path            = "/srv/ansible"
+    rescan_interval = "5s"
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }
 
   sqlite {
-    path = "/var/lib/pupitre/state.db"
+    path      = "/var/lib/pupitre/state.db"
+    max_bytes = 4294967296
   }
 }
 
@@ -496,25 +536,28 @@ telemetry {
 
 storage {
   secret_key_file = "/run/secrets/pupitre/store-key"
+  read_only       = false
 
   volume "web" {
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }
 
   postgres {
-    host          = "db-01.example.test"
-    port          = 5432
-    database      = "pupitre"
-    user_file     = "/run/secrets/pg/username"
-    password_file = "/run/secrets/pg/password"
-    sslmode       = "verify-full"
-
-    tls {
-      ca_file     = "/run/secrets/pg-ca/ca.crt"
-      server_name = "db-01.example.test"
-    }
+    host              = "db-01.example.test"
+    port              = 5432
+    database          = "pupitre"
+    user_file         = "/run/secrets/pg/username"
+    password_file     = "/run/secrets/pg/password"
+    tls_mode          = "verify-full"
+    ca_file           = "/run/secrets/pg-ca/ca.crt"
+    server_name       = "db-01.example.test"
+    max_connections   = 8
+    connect_timeout   = "5s"
+    statement_timeout = "10s"
+    poll_interval     = "5s"
   }
 }
 
@@ -573,14 +616,17 @@ playbooks {
 
 This file sets no `limits.max_stored_keys`. The default applies, because `runner.server_key_store = true` (6.14).
 
+This file has no key `storage.postgres.seed_path`, because the key is optional. To fill a new store from a folder, add the line `seed_path = "/var/lib/pupitre/seed"` to the block `storage.postgres` (2.29). The seed needs `read_only = false`.
+
 ### 6.20 Read modes
 
 | Mode | Commands | What it reads |
 |---|---|---|
 | All | `serve`, `check-config`, `print-config` | Each `_env` and `_file` value |
 | Storage | `import-volume`, `export-volume` | The `_env` and `_file` values of the block `storage` only |
+| None | `check-files` | No `_env` value and no `_file` value |
 
-A value that a mode does not read shows as `<not read>`. Its form and its source are still checked. `serve` starts only from the mode All. Both modes read the complete file, with all its blocks, and run the three stages (6.21). The mode Storage only skips the reads of `_env` and `_file` outside the block `storage`.
+A value that a mode does not read shows as `<not read>`. Its form and its source are still checked. `serve` starts only from the mode All. Each mode reads the complete file, with all its blocks, and runs the three stages (6.21). The mode Storage only skips the reads of `_env` and `_file` outside the block `storage`. The mode None skips the reads of `_env` and `_file` in each block.
 
 ### 6.21 The three stages
 
@@ -599,13 +645,17 @@ server.listen = "127.0.0.1:8080"  # file
 server.max_connections = 1024  # default
 storage.profile = volume (derived)
 storage.secret_key = <hidden>  # file:/run/secrets/pupitre/store-key
+storage.read_only = false  # file
 storage.volume "web".path = "/srv/ansible"  # file
 ```
 
 - The value has the form of the file. A text is in double quotes with the escapes of JSON. An integer is in decimal. A duration is in its canonical form in quotes. A list is in brackets.
 - A secret shows as `<hidden>`.
+- A path in a message of C6, the seed, `check-files` (6.33) or `import-volume` (6.27) is a JSON string with more escapes than a value. Another start message can show a path as it is. Write each of these characters as `\uXXXX`: the C0 controls, `DEL`, U+0080 to U+009F, U+2028, U+2029 and each character of the category Cf. Write a character above U+FFFF as a pair of surrogates.
 - The source is `file`, `env:VAR`, `file:/path` or `default`.
 - A key of the labelled block shows its label: `storage.volume "web".path`.
+- A key that is optional, has no default and is absent has no line, for example `storage.postgres.seed_path`. With the key, the line is `storage.postgres.seed_path = "/var/lib/pupitre/seed"  # file`. A key of the block `storage` that is forbidden by `storage.read_only = true` has no line.
+- With `storage.postgres.tls_mode = "verify-full"` and no `storage.postgres.server_name`, the line of `server_name` shows the value of `storage.postgres.host` with `(derived)` in place of a source: `storage.postgres.server_name = "db-01.example.test" (derived)`. With `disable`, there is no line. With the key, the line is `storage.postgres.server_name = "db-01.example.test"  # file`.
 - The line `storage.profile` has no source. It shows `(derived)`, and the value follows from the block `storage.sqlite` or `storage.postgres` (6.10).
 
 ### 6.23 `print-reference`
@@ -624,12 +674,13 @@ storage.volume "web".path = "/srv/ansible"  # file
 
 | Command | Options | Function |
 |---|---|---|
-| `serve` | `--config <path>` | Start the server. It first sets `FD_CLOEXEC` on each descriptor above 2 that its parent left open, so no child of the server gets it (4.21). |
+| `serve` | `--config <path>` | Start the server. It first sets `FD_CLOEXEC` on each descriptor above 2 that its parent left open, so no child of the server gets it (4.21). With `storage.postgres.seed_path`, it reads the seed folder before it opens a store, and it runs the seed before it opens a port (2.29). |
 | `check-config` | `--config <path>` | Run the three stages and print `the configuration is valid`. It sends nothing on the network. |
 | `print-config` | `--config <path>` | Print the effective configuration (6.22). |
 | `print-reference` | `--format hcl --profile volume\|postgres`, or `--format markdown` | Print a reference (6.23). |
-| `import-volume` | `--config <path> --from <folder>` | Read a folder into the volume of the profile `postgres` (6.27). |
-| `export-volume` | `--config <path> --to <folder>` | Write the volume of the profile `postgres` into an empty folder (6.27). |
+| `check-files` | `--config <path>` | Read the files of the volume, or the seed folder, and print each fault (6.33). |
+| `import-volume` | `--config <path> --from <folder>` | Read a folder into the volume of the profile `postgres` (6.27). It needs `storage.read_only = false`. |
+| `export-volume` | `--config <path> --to <folder>` | Write the volume of the profile `postgres` into an empty folder (6.27). It accepts `storage.read_only = true`. |
 | `sandbox-exec` | `--rules <path> -- <program> [<argument>]...` | Apply the sandbox of 4.20 to the process, then start the program in its place. Only the runner uses it, through `/proc/self/exe` (4.21). The process takes the phase from its environment (4.19): `main` with the variable `PUPITRE_EVENTS_FILE`, else `plan`. |
 | `ssh-signer` | `--rules <path>` | Apply the sandbox of the phase `signer` to the process, read the data of the run from the standard input, and check the sign requests of the broker (4.23). Only the runner uses it. |
 | `ssh-broker` | `--rules <path> --run <folder>` | Apply the sandbox of the phase `ssh` to the process, and serve the sockets of the hosts of the run with the SSH connections of the run (4.22). Only the runner uses it. |
@@ -647,11 +698,15 @@ The two commands work in the profile `postgres` only (2.29). With the block `sto
 `pupitre import-volume --config <file> --from <folder>` reads the folder `<folder>` into the volume that the block `storage.volume "<id>"` names. `pupitre export-volume --config <file> --to <folder>` writes the files of that volume into the empty folder `<folder>`. Each folder is an absolute path. The two commands read the layout keys `inventories_dir`, `playbooks_dir` and `excluded_dirs` of the block `storage.volume`. Part 2 (2.29) gives what happens to the files, the versions and the refused files.
 
 - The read mode is Storage (6.20).
+- With `storage.read_only = true`, `import-volume` stops with exit code 1. The message is `storage.read_only: expected false for a command that writes to the store, found true`. `export-volume` accepts `true`, because it only reads (2.32).
 - The exit code 0 is a success. The exit code 1 is a configuration error or a failure. The exit code 2 is a command line that is not valid.
 - A failed import changes nothing: the import is one transaction.
 - The export reads one consistent state of the volume in one read transaction. A write during the export does not change the result.
 - Both commands can run while instances serve. An instance sees the files that an import writes at its next poll (`storage.postgres.poll_interval`, 2.19).
 - The two commands move no run state.
+- `import-volume` stops when the walk meets more than `limits.max_volume_files` times `limits.max_file_depth` entries, as the seed does (2.29).
+- A path in a message of `import-volume` is a JSON string with the path escapes of 6.22. The form of a line is `<path>: <cause>`.
+- `import-volume` makes the store equal to the folder: it replaces and it deletes. To create only the files that the store never held, use the seed of `serve` (2.29).
 
 ### 6.28 Limits of the file
 
@@ -691,6 +746,7 @@ Only the line `access.decision` names a person, in its field `subject`. No other
 | `volume.limit_exceeded` | error | `volume`, `limit` (2.30) |
 | `volume.cleanup_cut` | warn | `volume`, `path`: the removal of leftover temporary files at the open reaches its bound in the folder `path` and stops. The open goes on. |
 | `volume.poll_failed` | error | `volume`, `error`: a rescan or a poll of the store fails (2.17) |
+| `store.seed.done` | info | `path`, `files`, `created`, `unchanged`, `kept`, `deleted`, `kept_paths`, `duration_ms`: the result of the seed at start (2.29). `path` is the value of `storage.postgres.seed_path`. The counts are the counts of this instance. `deleted` counts the paths whose head version has the kind `delete`. `kept_paths` lists the paths of the `kept` files in the byte order, at most 50, and `kept` holds the full count. `duration_ms` is the time of the seed. A line is written at each start with `storage.postgres.seed_path`, also when `created` is 0. It never holds the content of a file. |
 | `store.mac_invalid` | warn | `run`, `result` (`mac` or `columns`): a run record with no valid MAC (2.22) |
 | `run.created` | info | `run`, `mode`, `volume`, `inventory`, `playbook`, `hosts` (the count) |
 | `run.refused` | warn | `mode`, `inventory`, `playbook`, `code` (`host_busy` or `runner_busy`), `hosts` (the host names, for `host_busy`) |
@@ -747,3 +803,111 @@ With `telemetry.enabled = true`, Pupitre exports spans with OTLP over HTTP to `<
 Pupitre exports a batch of at most 512 spans. An export has the timeout of 10 s.
 
 `run.plan` is the root span of a trace of its own. It has the attributes `run`, `status` and `reason`, and the status error for a failed plan.
+
+### 6.33 The command `check-files`
+
+`pupitre check-files --config <path>` checks the files that `serve` reads from a folder, before a deploy. It opens no connection to a database and no SQLite file, binds no port and reads no secret. So it runs in a CI job on the files of a commit, or on the built image.
+
+1. The command runs the three stages of 6.21 on the complete file. The read mode is None (6.20): it reads no `_env` value and no `_file` value. It skips the checks of 6.15 that need such a value, and the check of each CA file. A configuration error stops the command with the errors of 6.16, before it reads a folder.
+2. In the profile `volume`, the command reads the folder `storage.volume.path`. In the profile `postgres`, it reads the folder `storage.postgres.seed_path`. A file with the profile `postgres` and no `seed_path` stops the command with exit code 1. The message is `storage.postgres.seed_path: absent, so check-files has no folder to check`.
+3. The command reads the folder with the reader of `import-volume` and the stops of the seed (2.29), with the limits of the model. It uses the layout keys of the block `storage.volume`, the keys of the block `limits` and the lists of the block `playbooks`.
+   - In the profile `postgres`, it applies the owner and mode rules of the seed. The user of the command takes the place of the user of `serve`.
+   - In the profile `volume`, it applies the checks of `serve` (2.16) and reports each refused file. It applies no owner rule and no mode rule.
+   - After a fault of one file or one folder, the command goes on with the next entry. A fault of a limit of the folder ends the read: it is the last line.
+   - The walk also counts each entry that it meets: a regular file, a folder and a refused entry. More than `limits.max_volume_files` times `limits.max_file_depth` entries end the read (2.29).
+4. The command opens the folder read-only, also when `storage.read_only = false`. It takes no lock, makes no file and removes no file. So it can run next to a `serve` that uses the folder.
+5. The folder that holds no file is a fault in the profile `postgres`, and in the profile `volume` with `storage.read_only = true` (2.32). A folder that holds no file in the profile `volume` with `false` is not a fault.
+6. The command does not stop at the first fault. It writes each fault on the standard error, one line for each fault, in the byte order of the paths. A line has the form `<key>: <cause> (path <path>)`. `<key>` is `storage.volume.path` or `storage.postgres.seed_path`. A refused file gives one line for each rule, with the rule id of 9.3.
+   - The command writes 100 fault lines at most. Then it writes the line `and <N> more faults`, with the count of the faults that it did not write. The fault of a limit stays the last line.
+   - The command keeps in memory the 100 faults of the smallest paths and the count of the others. So the memory does not grow with the count of the faults.
+   - `<path>` is a JSON string with the path escapes of 6.22. A name with a C1 control, U+2028, U+2029 or a Cf character shows it as `\uXXXX`, never as raw bytes.
+   - The start messages of the seed write a path in the same form.
+7. With no fault, the command writes `ok: <N> files` on the standard output. `N` is the count of regular files that it read. It writes each warning of 6.17 on the standard error.
+
+| Exit code | Meaning |
+|---|---|
+| 0 | The configuration is valid, and the folder has no fault. |
+| 1 | The configuration has an error, or the folder has one fault or more. |
+| 2 | The command line is not valid. |
+
+The command is stricter than `serve` in the profile `volume` for one thing only: `serve` shows a refused file in red and goes on, and the command reports it as a fault. In the profile `postgres`, a folder that passes `check-files` as the user of `serve` also passes the seed (2.29).
+
+### 6.34 Rewrite a 0.1.1 file
+
+Version 0.1.2 gives no default to a key of the block `storage`. It adds the key `storage.read_only`. It renames two keys of the profile `postgres`. A file of 0.1.1 stops at start until you rewrite it. The old names are unknown keys: Pupitre has no alias.
+
+| In a 0.1.1 file | In a 0.1.2 file |
+|---|---|
+| (no line) | Add `read_only = false` to the block `storage`. |
+| `storage.volume.history_keep` absent (default `100`) | Add `history_keep = 100` to the block `volume`. With `read_only = true`, give no `history_keep`. |
+| `storage.volume.rescan_interval` absent (default `5s`) | Add `rescan_interval = "5s"` to the block `volume`, in the profile `volume`. |
+| `storage.sqlite.max_bytes` absent (default `4294967296`) | Add `max_bytes = 4294967296` to the block `sqlite`. |
+| `storage.postgres.max_connections` absent (default `8`) | Add `max_connections = 8`. |
+| `storage.postgres.connect_timeout` absent (default `5s`) | Add `connect_timeout = "5s"`. |
+| `storage.postgres.statement_timeout` absent (default `10s`) | Add `statement_timeout = "10s"`. |
+| `storage.postgres.poll_interval` absent (default `5s`) | Add `poll_interval = "5s"`. |
+| `sslmode = "verify-full"` | `tls_mode = "verify-full"` |
+| `sslmode = "disable"` | `tls_mode = "disable"` |
+| `tls { ca_file = "..." }` | `ca_file = "..."` in the block `postgres`. |
+| `tls { server_name = "..." }` | `server_name = "..."` in the block `postgres`. It is optional when `host` is a DNS name. |
+
+Before:
+
+```hcl
+storage {
+  secret_key_file = "/run/secrets/pupitre/store-key"
+
+  volume "web" {
+    inventories_dir = "inventories"
+    playbooks_dir   = "playbooks"
+    excluded_dirs   = ["secrets"]
+  }
+
+  postgres {
+    host          = "db-01.example.test"
+    port          = 5432
+    database      = "pupitre"
+    user_file     = "/run/secrets/pg/username"
+    password_file = "/run/secrets/pg/password"
+    sslmode       = "verify-full"
+
+    tls {
+      ca_file     = "/run/secrets/pg-ca/ca.crt"
+      server_name = "db-01.example.test"
+    }
+  }
+}
+```
+
+After:
+
+```hcl
+storage {
+  secret_key_file = "/run/secrets/pupitre/store-key"
+  read_only       = false
+
+  volume "web" {
+    inventories_dir = "inventories"
+    playbooks_dir   = "playbooks"
+    excluded_dirs   = ["secrets"]
+    history_keep    = 100
+  }
+
+  postgres {
+    host              = "db-01.example.test"
+    port              = 5432
+    database          = "pupitre"
+    user_file         = "/run/secrets/pg/username"
+    password_file     = "/run/secrets/pg/password"
+    tls_mode          = "verify-full"
+    ca_file           = "/run/secrets/pg-ca/ca.crt"
+    server_name       = "db-01.example.test"
+    max_connections   = 8
+    connect_timeout   = "5s"
+    statement_timeout = "10s"
+    poll_interval     = "5s"
+  }
+}
+```
+
+Run `pupitre check-config` after the rewrite. It gives the errors of one stage at a time (6.21). Run it again after each fix, until it prints `the configuration is valid`.

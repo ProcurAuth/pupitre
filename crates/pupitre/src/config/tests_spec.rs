@@ -225,7 +225,7 @@ fn default_text(path: &str) -> Option<String> {
 #[test]
 fn p6_7_each_row_of_6_8_to_6_14_matches_the_table_of_keys_and_each_key_has_a_row() {
     let rows = spec_rows();
-    assert_eq!(rows.len(), 117);
+    assert_eq!(rows.len(), 119);
     assert_eq!(SCHEMA.keys.len(), rows.len());
     // Rows to table.
     for row in &rows {
@@ -277,7 +277,6 @@ fn p6_7_the_blocks_of_the_table_are_the_blocks_of_part_6() {
             "storage.volume",
             "storage.sqlite",
             "storage.postgres",
-            "storage.postgres.tls",
             "access",
             "access.identity",
             "access.pdp",
@@ -348,6 +347,24 @@ fn p6_18_and_p6_19_the_two_files_of_the_spec_pass_check_config() {
     }
 }
 
+/// 6.7: the intro of the reference says that a key can be absent when it has a default and when its row marks it
+/// optional, and that `print-config` prints no line for an optional key with no value.
+#[test]
+fn p6_7_the_intro_of_the_reference_names_the_optional_keys() {
+    let generated = render_reference(ReferenceFormat::Markdown, StorageProfile::Volume);
+    assert!(
+        generated.contains(
+            "A key whose description says that it is optional can be absent too: it has no effect, and `print-config` prints no line for it."
+        ),
+        "{generated}"
+    );
+    // The two keys that the rows mark optional with no default are in the table.
+    for key in ["storage.postgres.seed_path", "storage.postgres.server_name"] {
+        let row = generated.lines().find(|l| l.starts_with(&format!("| `{key}`"))).expect("a row");
+        assert!(row.contains("never (the key is optional)") || row.contains("optional"), "{row}");
+    }
+}
+
 #[test]
 fn p6_7_the_reference_document_is_the_output_of_print_reference() {
     let generated = render_reference(ReferenceFormat::Markdown, StorageProfile::Volume);
@@ -391,7 +408,7 @@ fn p6_17_the_warnings_of_the_spec_are_the_warnings_of_the_code() {
 }
 
 #[test]
-fn p6_16_the_contradictions_of_the_spec_are_c1_to_c16() {
+fn p6_16_the_contradictions_of_the_spec_are_c1_to_c20() {
     let spec = repo_file("docs/06-configuration.md");
     let start = spec.find("### 6.16 ").expect("6.16");
     let end = spec.find("### 6.17 ").expect("6.17");
@@ -400,6 +417,6 @@ fn p6_16_the_contradictions_of_the_spec_are_c1_to_c16() {
         .filter(|l| l.starts_with("| C"))
         .map(|l| l.split('|').nth(1).unwrap_or("").trim().to_string())
         .collect();
-    let want: Vec<String> = (1..=16).map(|n| format!("C{n}")).collect();
+    let want: Vec<String> = (1..=20).map(|n| format!("C{n}")).collect();
     assert_eq!(ids, want);
 }

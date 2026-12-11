@@ -1,0 +1,5 @@
+{
+  "error": "read_only_store",
+  "message": "The store is read-only.",
+  "retryable": false
+}

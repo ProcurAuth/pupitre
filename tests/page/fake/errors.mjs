@@ -11,6 +11,7 @@ const TABLE = {
   ceiling_exceeded: [403, 'The run has more hosts than the ceiling.'],
   apply_disabled: [403, 'Apply is off in the mode open.'],
   cross_site_request: [403, 'The write comes from another site.'],
+  read_only_store: [403, 'The store is read-only.'],
   wrong_channel: [403, 'The channel does not match the run.'],
   not_found: [404, 'Not found.'],
   method_not_allowed: [405, 'The method is not allowed for this path.'],

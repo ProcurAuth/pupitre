@@ -45,6 +45,7 @@ pub fn store_error(state: &State, request: &Request, method: &'static str, error
     use pupitre_core::edit::EditError;
     match error {
         StoreError::NotFound => ApiError::not_found(),
+        StoreError::ReadOnly => ApiError::new(Code::ReadOnlyStore),
         StoreError::Conflict { current } => ApiError::conflict(current.as_ref()),
         StoreError::AlreadyExists => ApiError::new(Code::AlreadyExists),
         StoreError::LimitExceeded { limit, .. } => ApiError::limit_exceeded(limit),

@@ -18,8 +18,8 @@ use crate::postgres::files::PgFileStore;
 use crate::sqlite::SqliteRunStore;
 use crate::types::{
     Changes, EditResult, EventLine, Fence, Holds, HostLocks, ImportReport, KeyPolicy, LeaseOutcome, Loaded, Marks,
-    NewFileBytes, NewStoredKey, OutputChunk, Precondition, RunFilter, SealKey, SealedInput, SignReply, SignRequestRow,
-    StoreError, StoredFile, StoredKey, StoredKeyInfo, StoredVersion, VersionInfo, Written,
+    NewFileBytes, NewStoredKey, OutputChunk, Precondition, RunFilter, SealKey, SealedInput, SeedOutcome, SeedReport,
+    SignReply, SignRequestRow, StoreError, StoredFile, StoredKey, StoredKeyInfo, StoredVersion, VersionInfo, Written,
 };
 use crate::volume::VolumeFileStore;
 
@@ -63,6 +63,21 @@ pub trait FileStore: Send + Sync {
 
     /// Read the current files in one transaction (2.29). The profile `volume` gives `Unsupported`.
     fn export_volume(&self) -> impl Future<Output = Result<Vec<StoredFile>, StoreError>> + Send;
+
+    /// Seed one path (2.29): create it with a version of kind `create` when the store never held it, else count it
+    /// `unchanged`, `kept` or `deleted` and write nothing. One transaction does it. With `storage.read_only = true`
+    /// the call gives `ReadOnly`. The profile `volume` gives `Unsupported`.
+    fn seed_file(&self, path: &RelPath, bytes: &[u8]) -> impl Future<Output = Result<SeedOutcome, StoreError>> + Send;
+
+    /// Seed a list of files that the caller checked (2.29). The call classifies the held paths from one read, stops
+    /// with `LimitExceeded` before it writes when the new files do not fit, then seeds each other path in the byte
+    /// order of the paths, one transaction each. With `storage.read_only = true` the call gives `ReadOnly`. The
+    /// profile `volume` gives `Unsupported`.
+    fn seed_files(&self, files: &[NewFileBytes]) -> impl Future<Output = Result<SeedReport, StoreError>> + Send;
+
+    /// True when the store holds no file (2.32). The profile `volume` counts a refused file as a file. The profile
+    /// `postgres` has no file when the table `files` has no row. A store above a limit of 2.30 is not empty.
+    fn holds_no_file(&self) -> impl Future<Output = Result<bool, StoreError>> + Send;
 }
 
 /// The run state (2.11): runs, hosts and manifests, output and events, plans and outlines, the
@@ -334,6 +349,27 @@ impl FileStore for AnyFileStore {
         match self {
             AnyFileStore::Volume(store) => store.export_volume().await,
             AnyFileStore::Postgres(store) => store.export_volume().await,
+        }
+    }
+
+    async fn seed_file(&self, path: &RelPath, bytes: &[u8]) -> Result<SeedOutcome, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.seed_file(path, bytes).await,
+            AnyFileStore::Postgres(store) => store.seed_file(path, bytes).await,
+        }
+    }
+
+    async fn seed_files(&self, files: &[NewFileBytes]) -> Result<SeedReport, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.seed_files(files).await,
+            AnyFileStore::Postgres(store) => store.seed_files(files).await,
+        }
+    }
+
+    async fn holds_no_file(&self) -> Result<bool, StoreError> {
+        match self {
+            AnyFileStore::Volume(store) => store.holds_no_file().await,
+            AnyFileStore::Postgres(store) => store.holds_no_file().await,
         }
     }
 }

@@ -236,7 +236,7 @@ fn p6_15_item_8_each_ca_file_is_a_file_of_certificates() {
         (f.dir.path().display().to_string(), "a folder"),
         (f.dir.path().join("absent.pem").display().to_string(), "absent"),
     ] {
-        for (block, key) in [("storage.postgres.tls", "ca_file"), ("access.pdp", "ca_file")] {
+        for (block, key) in [("storage.postgres", "ca_file"), ("access.pdp", "ca_file")] {
             let all = errors_of(&f, &set(&pg, block, key, &format!("\"{path}\"")));
             assert!(all.contains(&format!("{block}.{key}")), "{label}: {all}");
         }
@@ -556,10 +556,10 @@ fn p6_16_c9_the_questions_cover_the_inventories() {
 /// runner and the key store, and 4 without the runner. The second is 2 plus `limits.max_inventories`.
 #[test]
 fn p6_16_c9_has_the_two_numbers_of_3_15() {
-    assert_eq!(c9_numbers(true, true, 64), (8, 66));
-    assert_eq!(c9_numbers(false, false, 64), (4, 66));
-    assert_eq!(c9_numbers(true, true, 1), (8, 3));
-    assert_eq!(c9_numbers(false, false, 1), (4, 3));
+    assert_eq!(c9_numbers(true, true, false, 64), (8, 66));
+    assert_eq!(c9_numbers(false, false, false, 64), (4, 66));
+    assert_eq!(c9_numbers(true, true, false, 1), (8, 3));
+    assert_eq!(c9_numbers(false, false, false, 1), (4, 3));
 }
 
 /// 3.15, 6.16 C9: with a few inventories the first number is the larger one, and `check-config` refuses

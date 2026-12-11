@@ -20,7 +20,7 @@ use pupitre_store::{FileStore, StoreError};
 
 use super::{HandlerResult, Request};
 use crate::access::nodes::{file_node, files_nodes, view_nodes};
-use crate::access::{CachePolicy, Node};
+use crate::access::{Access, CachePolicy, MatchMode, Node, Question};
 use crate::server::ctx::{authorize, authorize_nodes, body_json, internal, refusal_error_for, store_error};
 use crate::server::error::{ApiError, Code};
 use crate::server::headers::{PutPrecondition, etag_value, no_precondition, put_precondition};
@@ -81,6 +81,29 @@ async fn refresh(state: &State) {
     }
 }
 
+/// Step 8 of a route that writes a file, with `storage.read_only = true` (3.13, the rule of the read-only store).
+/// The action `file.write` does not exist, so the route never asks it. In the mode `open` it asks no question. In the
+/// mode `authzen` it asks `file.read` on each node, with no kept answer. A refusal has the member `action` of the
+/// route, `file.write`, byte for byte. When each answer is `true`, the answer is `403 read_only_store`. The result
+/// is always an error: the validation and the effect never run.
+async fn refuse_read_only(state: &State, request: &Request, nodes: Vec<Node>) -> ApiError {
+    if state.settings.is_open() {
+        return ApiError::new(Code::ReadOnlyStore);
+    }
+    for node in nodes {
+        let span = request.trace.as_ref().map(|t| t.child("access.decide").attr("action", Action::FileRead.name()));
+        let question = Question { action: Action::FileRead, node, match_mode: MatchMode::Node };
+        let result = state.access.decide(&request.subject, &question, CachePolicy::Fresh).await;
+        if let Some(span) = span {
+            span.end(matches!(result, Err(crate::access::Refusal::PdpUnavailable)));
+        }
+        if let Err(refusal) = result {
+            return refusal_error_for(&refusal, Action::FileWrite.name());
+        }
+    }
+    ApiError::new(Code::ReadOnlyStore)
+}
+
 /// The decision of a route that names one path (3.13 steps 7 and 8). A read of a path under an
 /// inventory that the volume does not hold follows 3.14 rule 1. A write asks on the node of its
 /// path, because it can create the inventory.
@@ -93,6 +116,9 @@ async fn decide_path(state: &State, request: &Request, action: Action, path: &Re
         }
         _ => true,
     };
+    if action == Action::FileWrite && state.settings.read_only {
+        return Err(refuse_read_only(state, request, vec![node]).await);
+    }
     let policy = if action == Action::FileWrite { CachePolicy::Fresh } else { CachePolicy::MayUseKept };
     authorize(state, request, action, known.then_some(node), policy).await.map(|_| ())
 }
@@ -459,6 +485,9 @@ pub async fn create(state: &State, request: Request) -> HandlerResult {
         nodes.push(Node::Volume(state.volume_id.clone()));
         nodes.sort();
         nodes.dedup();
+    }
+    if state.settings.read_only {
+        return Err(refuse_read_only(state, &request, nodes).await);
     }
     authorize_nodes(state, &request, Action::FileWrite, nodes, CachePolicy::Fresh).await?;
     // Step 10.

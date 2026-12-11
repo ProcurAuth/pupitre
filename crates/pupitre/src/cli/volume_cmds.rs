@@ -25,6 +25,9 @@ use pupitre_store::postgres::files::{PgFileStore, PgFilesSettings, RawFile};
 use pupitre_store::postgres::{PgPassword, PgRunStore, PgTls, PostgresSettings};
 use pupitre_store::volume;
 
+use crate::seed::{path_string, walk};
+use crate::server::startup::store_history_keep;
+
 use super::{EXIT_FAILURE, EXIT_OK, UsageError, need_path, parse_options};
 use crate::config::{self, CapturedEnvironment, LoadedStorage, PostgresTls, StorageBackend};
 
@@ -169,7 +172,9 @@ async fn open_files(
             volume: setup.volume.clone(),
             layout: setup.layout.clone(),
             limits: setup.limits,
-            history_keep: loaded.storage.volume.history_keep,
+            history_keep: store_history_keep(loaded.storage.read_only, loaded.storage.volume.history_keep)
+                .map_err(|e| format!("storage.volume.history_keep: {e}"))?,
+            read_only: loaded.storage.read_only,
         },
     )
     .await
@@ -189,6 +194,13 @@ fn transfer(
         .map_err(|errors| errors.iter().map(ToString::to_string).collect::<Vec<_>>())?;
     if !matches!(loaded.storage.backend, StorageBackend::Postgres(_)) {
         return Err(line(r#"expected the block "storage.postgres", found "storage.sqlite""#.to_string()));
+    }
+    // 2.32, 6.27: an import writes to the store, so a read-only store stops it before it reads the folder. An export
+    // only reads.
+    if args.direction == Direction::Import && loaded.storage.read_only {
+        return Err(vec![
+            "storage.read_only: expected false for a command that writes to the store, found true".to_string(),
+        ]);
     }
     let setup = setup(&loaded).map_err(line)?;
     // The folder of an import is read before the store opens, so a folder that breaks 2.29 stops the command
@@ -240,11 +252,22 @@ struct FolderRead {
     warnings: Vec<String>,
 }
 
-/// Read a folder with the rules of 2.2 to 2.7 and the layout keys (2.29). The folder is not changed. The store
-/// crate walks it from open descriptors and never follows a link. A rule that stops the command gives an error
-/// with the path. A regular file that breaks another rule of 2.7 is in the files, with a warning.
+/// Read a folder with the rules of 2.2 to 2.7 and the layout keys (2.29). The folder is not changed. The reader of
+/// the seed walks it from open descriptors and never follows a link (`seed_walk.rs`). A rule that stops the command
+/// gives an error with the path. A regular file that breaks another rule of 2.7 is in the files, with a warning.
 fn read_folder(root: &Path, setup: &Setup) -> Result<FolderRead, String> {
-    let files = volume::import_walk(root, &setup.layout, &setup.limits)?;
+    let rules = walk::Rules {
+        layout: &setup.layout,
+        limits: &setup.limits,
+        check_owner: true,
+        count_folders: false,
+        collect: false,
+    };
+    let read = walk::read(root, rules);
+    if let Some(fault) = read.faults.first() {
+        return Err(format!("{}: {}", path_string(&fault.path), fault.cause));
+    }
+    let files: Vec<RawFile> = read.files.into_iter().map(|f| RawFile { path: f.path, bytes: f.bytes }).collect();
     let warnings = refused_warnings(&files, setup);
     Ok(FolderRead { files, warnings })
 }
@@ -264,16 +287,22 @@ fn refused_warnings(files: &[RawFile], setup: &Setup) -> Vec<String> {
             }
             Err(_) if RelPath::parse(&file.path, usize::MAX).is_ok() => warnings.push(format!(
                 "{}: the path has more segments than limits.max_file_depth ({}) (F4)",
-                file.path, setup.limits.max_file_depth
+                path_string(&file.path),
+                setup.limits.max_file_depth
             )),
-            Err(_) => warnings.push(format!("{}: the name breaks the rule of 2.1 (F4)", file.path)),
+            Err(_) => warnings.push(format!("{}: the name breaks the rule of 2.1 (F4)", path_string(&file.path))),
         }
     }
     match folder::read(&map, &setup.limits) {
         Ok(model) => {
             for refused in &model.refused {
                 for problem in &refused.problems {
-                    warnings.push(format!("{}: {} ({})", refused.path, problem.title, problem.rule));
+                    warnings.push(format!(
+                        "{}: {} ({})",
+                        path_string(refused.path.as_str()),
+                        problem.title,
+                        problem.rule
+                    ));
                 }
             }
         }
@@ -294,12 +323,14 @@ fn check_etags(folder: &[RawFile], stored: &[RawFile]) -> Result<(), String> {
     for (path, etag) in &want {
         match have.get(path) {
             Some(found) if found == etag => {}
-            Some(found) => return Err(format!("{path}: the etag in the store is {found}, expected {etag}")),
-            None => return Err(format!("{path}: the file is not in the store after the import")),
+            Some(found) => {
+                return Err(format!("{}: the etag in the store is {found}, expected {etag}", path_string(path)));
+            }
+            None => return Err(format!("{}: the file is not in the store after the import", path_string(path))),
         }
     }
     if let Some(extra) = have.keys().find(|p| !want.contains_key(*p)) {
-        return Err(format!("{extra}: the store holds a file that the folder lacks after the import"));
+        return Err(format!("{}: the store holds a file that the folder lacks after the import", path_string(extra)));
     }
     Ok(())
 }
@@ -419,7 +450,7 @@ runner {
         let user = secret("user", "pupitre");
         let password = secret("password", "secret");
         let text = format!(
-            "storage {{\n  secret_key_file = \"{}\"\n  volume \"web\" {{\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n  }}\n  postgres {{\n    host          = \"{host}\"\n    port          = 5432\n    database      = \"pupitre\"\n    user_file     = \"{}\"\n    password_file = \"{}\"\n    sslmode       = \"disable\"\n    connect_timeout = \"1s\"\n  }}\n}}\n{OTHER_BLOCKS}",
+            "storage {{\n  secret_key_file = \"{}\"\n  read_only       = false\n  volume \"web\" {{\n    inventories_dir = \"inventories\"\n    playbooks_dir   = \"playbooks\"\n    excluded_dirs   = [\"excluded\"]\n    history_keep    = 100\n  }}\n  postgres {{\n    host          = \"{host}\"\n    port          = 5432\n    database      = \"pupitre\"\n    user_file     = \"{}\"\n    password_file = \"{}\"\n    tls_mode      = \"disable\"\n    max_connections = 8\n    connect_timeout = \"1s\"\n    statement_timeout = \"10s\"\n    poll_interval = \"5s\"\n  }}\n}}\n{OTHER_BLOCKS}",
             key.display(),
             user.display(),
             password.display()

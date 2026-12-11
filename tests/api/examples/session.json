@@ -1,8 +1,9 @@
 {
-  "version": "0.1.1",
+  "version": "0.1.2",
   "build": "4e1c7a0b93d2",
   "profile": "volume",
   "mode": "open",
+  "read_only": false,
   "now": "2026-12-09T10:00:00.000Z",
   "runner": {
     "enabled": true,

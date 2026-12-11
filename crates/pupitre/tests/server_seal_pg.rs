@@ -55,6 +55,7 @@ async fn page_instance(harness: &RunHarness, dir: &std::path::Path) -> State {
         layout: settings.layout.clone(),
         limits: settings.folder_limits,
         history_keep: 10,
+        read_only: false,
     })
     .unwrap();
     let runs = harness.reopen(&SECRET).await.expect("a second instance");

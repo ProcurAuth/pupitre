@@ -56,8 +56,13 @@ fn other_key() -> DerivedKey {
     DerivedKeys::derive(&SecretKey::from_bytes([0xab; 32])).cursor
 }
 
-const SETTINGS: OptionsSettings =
-    OptionsSettings { runner_enabled: true, server_key_store: true, max_questions: 200, page_items: 50 };
+const SETTINGS: OptionsSettings = OptionsSettings {
+    runner_enabled: true,
+    server_key_store: true,
+    read_only: false,
+    max_questions: 200,
+    page_items: 50,
+};
 
 /// The query of the inventories of the volume.
 const INV: &str = "parent=volume%3Amain&type=inventory";
@@ -209,6 +214,22 @@ async fn p3_16_without_the_runner_only_the_file_actions_are_asked() {
     let asked: Vec<String> =
         pdp.questions().iter().filter(|q| q.resource.ends_with("inventory:dev")).map(|q| q.action.clone()).collect();
     assert_eq!(asked, ["file.read", "file.write"]);
+}
+
+#[tokio::test]
+async fn p3_15_a_read_only_store_asks_no_file_write_for_a_volume_or_an_inventory() {
+    let pdp = FakePdp::start(|q| if q.resource.ends_with("volume:main") { Answer::yes() } else { Answer::no() });
+    let facts = pupitre::access::DocumentFacts { read_only: true, ..FULL };
+    let authzen = AuthzenAccess::new(&config(&pdp.url()), facts, 200).unwrap();
+    let s = subject(&authzen, "alice");
+    let access = AnyAccess::Authzen(Box::new(authzen));
+    let settings = OptionsSettings { read_only: true, ..SETTINGS };
+    route_with(&access, &s, "parent=volume%3Amain&type=inventory&limit=1", &Tree::small(), &settings).await.unwrap();
+    let asked: Vec<String> =
+        pdp.questions().iter().filter(|q| q.resource.ends_with("inventory:dev")).map(|q| q.action.clone()).collect();
+    assert_eq!(asked, ["file.read", "run.check", "run.apply"]);
+    let asked: Vec<String> = pdp.questions().iter().map(|q| q.action.clone()).collect();
+    assert!(!asked.iter().any(|a| a == "file.write"), "{asked:?}");
 }
 
 #[tokio::test]

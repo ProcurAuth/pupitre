@@ -240,7 +240,7 @@ async fn p3_18_the_service_node_has_no_ancestors_and_the_match_subtree_never_run
 async fn p3_3_an_action_that_is_not_published_is_refused_with_no_question() {
     // `runner.enabled = false`: only `file.read` and `file.write` exist.
     let pdp = FakePdp::start(|_| Answer::yes());
-    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 };
+    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false };
     let access = AuthzenAccess::new(&config(&pdp.url()), off, 200).unwrap();
     let s = subject(&access, "alice");
     for (action, node_text) in [

@@ -14,7 +14,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use http::header::HeaderName;
-use pupitre::access::{AnyAccess, AuthzenAccess, OpenAccess};
+use pupitre::access::{AnyAccess, AuthzenAccess, DocumentFacts, OpenAccess};
 use pupitre::config::StorageProfile;
 use pupitre::config::hosts::HostPattern;
 use pupitre::server::log::{Logger, MemoryLog};
@@ -94,11 +94,12 @@ pub fn settings(authzen: bool, runner: bool) -> Settings {
         body_read_timeout: Duration::from_secs(5),
         shutdown_grace: Duration::from_secs(1),
         profile: StorageProfile::Volume,
+        read_only: false,
         volume: VolumeFacts {
             id: "main".to_owned(),
             path: Some("/srv/ansible".to_owned()),
             rescan_interval_s: Some(5),
-            history_keep: 10,
+            history_keep: Some(10),
             inventories_dir: "inventories".to_owned(),
             playbooks_dir: "playbooks".to_owned(),
         },
@@ -153,6 +154,8 @@ pub struct Opts {
     /// The function in place of the helper of the plan (10.20), and the version of ansible-core (6.15).
     pub helper: Option<TestHelper>,
     pub ansible: Option<String>,
+    /// `storage.read_only = true` (2.32).
+    pub read_only: bool,
 }
 
 impl Opts {
@@ -168,6 +171,7 @@ impl Opts {
             before_load: None,
             helper: None,
             ansible: None,
+            read_only: false,
         }
     }
     pub fn authzen(policy: impl Fn(&Question) -> Answer + Send + Sync + 'static) -> Opts {
@@ -182,6 +186,7 @@ impl Opts {
             before_load: None,
             helper: None,
             ansible: None,
+            read_only: false,
         }
     }
     #[must_use]
@@ -198,6 +203,12 @@ impl Opts {
         if self.ansible.is_none() {
             self.ansible = Some("2.19.4".to_string());
         }
+        self
+    }
+    /// A store with `storage.read_only = true` (2.32): the session, the tree, the action document and the store follow.
+    #[must_use]
+    pub fn read_only(mut self) -> Opts {
+        self.read_only = true;
         self
     }
     /// Put a function in place of the helper of the plan (10.20).
@@ -266,6 +277,10 @@ pub async fn start_fixture(opts: Opts) -> Fixture {
         f(&volume);
     }
     let mut settings = settings(opts.authzen, opts.runner);
+    if opts.read_only {
+        settings.read_only = true;
+        settings.volume.history_keep = None;
+    }
     if let Some(tweak) = opts.tweak {
         tweak(&mut settings);
     }
@@ -276,8 +291,10 @@ pub async fn start_fixture(opts: Opts) -> Fixture {
         layout: settings.layout.clone(),
         limits: settings.folder_limits,
         history_keep: 10,
+        read_only: opts.read_only,
     })
     .unwrap();
+    let facts = DocumentFacts { read_only: opts.read_only, ..FULL };
     let secret = SecretKey::from_bytes([0x5a; 32]);
     let runs = SqliteRunStore::open(&SqliteSettings {
         path: sqlite_path,
@@ -288,12 +305,12 @@ pub async fn start_fixture(opts: Opts) -> Fixture {
     let (pdp, access) = match opts.policy {
         Some(policy) => {
             let pdp = FakePdp::start(policy);
-            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), FULL, 200).unwrap()));
+            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), facts, 200).unwrap()));
             (Some(pdp), access)
         }
         None if opts.authzen => {
             let pdp = FakePdp::start(|_| Answer::yes());
-            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), FULL, 200).unwrap()));
+            let access = AnyAccess::Authzen(Box::new(AuthzenAccess::new(&config(&pdp.url()), facts, 200).unwrap()));
             (Some(pdp), access)
         }
         None => (None, AnyAccess::Open(OpenAccess)),

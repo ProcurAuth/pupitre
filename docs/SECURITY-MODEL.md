@@ -24,7 +24,7 @@ A deployment that breaks one of these rules is outside the security model.
 
 1. Only the edge or the proxy reaches the main listener. A network rule must enforce it.
 2. Nothing outside the operator network reaches the ops listener. The edge never routes to it.
-3. In the mode `open`, a reverse proxy authenticates each person before the main listener. Each person that the proxy lets in can write each file, so can change code.
+3. In the mode `open`, a reverse proxy authenticates each person before the main listener. With `storage.read_only = false`, each person that the proxy lets in can write each file, so can change code.
 4. The runner node is a dedicated machine or container. Only its operators have a shell on it.
 5. The edge gives HTTPS to the page. The page needs a secure context. On plain HTTP, the page key is off.
 6. The private folder of a run is on `tmpfs`, outside `/dev/shm`. The configuration file and the key of the store have the mode 0600 or 0400, and they are outside each path that the sandbox reads.
@@ -39,7 +39,7 @@ A deployment that breaks one of these rules is outside the security model.
 
 ## The layers of defence
 
-A file of the folder is code. A person with `file.write` and `run.apply` can run any code in two places. The first place is each host of a run, as the SSH user and as root with `become`. The second place is the runner node, as the user of Pupitre, inside the sandbox. In the mode `open`, each person who reaches the page can write each file.
+A file of the folder is code. A person with `file.write` and `run.apply` can run any code in two places. The first place is each host of a run, as the SSH user and as root with `become`. The second place is the runner node, as the user of Pupitre, inside the sandbox. In the mode `open`, with `storage.read_only = false`, each person who reaches the page can write each file.
 
 The layers below limit what the code reaches. The order is the order of a run.
 
@@ -57,9 +57,10 @@ The layers below limit what the code reaches. The order is the order of a run.
 
 | Threat | Control | Limit |
 | --- | --- | --- |
-| A person who reaches the page starts a deploy | The grants of `run.apply`. In the mode `open`, `403 apply_disabled` unless `runner.allow_apply_in_open_mode = true`. | In the mode `open`, the proxy is the only guard. A visitor can still change code. |
+| A person who reaches the page starts a deploy | The grants of `run.apply`. In the mode `open`, `403 apply_disabled` unless `runner.allow_apply_in_open_mode = true`. | In the mode `open`, the proxy is the only guard. A visitor can still change code, unless `storage.read_only = true`. |
 | A person who writes a file makes code run | Only `file.write` has the power. The analysis refuses some forms. Each write makes a version. | There is no rule of four eyes. A person with `file.write` and `run.apply` runs her own code. |
 | A typed value makes a role run code | The page and the server refuse the markers `{{`, `{%` and `{#` in a typed value. The server sends values as data in a private file. | This is defence in depth. A value can hide a marker, for example in base64. A role that puts a value in a shell with no quotes is unsafe. |
+| A person changes the seed folder or the image | The seed reads the folder with the reader and the checks of `import-volume`. It stops the start on a refused file, a link, a wrong owner or a write bit of the group or the others. It runs no file. | A person who can change the image or the folder can put any file that passes the checks in a new store. A store that already holds the path ignores the file. A seeded file is code when a person starts a run. With `storage.read_only = true`, the instance takes no seed. |
 | A person adds a dangerous module | The lists in the configuration. The runner stops a run with a task that uses an unlisted module. | A task can start on a host before the stop. |
 | A run reads files that change during the run | The run copy, the manifest and the hash | A role that reads a file of the runner node |
 | Two Applies change one host | The host locks. The check and the insert of a run are one transaction. | A plain Check holds no host. |
@@ -136,7 +137,7 @@ These limits are part of the design. They are not vulnerabilities. Read them bef
 - The scrubber finds exact copies of the vault password, and its JSON and Python `repr` forms. A form such as base64 stays in the output. Ansible decrypts the values of the vault files, and the scrubber does not find them. Use `no_log` in each task that handles a secret.
 - The files, the versions, the run records and the run output are in clear text in the store. The vault files keep their values encrypted. A person with `file.write` can write a secret in clear text in a file. Put a secret in a vault file.
 - The type of a secret value overwrites its bytes when the program frees it. This is a best effort. Copies in the buffers of a library, in the swap and in a core dump stay. Disable core dumps and swap on the runner node.
-- With `storage.postgres.sslmode = "disable"`, the connection has no TLS. Use `verify-full` for each database that is not on the same host.
+- With `storage.postgres.tls_mode = "disable"`, the connection has no TLS. Use `verify-full` for each database that is not on the same host.
 
 **SSH**
 

@@ -2,7 +2,7 @@
 
 This document is the reference of the configuration keys of Pupitre. It is part of part 6 of the specification. The command `pupitre print-reference --format markdown` generates it from the table of keys in the code. Do not edit it by hand.
 
-Pupitre reads one HCL file. The file is the only source of the configuration. A key whose description gives a default can be absent: the default then applies, and `print-config` shows the source `default`. Each other key that applies is necessary, and each key that does not apply is forbidden.
+Pupitre reads one HCL file. The file is the only source of the configuration. A key whose description gives a default can be absent: the default then applies, and `print-config` shows the source `default`. A key whose description says that it is optional can be absent too: it has no effect, and `print-config` prints no line for it. Each other key that applies is necessary, and each key that does not apply is forbidden.
 
 The column Forms uses three letters. V is a value in the file. E is `<name>_env`, the name of an environment variable. F is `<name>_file`, the absolute path of a file. Give exactly one form for each key. A secret accepts only E and F.
 
@@ -23,7 +23,6 @@ Part 6 of the specification gives the checks after the table of keys, the contra
 | `storage.volume "<name>"` | 0 to 1000 | always (exactly one block) | never (exactly one block) |
 | `storage.sqlite` | 0 or 1 | the profile is `volume` | the block `storage.postgres` is present |
 | `storage.postgres` | 0 or 1 | the profile is `postgres` | the block `storage.sqlite` is present |
-| `storage.postgres.tls` | 0 or 1 | `storage.postgres.sslmode = "verify-full"` | `storage.postgres.sslmode = "disable"` |
 | `access` | 1 | always | never |
 | `access.identity` | 0 or 1 | `access.mode = "authzen"` | `access.mode = "open"` |
 | `access.pdp` | 0 or 1 | `access.mode = "authzen"` | `access.mode = "open"` |
@@ -74,11 +73,12 @@ The export of the spans with OTLP (6.32).
 
 ## Block `storage`
 
-The profile and the secret key of the store (6.10). The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`.
+The profile, the secret key and the write mode of the store (6.10). The block `storage.sqlite` gives the profile `volume`. The block `storage.postgres` gives the profile `postgres`. No key of this block has a default.
 
 | Key | Type and range | Secret | Forms | Necessary when | Forbidden when | Reference value | Description |
 |---|---|---|---|---|---|---|---|
 | `storage.secret_key` | a text of 64 to 64 bytes with no control character | yes | E, F | always | never | `secret_key_file = "/run/secrets/pupitre/store-key"` | The secret key of the store (2.27): 64 lower-case hexadecimal characters. All instances of one store have the same key. |
+| `storage.read_only` | a boolean | no | V | always | never | `false` | The value `true` makes the store accept no write of a file (2.32). The value `false` makes the store accept them. The keys `storage.volume.history_keep` and `storage.postgres.seed_path` depend on it (C17, C18). |
 
 ## Block `storage.volume "<name>"`
 
@@ -87,11 +87,11 @@ The volume (2.1, 2.2). Exactly one block, in both profiles (C4). Its label is th
 | Key | Type and range | Secret | Forms | Necessary when | Forbidden when | Reference value | Description |
 |---|---|---|---|---|---|---|---|
 | `storage.volume "<name>".path` | an absolute path of 1 to 4096 bytes | no | V | the block `storage.sqlite` is present | the block `storage.postgres` is present | `"/srv/ansible"` (volume), absent (postgres) | The folder of the volume (2.16). |
-| `storage.volume "<name>".rescan_interval` | a duration from 1s to 1h | no | V | never (the key is optional) | the block `storage.postgres` is present | `"5s"` | The period of the rescan for external changes (2.17). The default is `5s`. |
+| `storage.volume "<name>".rescan_interval` | a duration from 1s to 1h | no | V | the block `storage.sqlite` is present | the block `storage.postgres` is present | `"5s"` (volume), absent (postgres) | The period of the rescan for external changes (2.17). |
 | `storage.volume "<name>".inventories_dir` | a text of 1 to 4096 bytes with no control character | no | V | always | never | `"inventories"` | The relative path of the folder of the inventories (2.2, 6.6). |
 | `storage.volume "<name>".playbooks_dir` | a text of 1 to 4096 bytes with no control character | no | V | always | never | `"playbooks"` | The relative path of the folder of the playbooks (2.2, 6.6). |
 | `storage.volume "<name>".excluded_dirs` | a list of 0 to 16 texts, each of 1 to 4096 bytes with no control character | no | V | always | never | `["secrets"]` | A list of 0 to 16 relative paths, each one time. Pupitre never reads, lists or copies them (2.2, 2.7). The list `[]` is permitted. |
-| `storage.volume "<name>".history_keep` | an integer from 1 to 10000 | no | V | never (the key is optional) | never | `100` | The versions that Pupitre keeps for each file (2.15). The default is 100. |
+| `storage.volume "<name>".history_keep` | an integer from 1 to 10000 | no | V | `storage.read_only = false` | `storage.read_only = true` | `100` | The versions that Pupitre keeps for each file (2.15). It is necessary with `storage.read_only = false` and forbidden with `true` (C18). |
 
 ## Block `storage.sqlite`
 
@@ -100,7 +100,7 @@ The SQLite file of the run state. It gives the profile `volume` (2.18).
 | Key | Type and range | Secret | Forms | Necessary when | Forbidden when | Reference value | Description |
 |---|---|---|---|---|---|---|---|
 | `storage.sqlite.path` | an absolute path of 1 to 4096 bytes | no | V | the block `storage.sqlite` is present | the block `storage.postgres` is present | `"/var/lib/pupitre/state.db"` (volume), absent (postgres) | The SQLite file of the run state (2.18). It is outside the volume, and its parent folder exists. |
-| `storage.sqlite.max_bytes` | a size in bytes from 67108864 to 1099511627776 | no | V | never (the key is optional) | the block `storage.postgres` is present | `4294967296` | The size at which Pupitre refuses a new run (2.18, 7.10). The default is 4294967296. |
+| `storage.sqlite.max_bytes` | a size in bytes from 67108864 to 1099511627776 | no | V | the block `storage.sqlite` is present | the block `storage.postgres` is present | `4294967296` (volume), absent (postgres) | The size at which Pupitre refuses a new run (2.18, 7.10). |
 
 ## Block `storage.postgres`
 
@@ -113,20 +113,14 @@ The connection to PostgreSQL. It gives the profile `postgres` (2.19).
 | `storage.postgres.database` | a text of 1 to 63 bytes with no control character | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"pupitre"` (postgres) | The name of the database. It holds one volume and serves only Pupitre (2.19, 7.2). |
 | `storage.postgres.user` | a text of 1 to 63 bytes with no control character | no | V, E, F | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `user_file = "/run/secrets/pg/username"` (postgres) | The name of the account. |
 | `storage.postgres.password` | a text of 1 to 1024 bytes | yes | E, F | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `password_file = "/run/secrets/pg/password"` (postgres) | The password of the account. |
-| `storage.postgres.sslmode` | "verify-full" or "disable" | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"verify-full"` (postgres) | The value `verify-full` checks the certificate and the name. |
-| `storage.postgres.max_connections` | an integer from 2 to 64 | no | V | never (the key is optional) | the block `storage.sqlite` is present | `8` | The size of the connection pool (2.19). The default is 8. |
-| `storage.postgres.connect_timeout` | a duration from 1s to 1m | no | V | never (the key is optional) | the block `storage.sqlite` is present | `"5s"` | The longest wait for a connection (2.19). The default is `5s`. |
-| `storage.postgres.statement_timeout` | a duration from 100ms to 1m | no | V | never (the key is optional) | the block `storage.sqlite` is present | `"10s"` | The longest statement (2.19). The default is `10s`. |
-| `storage.postgres.poll_interval` | a duration from 1s to 5m | no | V | never (the key is optional) | the block `storage.sqlite` is present | `"5s"` | The period of the poll for changes of the files (2.19). The default is `5s`. |
-
-## Block `storage.postgres.tls`
-
-The TLS settings of the connection to PostgreSQL (2.19).
-
-| Key | Type and range | Secret | Forms | Necessary when | Forbidden when | Reference value | Description |
-|---|---|---|---|---|---|---|---|
-| `storage.postgres.tls.ca_file` | an absolute path of 1 to 4096 bytes | no | V | always | never | absent (volume), `"/run/secrets/pg-ca/ca.crt"` (postgres) | A PEM file of CA certificates. It is necessary with `verify-full`. |
-| `storage.postgres.tls.server_name` | a DNS name of 1 to 253 bytes | no | V | always | never | absent (volume), `"db-01.example.test"` (postgres) | The name that the certificate MUST hold. It is necessary with `verify-full`. |
+| `storage.postgres.tls_mode` | "verify-full" or "disable" | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"verify-full"` (postgres) | The value `verify-full` checks the certificate and the name. The value `disable` uses no TLS. |
+| `storage.postgres.ca_file` | an absolute path of 1 to 4096 bytes | no | V | `storage.postgres.tls_mode = "verify-full"` | `storage.postgres.tls_mode = "disable"` | absent (volume), `"/run/secrets/pg-ca/ca.crt"` (postgres) | A PEM file of CA certificates (6.15). It is necessary with `verify-full` and forbidden with `disable` (C19). |
+| `storage.postgres.server_name` | a DNS name of 1 to 253 bytes | no | V | `storage.postgres.tls_mode = "verify-full"` and `storage.postgres.host` is an IP address | `storage.postgres.tls_mode = "disable"` | absent (volume), `"db-01.example.test"` (postgres) | The name that the certificate MUST hold. With `verify-full` the key is optional: when it is absent, the name is `storage.postgres.host`. The key is necessary when the host is an IP address (C20) and forbidden with `disable` (C19). |
+| `storage.postgres.max_connections` | an integer from 2 to 64 | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `8` (postgres) | The size of the connection pool (2.19). |
+| `storage.postgres.connect_timeout` | a duration from 1s to 1m | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"5s"` (postgres) | The longest wait for a connection (2.19). |
+| `storage.postgres.statement_timeout` | a duration from 100ms to 1m | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"10s"` (postgres) | The longest statement (2.19). |
+| `storage.postgres.poll_interval` | a duration from 1s to 5m | no | V | the block `storage.postgres` is present | the block `storage.sqlite` is present | absent (volume), `"5s"` (postgres) | The period of the poll for changes of the files (2.19). |
+| `storage.postgres.seed_path` | an absolute path of 1 to 4096 bytes | no | V | never (the key is optional) | `storage.read_only = true` | `"/var/lib/pupitre/seed"` | The folder of the seed (2.29). The key is optional. Absent: the store gets no seed. It is forbidden with `storage.read_only = true` (C17). |
 
 ## Block `access`
 

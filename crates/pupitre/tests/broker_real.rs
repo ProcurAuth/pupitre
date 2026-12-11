@@ -413,6 +413,7 @@ fn page_state(runs: Arc<AnyRunStore>, dir: &std::path::Path) -> State {
         layout: settings.layout.clone(),
         limits: settings.folder_limits,
         history_keep: 10,
+        read_only: false,
     })
     .unwrap();
     let (logger, _log) = Logger::memory(pupitre::config::LogLevel::Debug);
@@ -626,6 +627,7 @@ impl Run {
                 layout: server_common::settings(false, true).layout,
                 limits: server_common::settings(false, true).folder_limits,
                 history_keep: 10,
+                read_only: false,
             }),
             "the file store",
         ));

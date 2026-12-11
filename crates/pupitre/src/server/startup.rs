@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The start order of `serve`: the stores, the first load of the model, the access layer, the
-//! listeners, then the poll. A failure stops the start with the cause, before the server serves
-//! (6.2, rule 2). An instance with `runner.enabled = true` also checks its work folder and its
+//! The start order of `serve`: the seed folder (read and checked before any store opens), the stores, the
+//! empty read-only store check, the seed, the first load of the model, the access layer, the listeners, then the
+//! poll. A failure stops the start with the cause, before the server serves (6.2, rule 2). An instance with `runner.enabled = true` also checks its work folder and its
 //! sandbox, reads the version of ansible-core, and writes the event `runner.sandbox`. An instance with
 //! `runner.execute = true` then starts the runner loop (4.7).
 
@@ -21,8 +21,9 @@ use pupitre_store::postgres::files::PgFilesSettings;
 use pupitre_store::postgres::{PgPassword, PgTls, PostgresSettings};
 use pupitre_store::sqlite::SqliteSettings;
 use pupitre_store::types::KeyPolicy;
+use pupitre_store::types::NewFileBytes;
 use pupitre_store::{
-    AnyFileStore, AnyRunStore, PgFileStore, PgRunStore, SqliteRunStore, VolumeFileStore, VolumeSettings,
+    AnyFileStore, AnyRunStore, FileStore, PgFileStore, PgRunStore, SqliteRunStore, VolumeFileStore, VolumeSettings,
 };
 use tokio::net::TcpListener;
 
@@ -35,9 +36,27 @@ use crate::config::{
     AccessConfig, Config, LoadedConfig, PostgresTls, RunnerConfig, RunnerEnabled, StorageBackend, StorageProfile,
     TelemetryConfig,
 };
+use crate::seed;
 
 fn start_error(step: &str, cause: impl std::fmt::Display) -> ServeError {
     ServeError::Start(format!("{step}: {cause}"))
+}
+
+/// The value of `storage.volume.history_keep` for the settings of a store (2.15, 2.32). The configuration module keeps
+/// the key with `storage.read_only = false` and drops it with `true` (C18). A read-only store keeps no version, and it
+/// never reads the value, so the call gives 0 there. The two other cases break C18: the call gives an error, and the
+/// configuration module has stopped the start before.
+pub fn store_history_keep(read_only: bool, history_keep: Option<u32>) -> Result<u32, String> {
+    match (read_only, history_keep) {
+        (false, Some(keep)) => Ok(keep),
+        (true, None) => Ok(0),
+        (false, None) => {
+            Err("expected an integer from 1 to 10000, necessary with storage.read_only = false".to_string())
+        }
+        (true, Some(keep)) => Err(format!(
+            "not permitted with storage.read_only = true (a read-only store keeps no version), found {keep}"
+        )),
+    }
 }
 
 /// The secret key of the configuration as 32 bytes (2.27). The configuration reader checked the
@@ -56,6 +75,8 @@ const NO_RUNNER_INPUT_TTL: Duration = Duration::from_secs(120);
 pub async fn open_stores(config: &Config) -> Result<(AnyFileStore, AnyRunStore), ServeError> {
     let key = secret_key(config)?;
     let settings = Settings::from_config(config, "000000000000").map_err(|e| start_error("storage.volume", e))?;
+    let history_keep = store_history_keep(config.storage.read_only, config.storage.volume.history_keep)
+        .map_err(|e| start_error("storage.volume.history_keep", e))?;
     match &config.storage.backend {
         StorageBackend::Volume(b) => {
             let files_settings = VolumeSettings {
@@ -63,7 +84,8 @@ pub async fn open_stores(config: &Config) -> Result<(AnyFileStore, AnyRunStore),
                 sqlite_path: b.sqlite_path.clone(),
                 layout: settings.layout.clone(),
                 limits: settings.folder_limits,
-                history_keep: config.storage.volume.history_keep,
+                history_keep,
+                read_only: config.storage.read_only,
             };
             let files = tokio::task::spawn_blocking(move || VolumeFileStore::open(&files_settings))
                 .await
@@ -116,7 +138,8 @@ pub async fn open_stores(config: &Config) -> Result<(AnyFileStore, AnyRunStore),
                     volume,
                     layout: settings.layout.clone(),
                     limits: settings.folder_limits,
-                    history_keep: config.storage.volume.history_keep,
+                    history_keep,
+                    read_only: config.storage.read_only,
                 },
             )
             .await
@@ -136,7 +159,8 @@ pub fn build_access(config: &Config) -> Result<AnyAccess, ServeError> {
                 RunnerConfig::Enabled(r) => (true, r.instance.server_key_store, u64::from(r.instance.max_hosts)),
                 RunnerConfig::Disabled => (false, false, 1),
             };
-            let facts = DocumentFacts { runner_enabled, server_key_store, max_hosts };
+            let facts =
+                DocumentFacts { runner_enabled, server_key_store, max_hosts, read_only: config.storage.read_only };
             AuthzenAccess::new(link, facts, *options_max_questions)
                 .map(|a| AnyAccess::Authzen(Box::new(a)))
                 .map_err(|e| start_error("access", e))
@@ -332,20 +356,64 @@ async fn start_runner(
 }
 
 /// The check of C6 after `realpath` (6.15, 4.20, 7.2 rule 6): the paths of the four folders, the two lists, the
-/// configuration file and the `_file` values are apart from each other and from the fixed paths of the sandbox. A
+/// configuration file and the `_file` values are apart from each other and from the fixed paths of the sandbox. With
+/// `runner.enabled = false`, the configuration file and the `_file` values are outside the data folder. A
 /// symbolic link cannot hide an overlap. Each error names the key, the path and the other path. The check of the
 /// name lookup (6.15, 4.20) runs on each instance, also with `runner.enabled = false`.
 fn check_reach(loaded: &LoadedConfig) -> Result<(), ServeError> {
     // 6.15, 4.20: each instance resolves host names with the lookup of its libc, with the runner or not.
     crate::config::reach::check_name_sources_of_system(&loaded.config)
         .map_err(|errors| ServeError::Start(errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")))?;
-    if loaded.config.runner.enabled().is_none() {
-        return Ok(());
-    }
     let fixed: Vec<std::path::PathBuf> =
         pupitre_runner::child::sandbox::fixed_paths().into_iter().map(std::path::PathBuf::from).collect();
     crate::config::reach::check(loaded, &fixed)
         .map_err(|errors| ServeError::Start(errors.iter().map(ToString::to_string).collect::<Vec<_>>().join("\n")))
+}
+
+/// The folder of the seed with the files that the reader read (2.29 step 1).
+struct SeedInput {
+    path: std::path::PathBuf,
+    files: Vec<NewFileBytes>,
+}
+
+/// Read and check the seed folder (2.29 step 1, 6.15). It runs before any store opens, so a bad folder stops the start
+/// with no connection to the database. The read blocks, so it runs on a blocking thread.
+async fn read_seed(config: &Config, settings: &Settings) -> Result<Option<SeedInput>, ServeError> {
+    let StorageBackend::Postgres(p) = &config.storage.backend else { return Ok(None) };
+    let Some(path) = p.seed_path.clone() else { return Ok(None) };
+    let (layout, limits, analysis) = (settings.layout.clone(), settings.folder_limits, settings.analysis.clone());
+    let root = path.clone();
+    let files = tokio::task::spawn_blocking(move || {
+        seed::read_seed_folder(&root, &seed::Setup { layout: &layout, limits: &limits, analysis: &analysis })
+    })
+    .await
+    .map_err(|e| start_error(seed::SEED_KEY, e))?
+    .map_err(|lines| ServeError::Start(lines.join("\n")))?;
+    Ok(Some(SeedInput { path, files }))
+}
+
+/// A read-only store that holds no file stops the start (2.32, 6.15): it could never get one.
+async fn check_not_empty(config: &Config, files: &AnyFileStore) -> Result<(), ServeError> {
+    if !config.storage.read_only {
+        return Ok(());
+    }
+    if files.holds_no_file().await.map_err(|e| start_error("storage", e))? {
+        let message = match config.storage.profile() {
+            StorageProfile::Volume => {
+                format!("storage.volume \"{}\" is a read-only store and holds no file", config.storage.volume.id)
+            }
+            StorageProfile::Postgres => "storage.postgres is a read-only store and holds no file".to_string(),
+        };
+        return Err(ServeError::Start(message));
+    }
+    Ok(())
+}
+
+/// Write the files that the store never held and the event `store.seed.done` (2.29 steps 3, 6.30).
+async fn run_seed(files: &AnyFileStore, input: &SeedInput, log: &Logger) -> Result<(), ServeError> {
+    let seeded = seed::run_seed(files, &input.files, &input.path).await.map_err(ServeError::Start)?;
+    log.log(&seed::done_event(&input.path, &seeded), None);
+    Ok(())
 }
 
 /// Write the event `key.store_ignored` when the server key store is off and the store keeps rows (6.30, 2.24).
@@ -381,11 +449,18 @@ pub async fn start_server(loaded: &LoadedConfig, log: Logger) -> Result<Running,
     log.start_log(&loaded.effective, &loaded.warnings);
     let settings =
         Settings::from_config(config, crate::web_assets::build_id()).map_err(|e| start_error("storage.volume", e))?;
-    // 0. The paths of C6 after `realpath`, on an instance with `runner.enabled = true` (6.15). No store, no port and
-    // no folder of the runner exists yet.
+    // 0. The paths of C6 after `realpath` (6.15). No store, no port and no folder of the runner exists yet.
     check_reach(loaded)?;
-    // 1. The stores.
+    // 0b. The seed folder: read and checked before any store opens (2.29 step 1).
+    let seed_input = read_seed(config, &settings).await?;
+    // 1. The stores. A read-only store with no file stops the start. The seed writes after the start checks of the
+    // stores and before the first load of the model (2.29 steps 2 to 4).
     let (files, runs) = open_stores(config).await?;
+    check_not_empty(config, &files).await?;
+    // The seed takes the input. The bytes of the folder are freed when the seed ends, before the first load of the model.
+    if let Some(input) = seed_input {
+        run_seed(&files, &input, &log).await?;
+    }
     let derived = DerivedKeys::derive(&secret_key(config)?);
     // 2. The access layer.
     let access = build_access(config)?;

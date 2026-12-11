@@ -83,6 +83,8 @@ export function tree(st) {
     refused_files: refused.map(p => ({ path: p, rules: rulesOf(st, p) })),
   };
   if (cfg.profile !== 'volume') { delete volume.path; delete volume.rescan_interval_s; }
+  // 5.9: a read-only store keeps no version, so the tree has no `history_keep`.
+  if (st.variant.read_only) delete volume.history_keep;
   return {
     volume,
     inventories: D.inventories.map(i => i.toLowerCase()).sort(byteOrder).map(n => ({ name: n, hosts_file: hostsFileOf(n) })),
@@ -486,6 +488,11 @@ function capErrors(errors) {
   return [...errors.slice(0, 99), { path: '', message: `and ${errors.length - 99} more errors` }];
 }
 
+/** A write of a file with a read-only store gives `403 read_only_store` (2.32, 3.13). It comes after the checks of the shape and of the node. */
+function refuseWhenReadOnly(st) {
+  if (st.variant.read_only) throw new ApiError(403, 'read_only_store');
+}
+
 export function writeFile(st, q, body, headers) {
   const path = checkPath(q.path);
   if (isExcluded(path)) throw new ApiError(404, 'not_found');
@@ -493,6 +500,7 @@ export function writeFile(st, q, body, headers) {
   const im = headers['if-match'], inm = headers['if-none-match'];
   if (im === undefined && inm === undefined) throw new ApiError(428, 'precondition_required');
   if (im !== undefined && inm !== undefined) throw new ApiError(400, 'bad_request');
+  refuseWhenReadOnly(st);
   const cur = st.D.files[path];
   let create = false;
   if (inm !== undefined) {
@@ -513,10 +521,13 @@ export function writeFile(st, q, body, headers) {
 
 export function createFiles(st, body) {
   if (Object.keys(body).some(k => k !== 'files') || !Array.isArray(body.files) || !body.files.length) throw new ApiError(400, 'bad_request');
+  for (const f of body.files) {
+    if (!f || typeof f !== 'object' || Object.keys(f).some(k => k !== 'path' && k !== 'text') || typeof f.path !== 'string' || typeof f.text !== 'string') throw new ApiError(400, 'bad_request');
+  }
+  refuseWhenReadOnly(st);
   if (body.files.length > st.config.limits.max_create_files) throw new ApiError(422, 'limit_exceeded', { limit: 'limits.max_create_files' });
   const seen = new Set(); const errors = [];
   for (const f of body.files) {
-    if (!f || typeof f !== 'object' || Object.keys(f).some(k => k !== 'path' && k !== 'text') || typeof f.path !== 'string' || typeof f.text !== 'string') throw new ApiError(400, 'bad_request');
     try { checkPath(f.path); } catch { errors.push({ path: f.path, message: 'the path is not valid' }); continue; }
     if (seen.has(f.path)) errors.push({ path: f.path, message: 'the path comes two times in the request' });
     seen.add(f.path);
@@ -545,6 +556,7 @@ export function patchFile(st, q, body, headers) {
   // The form `host` has no `value` and no `expected`: such a member gives 400 (5.16). Each other form needs `value`.
   if (Object.keys(target)[0] === 'host' ? ('value' in body || 'expected' in body) : !('value' in body)) throw new ApiError(400, 'bad_request');
   if (isExcluded(path)) throw new ApiError(404, 'not_found');
+  refuseWhenReadOnly(st);
   // A file that is absent: a YAML edit with a one-segment target makes the file with one key (2.13). Any other edit finds no file.
   const absent = D.files[path] === undefined;
   if (absent && !(Object.keys(target)[0] === 'yaml' && Array.isArray(target.yaml) && target.yaml.length === 1 && /\.ya?ml$/.test(path))) throw new ApiError(404, 'not_found');

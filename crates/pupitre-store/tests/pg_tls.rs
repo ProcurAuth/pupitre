@@ -12,14 +12,14 @@ const KEY: [u8; 32] = [0x42; 32];
 /// 6.19: `verify-full` opens the store when the CA signed the certificate and the name matches.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 #[ignore = "needs PostgreSQL: run tests/ci/store-pg.sh"]
-async fn p6_19_verify_full_opens_with_the_right_ca_and_name_and_sslmode_disable_opens_too() {
+async fn p6_19_verify_full_opens_with_the_right_ca_and_name_and_tls_mode_disable_opens_too() {
     let db = PgTestEnv::require().new_database().await;
     let settings = db.settings(&KEY);
     assert!(matches!(settings.tls, PgTls::VerifyFull { .. }));
     PgRunStore::open(&settings).await.expect("verify-full with the right CA");
     let mut plain = db.settings(&KEY);
     plain.tls = PgTls::Disable;
-    PgRunStore::open(&plain).await.expect("sslmode disable");
+    PgRunStore::open(&plain).await.expect("tls_mode disable");
 }
 
 /// 6.19: a CA that signed nothing, and a name that the certificate does not hold, stop the open with
@@ -40,7 +40,7 @@ async fn p6_19_a_wrong_ca_or_a_wrong_server_name_stops_the_open() {
     let mut empty = db.settings(&KEY);
     empty.tls = PgTls::VerifyFull { ca_pem: b"not a certificate".to_vec(), server_name: env.server_name.clone() };
     let error = PgRunStore::open(&empty).await.expect_err("a CA file with no certificate");
-    assert!(error.to_string().contains("storage.postgres.tls.ca_file"), "{error}");
+    assert!(error.to_string().contains("storage.postgres.ca_file"), "{error}");
     let mut bad_password = db.settings(&KEY);
     bad_password.password = pupitre_store::postgres::PgPassword::new("not-the-password".to_string());
     let error = PgRunStore::open(&bad_password).await.expect_err("a wrong password");

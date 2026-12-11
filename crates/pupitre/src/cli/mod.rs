@@ -6,9 +6,11 @@
 //!
 //! Exit codes: 0 success, 1 configuration error or failure, 2 command line error.
 //!
-//! Each command of another part has its own file: `sandbox_exec`, `ssh_broker`, `ssh_signer` and `volume_cmds`.
+//! Each command of another part has its own file: `check_files`, `sandbox_exec`, `ssh_broker`, `ssh_signer` and
+//! `volume_cmds`.
 //! The body of `serve` is the work of the server (6.26).
 
+mod check_files;
 mod sandbox_exec;
 mod ssh_broker;
 mod ssh_signer;
@@ -34,6 +36,7 @@ commands:\n\
 \x20 print-config --config <path>\n\
 \x20 print-reference --format hcl --profile volume|postgres\n\
 \x20 print-reference --format markdown\n\
+\x20 check-files --config <path>\n\
 \x20 import-volume --config <path> --from <folder>\n\
 \x20 export-volume --config <path> --to <folder>\n\
 \x20 sandbox-exec --rules <path> -- <program> [<argument>]...   (the runner only)\n\
@@ -54,6 +57,7 @@ enum Command {
     Version,
     Serve { config: PathBuf },
     CheckConfig { config: PathBuf },
+    CheckFiles { config: PathBuf },
     PrintConfig { config: PathBuf },
     PrintReference { format: ReferenceFormat, profile: Option<StorageProfile> },
     SandboxExec(sandbox_exec::Args),
@@ -152,6 +156,7 @@ fn parse(args: &[OsString]) -> Result<Command, UsageError> {
         "serve" => Ok(Command::Serve { config: config_only("serve")? }),
         "check-config" => Ok(Command::CheckConfig { config: config_only("check-config")? }),
         "print-config" => Ok(Command::PrintConfig { config: config_only("print-config")? }),
+        "check-files" => Ok(Command::CheckFiles { config: config_only("check-files")? }),
         "print-reference" => {
             let mut o = parse_options(name, rest, &["--format", "--profile"])?;
             let format = match o.take("--format").as_deref() {
@@ -234,6 +239,7 @@ fn run_command(command: Command, env: &CapturedEnvironment) -> u8 {
             }
             Err(code) => code,
         },
+        Command::CheckFiles { config } => check_files::run(&config),
         Command::PrintConfig { config } => match load(&config, env) {
             Ok(loaded) => {
                 let _ = write!(out, "{}", config::render_print_config(&loaded));
@@ -291,6 +297,7 @@ mod tests {
             Ok(Command::PrintReference { format: ReferenceFormat::Hcl, profile: Some(StorageProfile::Postgres) })
         );
         assert_eq!(p("serve --config /etc/pupitre.hcl"), Ok(Command::Serve { config: "/etc/pupitre.hcl".into() }));
+        assert_eq!(p("check-files -c /etc/pupitre.hcl"), Ok(Command::CheckFiles { config: "/etc/pupitre.hcl".into() }));
         // The commands of the runner (6.26): the parser reads their command lines.
         assert_eq!(
             p("sandbox-exec --rules /run/sandbox.json -- /usr/bin/ansible-playbook --check /p.yml"),
@@ -316,6 +323,9 @@ mod tests {
             "check-config",
             "check-config --config pupitre.hcl",
             "check-config --config /a --config /b",
+            "check-files",
+            "check-files --config pupitre.hcl",
+            "check-files --config /a --from /b",
             "check-config --other /a",
             "print-reference --format hcl",
             "print-reference --format markdown --profile local",
@@ -405,6 +415,15 @@ mod tests {
             "help extra",
         ] {
             assert_eq!(run(args(line), &env), EXIT_USAGE, "{line:?}");
+        }
+    }
+
+    /// 6.26: `help` lists each command of the table, with `check-files`.
+    #[test]
+    fn p6_26_the_usage_text_lists_check_files() {
+        assert!(USAGE.contains("check-files --config <path>"));
+        for command in ["serve", "check-config", "print-config", "print-reference", "import-volume", "export-volume"] {
+            assert!(USAGE.contains(command), "{command}");
         }
     }
 

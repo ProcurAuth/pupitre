@@ -1,6 +1,6 @@
 # Pupitre specification
 
-Version 0.1.1, 2026-12-10. This document uses ASD-STE100 Simplified Technical English.
+Version 0.1.2, 2026-12-11. This document uses ASD-STE100 Simplified Technical English.
 
 The key words MUST, MUST NOT, SHOULD and MAY are as RFC 2119 and RFC 8174 define them. This applies when they are in capital letters.
 
@@ -57,7 +57,7 @@ Pupitre has no scheduler. No run starts by itself. Each run starts from one HTTP
 - Pupitre opens no shell on a host outside Ansible. A run makes no network connection except SSH through the broker (4.22).
 - Pupitre never keeps a vault password in clear (4.9). It never holds a private SSH key in clear (11.1).
 - Pupitre starts a run at once or refuses it. A run never waits for a lock or for a free slot (4.5, 4.6).
-- Pupitre does no Git operation. A person moves a folder in or out with the commands of 2.29.
+- Pupitre does no Git operation. A person moves a folder in or out with the commands of 2.29. The seed of 2.29 fills a new store from a folder, and it never updates a file that the store holds. With `storage.read_only = true`, the instance writes no file (2.32).
 - Pupitre serves one volume for each instance (1.3).
 - Pupitre makes no request to the internet. It connects only to the PDP, the PostgreSQL server and the OTLP collector. Each of them is in the configuration. It reaches the hosts of a run through the broker.
 - Pupitre has no MCP binding. An agent uses the HTTP API like a person (part 3).

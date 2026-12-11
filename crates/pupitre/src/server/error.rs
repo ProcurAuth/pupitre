@@ -50,6 +50,7 @@ codes! {
     CeilingExceeded, "ceiling_exceeded", FORBIDDEN, "The run reaches more hosts than the ceiling permits.", "More hosts than the effective `max_hosts` (3.11, 4.4). Has `ceiling` and `limit`.";
     ApplyDisabled, "apply_disabled", FORBIDDEN, "An apply is off in the mode open.", "The mode `open` with `runner.allow_apply_in_open_mode = false` (3.22, 4.4).";
     CrossSiteRequest, "cross_site_request", FORBIDDEN, "The request comes from another site.", "A write that comes from another site (7.4).";
+    ReadOnlyStore, "read_only_store", FORBIDDEN, "The store is read-only.", "A write of a file with `storage.read_only = true` (2.32, 3.13).";
     WrongChannel, "wrong_channel", FORBIDDEN, "The channel does not match the run.", "The channel of the signer route does not match the run (4.24).";
     NotFound, "not_found", NOT_FOUND, "No such item.", "An unknown route, file, inventory, playbook, run or key (3.14).";
     MethodNotAllowed, "method_not_allowed", METHOD_NOT_ALLOWED, "The route does not accept this method.", "A known path with another method (5.3).";

@@ -6,6 +6,7 @@ import { ApiError, api } from "../api.js";
 import { reportError } from "../errors.js";
 import { getPair, onPair, selectedHosts } from "../hostmenu/pair.js";
 import { clear, el, ic } from "../kit.js";
+import { readOnly } from "../session.js";
 import { getState, onState, setState } from "../state.js";
 import { toast } from "../toast.js";
 import { infoButton, popover, closePopover } from "../ui.js";
@@ -163,7 +164,8 @@ export function mountHosts(node) {
     }
     f.value = cell ? showCell(row.type, cell.value) : "";
     if (!cell || cell.value === null || cell.value === undefined) f.placeholder = "not set";
-    if (readOnlyType(row.type)) {
+    // A cell is read-only for a type with no typed field (12.13), and with a read-only store (12.3).
+    if (readOnlyType(row.type) || readOnly()) {
       f.readOnly = true;
       return f;
     }

@@ -4,6 +4,7 @@
 import { el, ic } from "../kit.js";
 import { reportError } from "../errors.js";
 import { ApiError } from "../api.js";
+import { readOnly } from "../session.js";
 import { toast } from "../toast.js";
 import { setState, stateHref } from "../state.js";
 import { infoButton, tip } from "../ui.js";
@@ -53,7 +54,9 @@ function clearField(field) {
 
 // Write the value of a row. It gives true when the file holds the value. The target is the key path that the pair view gives (5.10, 10.14).
 // The page makes no path itself.
+// With a read-only store the field sets the page value only: the page sends no write and shows no toast (12.3, 12.6).
 async function write(model, row, value, field, after) {
+  if (readOnly()) return true;
   const path = row.file;
   try {
     await patchValue(path, { yaml: row.path }, value, model.known.get(row.name));

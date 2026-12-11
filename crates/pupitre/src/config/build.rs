@@ -15,9 +15,9 @@ use pupitre_runner::settings::{CgroupMode, KexPolicy, PlanLimits, SandboxMode};
 use super::checks::Stage2;
 use super::keys::{DEFAULT_KEYS, SCHEMA};
 use super::model::{
-    AccessConfig, AuthzenConfig, Config, LimitsConfig, LogLevel, PlaybooksConfig, PostgresConfig, PostgresTls,
-    RunnerConfig, RunnerEnabled, RunnerInstance, RunnerNode, ServerConfig, StorageBackend, StorageConfig,
-    TelemetryConfig, VolumeBackend, VolumeConfig,
+    AccessConfig, AuthzenConfig, CheckFilesConfig, CheckFilesTarget, Config, LimitsConfig, LogLevel, PlaybooksConfig,
+    PostgresConfig, PostgresTls, RunnerConfig, RunnerEnabled, RunnerInstance, RunnerNode, ServerConfig, StorageBackend,
+    StorageConfig, TelemetryConfig, VolumeBackend, VolumeConfig,
 };
 use super::{View, allowed_hosts};
 
@@ -131,7 +131,24 @@ impl Build<'_, '_> {
     }
 }
 
-/// Build the block `storage` (6.10). `ca` is the bytes of `storage.postgres.tls.ca_file`.
+/// The path of an optional key, or `None` when the file has no such key.
+fn opt_path(v: &View<'_>, path: &str) -> Option<PathBuf> {
+    v.text(path).map(PathBuf::from)
+}
+
+/// The block `storage.volume "<id>"` (6.10). `history_keep` is present with `storage.read_only = false` only (C18).
+fn volume_block(b: &mut Build<'_, '_>, read_only: bool) -> VolumeConfig {
+    let label = b.v.checked.labels("storage.volume").first().map(|l| (*l).to_string()).unwrap_or_default();
+    VolumeConfig {
+        id: label,
+        inventories_dir: b.text("storage.volume.inventories_dir"),
+        playbooks_dir: b.text("storage.volume.playbooks_dir"),
+        excluded_dirs: b.texts("storage.volume.excluded_dirs"),
+        history_keep: (!read_only).then(|| b.u32("storage.volume.history_keep")),
+    }
+}
+
+/// Build the block `storage` (6.10). `ca` is the bytes of `storage.postgres.ca_file`.
 pub(super) fn build_storage(v: &View<'_>, ca: Option<&[u8]>) -> Result<StorageConfig, Vec<ConfigError>> {
     let mut b = Build { v, errors: Vec::new() };
     let storage = storage(&mut b, ca);
@@ -139,20 +156,16 @@ pub(super) fn build_storage(v: &View<'_>, ca: Option<&[u8]>) -> Result<StorageCo
 }
 
 fn storage(b: &mut Build<'_, '_>, ca: Option<&[u8]>) -> StorageConfig {
-    let label = b.v.checked.labels("storage.volume").first().map(|l| (*l).to_string()).unwrap_or_default();
-    let volume = VolumeConfig {
-        id: label,
-        inventories_dir: b.text("storage.volume.inventories_dir"),
-        playbooks_dir: b.text("storage.volume.playbooks_dir"),
-        excluded_dirs: b.texts("storage.volume.excluded_dirs"),
-        history_keep: b.u32("storage.volume.history_keep"),
-    };
+    let read_only = b.bool("storage.read_only");
+    let volume = volume_block(b, read_only);
     let backend = if b.v.has_block("storage.postgres") {
-        let tls = if b.text("storage.postgres.sslmode") == "verify-full" {
-            PostgresTls::VerifyFull {
-                ca_pem: ca.map(<[u8]>::to_vec).unwrap_or_default(),
-                server_name: b.text("storage.postgres.tls.server_name"),
-            }
+        let tls = if b.text("storage.postgres.tls_mode") == "verify-full" {
+            // Without the key, the name that the certificate holds is the host (6.10).
+            let server_name = match b.v.text("storage.postgres.server_name") {
+                Some(name) => name.to_string(),
+                None => b.text("storage.postgres.host"),
+            };
+            PostgresTls::VerifyFull { ca_pem: ca.map(<[u8]>::to_vec).unwrap_or_default(), server_name }
         } else {
             PostgresTls::Disable
         };
@@ -168,6 +181,7 @@ fn storage(b: &mut Build<'_, '_>, ca: Option<&[u8]>) -> StorageConfig {
             connect_timeout: b.dur("storage.postgres.connect_timeout"),
             statement_timeout: b.dur("storage.postgres.statement_timeout"),
             poll_interval: b.dur("storage.postgres.poll_interval"),
+            seed_path: opt_path(b.v, "storage.postgres.seed_path"),
         }))
     } else {
         StorageBackend::Volume(Box::new(VolumeBackend {
@@ -177,7 +191,38 @@ fn storage(b: &mut Build<'_, '_>, ca: Option<&[u8]>) -> StorageConfig {
             sqlite_max_bytes: b.int("storage.sqlite.max_bytes"),
         }))
     };
-    StorageConfig { secret_key: b.secret("storage.secret_key"), volume, backend }
+    StorageConfig { secret_key: b.secret("storage.secret_key"), read_only, volume, backend }
+}
+
+/// Build the typed part that `check-files` reads (6.33), in the read mode None (6.20). The mode reads no `_env`
+/// and no `_file` value, so this part holds no secret, no user and no CA bytes.
+pub(super) fn build_check_files(v: &View<'_>) -> Result<CheckFilesConfig, Vec<ConfigError>> {
+    let mut b = Build { v, errors: Vec::new() };
+    let read_only = b.bool("storage.read_only");
+    let volume = volume_block(&mut b, read_only);
+    let target = if b.v.has_block("storage.postgres") {
+        CheckFilesTarget::Seed { path: opt_path(v, "storage.postgres.seed_path") }
+    } else {
+        CheckFilesTarget::Volume { path: b.path("storage.volume.path") }
+    };
+    let limits = limits(&mut b);
+    let playbooks = PlaybooksConfig {
+        modules: texts_or_empty(v, "playbooks.modules"),
+        lookups: texts_or_empty(v, "playbooks.lookups"),
+    };
+    // The cap of `forks` is the one that `serve` gives to the seed reader (rule A17): `runner.forks` with a runner,
+    // no cap without one.
+    let max_forks = if b.v.bool("runner.enabled") == Some(true) { b.u32("runner.forks") } else { u32::MAX };
+    if b.errors.is_empty() {
+        Ok(CheckFilesConfig { read_only, volume, target, limits, playbooks, max_forks })
+    } else {
+        Err(b.errors)
+    }
+}
+
+/// The items of a list of texts, or an empty list when the block `playbooks` is absent (`runner.enabled = false`).
+fn texts_or_empty(v: &View<'_>, path: &str) -> Vec<String> {
+    v.texts(path).map(|items| items.into_iter().map(str::to_string).collect()).unwrap_or_default()
 }
 
 /// Build the block `limits` in the read mode Storage (6.20). The keys of this block have no `_env` and no

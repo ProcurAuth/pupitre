@@ -152,7 +152,7 @@ async fn p3_14_an_action_that_the_service_does_not_publish_gives_the_403() {
     // With `runner.enabled = false` a run read of an unknown run is not a route at all, but the
     // function must not ask the PDP for an action of the document that is absent.
     let pdp = FakePdp::start(|_| Answer::yes());
-    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 };
+    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false };
     let access = AuthzenAccess::new(&config(&pdp.url()), off, 200).unwrap();
     let s = subject(&access, "alice");
     assert_eq!(access.decide_unknown(&s, Action::RunApply).await, Refusal::Forbidden { action: "run.apply" });
@@ -335,7 +335,7 @@ async fn p3_15_a_list_of_runs_asks_the_match_node() {
 #[tokio::test]
 async fn p3_15_an_action_that_is_not_published_is_never_asked() {
     let pdp = FakePdp::start(|_| Answer::yes());
-    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100 };
+    let off = DocumentFacts { runner_enabled: false, server_key_store: false, max_hosts: 100, read_only: false };
     let access = AuthzenAccess::new(&config(&pdp.url()), off, 200).unwrap();
     let s = subject(&access, "alice");
     let items = vec![(node(INVENTORY), vec![Action::RunCheck, Action::RunApply], MatchMode::Subtree)];

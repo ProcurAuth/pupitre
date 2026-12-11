@@ -2,7 +2,65 @@
 
 This file follows the layout of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and uses ASD-STE100 Simplified Technical English. The versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Before 1.0, a minor version or a patch version can change a key, a route or a format. The changelog gives each such change on a line that starts with `BREAKING:`.
 
-Each version has a section `## <version> - <YYYY-MM-DD>`. The newest version is first. The release workflow reads the section of the version as the notes of the release. The section `## Unreleased` holds the changes that no version has yet, when it exists.
+Each version has a section `## <version> - <YYYY-MM-DD>`. The newest version is first. The release workflow reads the section of the version as the notes of the release. The section `## Unreleased` holds the changes that no version has yet, when it exists. A version that waits for its release can have the heading `## <version> - Unreleased`. The release replaces the word `Unreleased` with the date.
+
+## 0.1.2 - 2026-12-11
+
+Version 0.1.2 adds a read-only store and a seed for the profile `postgres`. It makes the keys of the block `storage` strict: none has a default. The base schema of the store stays 3, so a store of 0.1.1 still works. The configuration file of 0.1.1 does not start.
+
+### Breaking changes
+
+Each line starts with `BREAKING:`. A step for the operator ends most lines. The table in "Rewrite a 0.1.1 file" at the end of this section gives each old line and its new line.
+
+- `BREAKING:` the key `storage.read_only` is necessary in both profiles. It has no default. Add `read_only = false` to the block `storage` to keep the behaviour of 0.1.1 (2.32, 6.10).
+- `BREAKING:` no key of the block `storage` has a default. Each of these keys is now necessary: `storage.volume.rescan_interval` (profile `volume`), `storage.volume.history_keep` (with `read_only = false`), `storage.sqlite.max_bytes`, `storage.postgres.max_connections`, `storage.postgres.connect_timeout`, `storage.postgres.statement_timeout` and `storage.postgres.poll_interval`. Write the value of 0.1.1 to keep the behaviour. The keys of the block `limits` keep their defaults.
+- `BREAKING:` with `read_only = false`, a volume folder that Pupitre cannot write now stops the start. Version 0.1.1 started on such a folder and gave `503 store_unavailable` to each write. For a read-only mount, set `read_only = true` and remove `history_keep`. Or make the folder writable for the user of `serve` (2.16).
+- `BREAKING:` `storage.postgres.sslmode` is now `storage.postgres.tls_mode`. The values `verify-full` and `disable` stay. The old name is an unknown key.
+- `BREAKING:` the block `storage.postgres.tls` is removed. Its keys are now `storage.postgres.ca_file` and `storage.postgres.server_name`, in the block `storage.postgres`. `ca_file` is necessary with `verify-full`. `server_name` is optional with a host name, and necessary with an IP address. Both keys are forbidden with `disable`.
+- `BREAKING:` the configuration file and each file that a key names must be outside the data folder. The data folder is `storage.volume.path` in the profile `volume`, and `storage.postgres.seed_path` in the profile `postgres`. These files are the configuration file, each `_file` path, `runner.known_hosts_file`, `runner.ansible_playbook`, `runner.ansible_python` and each `ca_file`. A file inside the data folder stops the start. Move the file out of the data folder (6.16, C6).
+
+### Added
+
+- `storage.read_only`. With `true`, the routes that write a file give `403 read_only_store`. The runs, the keys and the run state stay writable, and a Check and an Apply work (2.32, 5.4).
+- With `storage.read_only = true`, the action document has no `file.write`. The check C9 counts the published actions (3.3, 3.12, 3.15).
+- The session answer has the member `read_only`. The page shows the tag `read-only`, and it hides the button `New` and each switch `Edit` (5.8, 12.3).
+- The volume open: with `read_only = false`, a write probe stops the start on a folder that Pupitre cannot write (see the break above). With `true`, there is no probe and no clean-up, and `.history/` is never made (2.16).
+- A read-only store that holds no file stops the start (2.32).
+- The command `pupitre check-files --config <file>`. It reads the volume folder or the seed folder, prints each fault, and exits with 1 on a fault (6.33).
+- The seed of the profile `postgres`. With the key `storage.postgres.seed_path`, `serve` reads a folder at each start and creates each file that the store never held. The version has the kind `create` (2.29). The folder normally comes from a container image.
+- The seed reads and checks the folder before it opens a store, so a bad folder stops the start with no database access. It stops on an absent folder, a folder with no file, a failed check of `import-volume`, a refused file and a limit. The message names the key and the path.
+- The seed never changes, moves or deletes a file that the store holds. It is safe with several instances and after a crash.
+- The log event `store.seed.done` with the members `path`, `files`, `created`, `unchanged`, `kept`, `deleted`, `kept_paths` and `duration_ms` (6.30).
+- The contradictions C17 to C20 (6.16). The check C6 also covers `storage.postgres.seed_path`.
+- The sections "Seed a PostgreSQL store from the image" and "Run a read-only store" in the operations guide. The seed folder is not synchronised with Git.
+
+### Changed
+
+- `import-volume` refuses `storage.read_only = true` with exit code 1. `export-volume` accepts it (6.27).
+- `import-volume` stops when the walk meets more than `limits.max_volume_files` times `limits.max_file_depth` entries, as the seed does (2.29, 6.27).
+- A path in a message of `import-volume` is a JSON string with the path escapes of 6.22. An error of C6 about the configuration file has the key `config file` (6.16).
+
+### Security
+
+- The seed folder is trusted input of the operator. The seed reads it with the reader and the checks of `import-volume`, and it runs no file. A person who can change the image or the folder can put any file that passes the checks in a new store. A store that holds the path ignores the file (7.3).
+- With `storage.read_only = true`, Pupitre writes no file, so the files change only at their source (7.15).
+
+### Rewrite a 0.1.1 file
+
+| In a 0.1.1 file | In a 0.1.2 file |
+|---|---|
+| (no line) | `read_only = false` in the block `storage` |
+| `history_keep` absent (default `100`) | `history_keep = 100` in the block `volume`. Give none with `read_only = true`. |
+| `rescan_interval` absent (default `5s`) | `rescan_interval = "5s"` in the block `volume`, in the profile `volume` |
+| `max_bytes` absent (default `4294967296`) | `max_bytes = 4294967296` in the block `sqlite` |
+| `max_connections` absent (default `8`) | `max_connections = 8` in the block `postgres` |
+| `connect_timeout` absent (default `5s`) | `connect_timeout = "5s"` |
+| `statement_timeout` absent (default `10s`) | `statement_timeout = "10s"` |
+| `poll_interval` absent (default `5s`) | `poll_interval = "5s"` |
+| `sslmode = "verify-full"` | `tls_mode = "verify-full"` |
+| `sslmode = "disable"` | `tls_mode = "disable"` |
+| `tls { ca_file = "..." }` | `ca_file = "..."` in the block `postgres` |
+| `tls { server_name = "..." }` | `server_name = "..."` in the block `postgres`. It is optional when `host` is a DNS name. |
 
 ## 0.1.1 - 2026-12-10
 

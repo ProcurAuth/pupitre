@@ -33,8 +33,8 @@ use crate::faults::Faults;
 use crate::fsio::{Dir, FType, Modes};
 use crate::store::FileStore;
 use crate::types::{
-    Changes, EditResult, FileSig, ImportReport, Loaded, Marks, NewFileBytes, Precondition, StoreError, StoredFile,
-    StoredVersion, VersionInfo, Written,
+    Changes, EditResult, FileSig, ImportReport, Loaded, Marks, NewFileBytes, Precondition, SeedOutcome, SeedReport,
+    StoreError, StoredFile, StoredVersion, VersionInfo, Written,
 };
 
 mod history;
@@ -67,8 +67,12 @@ pub struct VolumeSettings {
     pub layout: Layout,
     /// The limits of 2.30.
     pub limits: FolderLimits,
-    /// `storage.volume.history_keep`: the versions kept for each file (2.15).
+    /// `storage.volume.history_keep`: the versions kept for each file (2.15). With `read_only = true` the store
+    /// never reads this value: the key is forbidden then (6.10), and the caller gives any value.
     pub history_keep: u32,
+    /// `storage.read_only` (2.32). With `true` the store makes no probe and no clean-up at the open, never makes
+    /// `.history/`, and gives `ReadOnly` to each write of a file.
+    pub read_only: bool,
 }
 
 /// What the store knows about one current file.
@@ -104,6 +108,7 @@ pub(super) struct Inner {
     pub layout: Layout,
     pub limits: FolderLimits,
     pub history_keep: u32,
+    pub read_only: bool,
     pub state: Mutex<State>,
     /// The folder where the removal of leftover temporary files reached its bound at the open, if it did. The
     /// server takes it once, for the log event `volume.cleanup_cut` (6.30).
@@ -144,12 +149,15 @@ impl VolumeFileStore {
     /// inventories and of the playbooks exist in it; no other process holds the `flock` of the folder or
     /// of `<storage.sqlite.path>.lock`; the file system has `flock`; and no single-file bind mount is below
     /// the volume. The call blocks, so the start of the program calls it before the server runs.
+    ///
+    /// With `read_only = false`, the open then makes the write probe (2.16) and removes the leftover temporary
+    /// files. With `read_only = true`, it does neither. It writes nothing and makes no `.history/` (2.32).
     pub fn open(settings: &VolumeSettings) -> Result<VolumeFileStore, StoreError> {
         VolumeFileStore::open_with(settings, Faults::new())
     }
 
     pub(crate) fn open_with(settings: &VolumeSettings, faults: Faults) -> Result<VolumeFileStore, StoreError> {
-        if settings.history_keep == 0 || settings.history_keep > HISTORY_KEEP_MAX {
+        if !settings.read_only && (settings.history_keep == 0 || settings.history_keep > HISTORY_KEEP_MAX) {
             return Err(StoreError::Unavailable(format!(
                 "storage.volume.history_keep: expected 1 to {HISTORY_KEEP_MAX}, found {}",
                 settings.history_keep
@@ -161,8 +169,21 @@ impl VolumeFileStore {
         }
         let sqlite_lock = take_sqlite_lock(&settings.sqlite_path, &faults)?;
         mounts::check_folder_mount(&settings.path)?;
-        // The `flock` is ours, so no write runs: a temporary file that a crash left is garbage (2.12).
-        let cleanup_cut = remove_leftover_temps(&root, &settings.layout, &settings.limits, settings.history_keep)?;
+        // The two locks come first, then the probe, then the clean-up (2.16). A read-only store does neither: it
+        // writes nothing.
+        let cleanup_cut = if settings.read_only {
+            None
+        } else {
+            root.write_probe().map_err(|e| {
+                StoreError::Unavailable(format!(
+                    "storage.volume.path: the folder is not writable ({}: {})",
+                    e.path,
+                    std::io::Error::from(e.errno)
+                ))
+            })?;
+            // The `flock` is ours, so no write runs: a temporary file that a crash left is garbage (2.12).
+            remove_leftover_temps(&root, &settings.layout, &settings.limits, settings.history_keep)?
+        };
         for (key, dir) in
             [("inventories_dir", &settings.layout.inventories_dir), ("playbooks_dir", &settings.layout.playbooks_dir)]
         {
@@ -180,6 +201,7 @@ impl VolumeFileStore {
                 layout: settings.layout.clone(),
                 limits: settings.limits,
                 history_keep: settings.history_keep,
+                read_only: settings.read_only,
                 state: Mutex::new(State::default()),
                 cleanup_cut: Mutex::new(cleanup_cut),
                 _sqlite_lock: sqlite_lock,
@@ -197,6 +219,11 @@ impl VolumeFileStore {
     /// then `None`. The server writes the log event `volume.cleanup_cut` for it (6.30).
     pub fn take_cleanup_cut(&self) -> Option<String> {
         self.inner.cleanup_cut.lock().unwrap_or_else(std::sync::PoisonError::into_inner).take()
+    }
+
+    /// The check that comes first in each method that writes a file (2.32): no I/O, no lock.
+    fn deny_write(&self) -> Result<(), StoreError> {
+        if self.inner.read_only { Err(StoreError::ReadOnly) } else { Ok(()) }
     }
 
     async fn run<T: Send + 'static>(
@@ -324,16 +351,19 @@ impl FileStore for VolumeFileStore {
     }
 
     async fn put(&self, path: &RelPath, bytes: &[u8], precondition: &Precondition) -> Result<Written, StoreError> {
+        self.deny_write()?;
         let (path, bytes, precondition) = (path.clone(), bytes.to_vec(), precondition.clone());
         self.run(move |inner| write::put(inner, &path, &bytes, &precondition)).await
     }
 
     async fn edit(&self, path: &RelPath, request: &EditRequest) -> Result<EditResult, StoreError> {
+        self.deny_write()?;
         let (path, request) = (path.clone(), request.clone());
         self.run(move |inner| write::edit(inner, &path, &request)).await
     }
 
     async fn create_files(&self, files: &[NewFileBytes]) -> Result<Vec<Written>, StoreError> {
+        self.deny_write()?;
         let files = files.to_vec();
         self.run(move |inner| write::create_files(inner, &files)).await
     }
@@ -350,10 +380,27 @@ impl FileStore for VolumeFileStore {
 
     async fn import_volume(&self, files: &[NewFileBytes]) -> Result<ImportReport, StoreError> {
         let _ = files;
+        self.deny_write()?;
         Err(StoreError::Unsupported("import-volume and export-volume work on the profile postgres only (2.29)"))
     }
 
     async fn export_volume(&self) -> Result<Vec<StoredFile>, StoreError> {
         Err(StoreError::Unsupported("import-volume and export-volume work on the profile postgres only (2.29)"))
+    }
+
+    async fn seed_file(&self, path: &RelPath, bytes: &[u8]) -> Result<SeedOutcome, StoreError> {
+        let _ = (path, bytes);
+        self.deny_write()?;
+        Err(StoreError::Unsupported("the seed works on the profile postgres only (2.29)"))
+    }
+
+    async fn seed_files(&self, files: &[NewFileBytes]) -> Result<SeedReport, StoreError> {
+        let _ = files;
+        self.deny_write()?;
+        Err(StoreError::Unsupported("the seed works on the profile postgres only (2.29)"))
+    }
+
+    async fn holds_no_file(&self) -> Result<bool, StoreError> {
+        self.run(view::holds_no_file).await
     }
 }

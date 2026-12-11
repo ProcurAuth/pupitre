@@ -14,16 +14,20 @@ telemetry {
 
 storage {
   secret_key_file = "/run/secrets/pupitre/store-key"
+  read_only       = false
 
   volume "web" {
     path            = "/srv/ansible"
+    rescan_interval = "5s"
     inventories_dir = "inventories"
     playbooks_dir   = "playbooks"
     excluded_dirs   = ["secrets"]
+    history_keep    = 100
   }
 
   sqlite {
-    path = "/var/lib/pupitre/state.db"
+    path      = "/var/lib/pupitre/state.db"
+    max_bytes = 4294967296
   }
 }
 
