@@ -15,9 +15,21 @@ Pupitre opens two listeners. Both use plain HTTP/1.1. Pupitre has no TLS on its 
 
 The two listeners have different ports (6.8). The edge MUST NOT reach the ops listener (7.2). Each instance opens both listeners and serves each route of the API (4.1).
 
-### 5.2 The base path
+### 5.2 The root and the path prefix
 
-Each route of the main listener is below `server.base_path` (6.8). With `base_path = "/console/"`, the route `/api/session` is `/console/api/session`. A path outside the base path gives `404 not_found`. The routes of the ops listener have no base path.
+Pupitre serves each route of the main listener from the root `/`. The route `/api/session` has the path `/api/session`. A path that is not a route gives `404 not_found`. The routes of the ops listener have no prefix.
+
+Pupitre has no key for a path prefix. A proxy can publish Pupitre under a prefix, for example `/pupitre/`. These rules apply:
+
+1. The proxy MUST remove the prefix of each request before it calls Pupitre. The address `/pupitre/api/session` reaches Pupitre as `/api/session`.
+2. One Pupitre can have two or more prefixes at the same time. Pupitre cannot tell which prefix a request used.
+3. The page uses relative URLs only. The `<base href>` of the shell comes from the path of the request (5.28). The page thus stays under the prefix of its address.
+4. The header `Location` of a created run is relative to the request (5.21).
+5. The address `/pupitre` with no final `/` is a matter of the proxy. The proxy MUST redirect it to `/pupitre/`. Pupitre cannot tell `/pupitre` from `/pupitre/`, because the proxy sends `/` for both.
+6. A proxy that keeps the prefix is an error. Pupitre then gets `/pupitre/api/session`, which is not a route, and answers `404 not_found`. The page cannot load its files.
+7. The two ProcurAuth routes are at the root, with no prefix (5.26).
+8. The origin serves only this Pupitre (7.2 rule 15). A prefix on a host that serves another application is outside the security model.
+9. Pupitre reads no header that names a prefix, for example `X-Forwarded-Prefix`.
 
 Each request of the main listener also needs a header `Host` that `server.allowed_hosts` lists (7.4). Else the answer is `421 misdirected_request`.
 
@@ -157,7 +169,7 @@ Each route has one row. The column Action gives the PEP action (3.9). The column
 | `GET /readyz` | none, no token (3.20) | none | none | The ops listener (5.27) | none |
 | `GET /metrics` | none, no token (3.20) | none | none | The ops listener (5.27) | none |
 
-The last three routes are on the ops listener (5.1). The path of each other route is below `server.base_path` (5.2). `HEAD` works for each `GET` route (5.3). No other route exists. No route deletes a file.
+The last three routes are on the ops listener (5.1). Each other route is at the root of the main listener (5.2). `HEAD` works for each `GET` route (5.3). No other route exists. No route deletes a file.
 
 ### 5.8 The session
 
@@ -165,7 +177,7 @@ The last three routes are on the ops listener (5.1). The path of each other rout
 
 ```json
 {
-  "version": "0.1.2",
+  "version": "0.1.3",
   "build": "4e1c7a0b93d2",
   "profile": "volume",
   "mode": "open",
@@ -617,7 +629,7 @@ The page asks again each second while the run is not complete (12.10). The serve
 
 The server checks the request in the order of 4.4. The errors that it gives are: `invalid_run_request`, `limit_exceeded`, `ceiling_exceeded`, `apply_disabled`, `plan_failed`, `file_refused`, `seal_key_changed`, `host_busy`, `runner_busy` and `runner_unavailable`.
 
-The answer is `201` with the header `Location: <base>api/runs/<id>` and this body:
+The answer is `201` with the header `Location: runs/<id>`. The value is a relative reference. A client resolves it against the URL of the request (RFC 9110 section 10.2.2). The request `POST https://pupitre.example.test/pupitre/api/runs` gives `https://pupitre.example.test/pupitre/api/runs/<id>`. The body is this:
 
 ```json
 {"id": "0193a1f2-7c4e-7d10-8a3b-5c2e9f0d1a42", "users": [{"host": "web-01", "user": "deploy"}], "hosts": ["web-01"],
@@ -729,7 +741,7 @@ The mode `authzen` asks `key.read` or `key.write` on the service node (3.9). The
 | `GET /.well-known/procurauth/actions` | 3.12 |
 | `GET /.well-known/procurauth/resources` | 3.16 |
 
-`HEAD` works for both routes. They are below `server.base_path`, so the action document has the origin and the base path of the service. In the mode `open`, both give `404 not_found`.
+`HEAD` works for both routes. They are at the root, with no prefix. When a proxy publishes Pupitre under a prefix, the edge maps the path `/.well-known/procurauth/` of the origin to the same path of Pupitre (5.2). The origin has one action document, also when two prefixes lead to the same Pupitre. In the mode `open`, both give `404 not_found`.
 
 ### 5.27 The ops listener
 
@@ -745,7 +757,9 @@ The check `store` is the result of the last poll of the store. The flag of `runn
 
 ### 5.28 Static files
 
-The shell of the page is one HTML file with a `<base>` of `server.base_path`. It holds no data. The page loads its data from the API after the session answers (12.1). The server gives the shell for `GET` of the base path. No other path gives the shell.
+The shell of the page is one HTML file with a `<base href>`. The server computes the value from the path of the request: `./` for the path `/`, and `../` for each more level. The page thus loads each file relative to the document.
+
+The shell holds no data and no absolute URL of the service. The page loads its data from the API after the session answers (12.1). The server gives the shell for `GET` and `HEAD` of the path `/`. No other path gives the shell.
 
 The static files are below `/static/<build>/`. `<build>` is the first 12 hexadecimal characters of a SHA-256 over all static files. The server computes it at start. The hash reads the files in the order of their paths. For each file it reads the path, a zero byte, the bytes and a zero byte. A path with another build id gives `404 not_found`.
 

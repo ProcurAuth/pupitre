@@ -150,8 +150,6 @@ pub struct LimitFacts {
 /// The typed keys that the server reads.
 #[derive(Debug, Clone)]
 pub struct Settings {
-    /// `server.base_path` (5.2)
-    pub base_path: String,
     /// `server.allowed_hosts`, or its default (7.4)
     pub allowed_hosts: Vec<HostPattern>,
     /// `server.max_request_bytes` (7.10)
@@ -286,7 +284,6 @@ impl Settings {
             },
         };
         Ok(Settings {
-            base_path: s.base_path.clone(),
             allowed_hosts: s.allowed_hosts.clone(),
             max_request_bytes: s.max_request_bytes,
             max_inflight_bodies: s.max_inflight_bodies,

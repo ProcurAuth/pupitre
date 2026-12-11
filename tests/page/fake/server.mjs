@@ -31,7 +31,7 @@ export const DEFAULT_CONFIG = Object.freeze({
   limits: { max_file_bytes: 131072, max_run_vars: 100, max_run_value_bytes: 2048, max_run_vars_bytes: 32768, max_stored_keys: 32, max_signatures_per_host: 8, max_hosts_per_inventory: 1000,
     max_volume_files: 5000, max_create_files: 50 },
   keys: { types: ['ed25519', 'rsa'], rsa_min_bits: 3072, require_passphrase: true, min_kdf_rounds: 100, server_store: true, browser_store: true, stored_max_age_s: 2592000 },
-  server: { base_path: '/', max_request_bytes: 1048576, max_page_items: 200, max_event_items: 200, max_runs: 4 },
+  server: { max_request_bytes: 1048576, max_page_items: 200, max_event_items: 200, max_runs: 4 },
   volume: { id: 'main', path: '/srv/ansible', rescan_interval_s: 5, history_keep: 100, inventories_dir: 'inventories', playbooks_dir: 'playbooks' },
   // The speed of a simulated run, in milliseconds for each step of the run.
   run_step_ms: 400,
@@ -113,9 +113,8 @@ export async function createFake(o = {}) {
       // The control routes of the fake. They are not part of the API.
       if (url.pathname.startsWith('/__fake/')) return await control(req, res, url, send);
       if (!ALLOWED_HOSTS.test(req.headers.host || '')) throw new ApiError(421, 'misdirected_request');
-      const base = config.server.base_path;
-      if (!url.pathname.startsWith(base)) throw new ApiError(404, 'not_found');
-      const rel = '/' + url.pathname.slice(base.length);
+      // The fake serves from the root. A proxy in front of it removes a prefix.
+      const rel = url.pathname;
       logged = rel.startsWith('/api/');
       if (url.pathname.length > 4096) throw new ApiError(414, 'uri_too_long');
 
@@ -123,9 +122,9 @@ export async function createFake(o = {}) {
         if (rel === '/') return send(200, mockup, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
         throw new ApiError(404, 'not_found');
       }
-      // The page shell: the base path only. The shell ignores its query string (12.19).
+      // The page shell: the relative path to the root only. The shell ignores its query string (12.19).
       if (rel === '/' && (req.method === 'GET' || req.method === 'HEAD')) {
-        return send(200, renderShell(web, base), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return send(200, renderShell(web, rel), { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-cache' });
       }
       const sm = /^\/static\/([^/]+)\/(.+)$/.exec(rel);
       if (sm && (req.method === 'GET' || req.method === 'HEAD')) {
@@ -196,7 +195,7 @@ export async function createFake(o = {}) {
   /** The text of the shell and of each text file of the page: the "built file" of the checks. */
   function pageText() {
     if (mockup) return mockup;
-    const parts = [renderShell(web, config.server.base_path)];
+    const parts = [renderShell(web, '/')];
     for (const a of web.assets) if (/^(text|image\/svg)/.test(a.type) || a.type.includes('javascript') || a.type.includes('css')) parts.push(a.bytes.toString('utf8'));
     return parts.join('\n');
   }

@@ -291,7 +291,8 @@ fn p6_16_a_not_loopback_listener_needs_allowed_hosts_and_a_loopback_one_gets_the
     assert_eq!(names, ["localhost", "127.0.0.1", "[::1]"]);
     let text = render_print_config(&volume);
     assert!(text.contains("server.allowed_hosts = [\"localhost\", \"127.0.0.1\", \"[::1]\"]  # default\n"), "{text}");
-    assert!(text.find("server.base_path").unwrap() < text.find("server.allowed_hosts").unwrap());
+    assert!(!text.contains("base_path"), "{text}");
+    assert!(text.find("server.ops_listen").unwrap() < text.find("server.allowed_hosts").unwrap());
     assert!(text.find("server.allowed_hosts").unwrap() < text.find("server.max_connections").unwrap());
     for listen in ["\"0.0.0.0:8080\"", "\"[::]:8080\"", "\"192.0.2.5:8080\""] {
         let base = set(&f.reference(StorageProfile::Volume), "server", "listen", listen);

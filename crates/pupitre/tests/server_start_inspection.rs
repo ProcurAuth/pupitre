@@ -33,7 +33,6 @@ fn config_text(dir: &std::path::Path) -> String {
 server {{
   listen     = "127.0.0.1:{main}"
   ops_listen = "127.0.0.1:{ops}"
-  base_path  = "/"
 }}
 log {{
   level = "debug"

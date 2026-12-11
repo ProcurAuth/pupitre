@@ -138,7 +138,7 @@ function runStart(ctx) {
   const rec = st.runs_.record(run);
   const nssh = users.length;
   return {
-    status: 201, headers: { Location: `${ctx.config.server.base_path}api/runs/${run.id}`.replace('//', '/') },
+    status: 201, headers: { Location: `runs/${run.id}` },
     body: { id: run.id, users, hosts: run.hosts, max_signatures: nssh * ctx.config.limits.max_signatures_per_host, command: rec.command },
   };
 }

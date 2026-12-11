@@ -106,7 +106,6 @@ impl Site {
 server {{
   listen     = "127.0.0.1:{main}"
   ops_listen = "127.0.0.1:{ops}"
-  base_path  = "/"
 }}
 log {{
   level = "debug"

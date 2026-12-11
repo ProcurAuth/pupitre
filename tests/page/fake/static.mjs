@@ -42,7 +42,16 @@ export function loadWeb(webDir) {
   return { assets, build, template, byPath: new Map(assets.map(a => [a.path, a])) };
 }
 
-/** The shell with the base path and the build id. */
-export function renderShell(web, basePath) {
-  return web.template.split('{{base_path}}').join(basePath).split('{{build}}').join(web.build);
+/**
+ * The relative path from the path of a request to the root `/` (5.28): `./` for a path with one `/`, and `../` n - 1 times
+ * for a path with n `/`. The count includes an empty segment.
+ */
+export function baseOf(requestPath) {
+  const slashes = (requestPath.match(/\//g) || []).length;
+  return slashes <= 1 ? './' : '../'.repeat(slashes - 1);
+}
+
+/** The shell for the path of a request, with the build id. */
+export function renderShell(web, requestPath = '/') {
+  return web.template.split('{{base}}').join(baseOf(requestPath)).split('{{build}}').join(web.build);
 }

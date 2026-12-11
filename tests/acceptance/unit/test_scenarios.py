@@ -179,7 +179,7 @@ class CatalogTest(unittest.TestCase):
         wanted = {
             "volume.check", "volume.apply", "volume.stop", "volume.busy_host", "volume.cap", "volume.page_lost",
             "volume.reload_reattaches", "volume.adoption", "volume.key_types", "volume.vault", "volume.login_grace",
-            "volume.kex_openssh_10_0", "volume.kex_curve_only", "postgres.page_and_runner", "postgres.takeover_in_sign_wait",
+            "volume.kex_openssh_10_0", "volume.kex_curve_only", "volume.prefix_proxy", "postgres.page_and_runner", "postgres.takeover_in_sign_wait",
             "postgres.pause_before_start", "postgres.input_ttl", "postgres.flood", "postgres.bad_mac_seal_key", "postgres.two_applies",
             "facts.workers_call_setsid", "facts.dev_shm_needed", "facts.connection_variables", "facts.mux_messages", "facts.yaml_line_ends",
             "sandbox.refused_calls", "sandbox.control_without_sandbox", "sandbox.controller_play", "postgres.page_only_instance", "scan.control", "facts.control_path_name",

@@ -107,7 +107,7 @@ def build(
     """
     if profile not in ("volume", "postgres"):
         raise ValueError("the profile is volume or postgres")
-    server = [("listen", "0.0.0.0:8080"), ("ops_listen", "0.0.0.0:9090"), ("base_path", "/"), ("allowed_hosts", list(allowed_hosts))]
+    server = [("listen", "0.0.0.0:8080"), ("ops_listen", "0.0.0.0:9090"), ("allowed_hosts", list(allowed_hosts))]
     server = _apply(server, server_overrides)
     parts = [
         block("server", server),

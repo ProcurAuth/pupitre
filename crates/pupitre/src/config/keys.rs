@@ -96,7 +96,7 @@ static BLOCKS: [BlockDesc; 14] = [
     BlockDesc::new(
         "server",
         "server",
-        "The two listeners, the base path, the host names and the limits of the HTTP server (5.1, 5.2, 7.4, 7.10).",
+        "The two listeners, the host names and the limits of the HTTP server (5.1, 7.4, 7.10).",
     ),
     BlockDesc::new("log", "log", "The lowest level of the log (6.29)."),
     BlockDesc::new("telemetry", "telemetry", "The export of the spans with OTLP (6.32)."),
@@ -149,18 +149,12 @@ static BLOCKS: [BlockDesc; 14] = [
 ];
 
 /// The keys, in table order.
-static KEYS: [KeyDesc; 119] = [
+static KEYS: [KeyDesc; 118] = [
     // 6.8 The block `server`
     KeyDesc::new("server.listen", Kind::SocketAddr, "The main listener (5.1). The value is an IP address and a port in canonical form.")
         .refs(Ref::Str("127.0.0.1:8080"), Ref::Str("0.0.0.0:8080")),
     KeyDesc::new("server.ops_listen", Kind::SocketAddr, "The ops listener (5.27). Its port is not the port of `server.listen` (C1).")
         .refs(Ref::Str("127.0.0.1:9090"), Ref::Str("0.0.0.0:9090")),
-    KeyDesc::new(
-        "server.base_path",
-        text(1, 128, TextRule::NoControl),
-        "The prefix of the routes of the main listener (5.2). The value is `/`, or a path that starts and ends with `/`. A segment has 1 to 64 characters from `A-Z a-z 0-9 . _ ~ -`, and is not `.` or `..`.",
-    )
-    .both(Ref::Str("/")),
     KeyDesc::new(
         "server.allowed_hosts",
         Kind::TextList { min_items: 1, max_items: 32, item_min: 1, item_max: 261, rule: TextRule::NoControlNoSpace },

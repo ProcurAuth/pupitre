@@ -645,7 +645,9 @@ pub async fn post(state: &State, request: Request) -> HandlerResult {
         ("command", Json::str(command.display)),
     ]);
     let mut response = json_response(StatusCode::CREATED, &body);
-    let location = format!("{}api/runs/{id}", state.settings.base_path);
+    // A reference relative to the request `POST .../api/runs`: it names `.../api/runs/<id>` under any prefix
+    // that a proxy removes (5.2, RFC 9110 10.2.2).
+    let location = format!("runs/{id}");
     if let Ok(value) = HeaderValue::from_str(&location) {
         response.headers_mut().insert(LOCATION, value);
     }

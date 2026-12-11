@@ -33,13 +33,12 @@ Part 6 of the specification gives the checks after the table of keys, the contra
 
 ## Block `server`
 
-The two listeners, the base path, the host names and the limits of the HTTP server (5.1, 5.2, 7.4, 7.10).
+The two listeners, the host names and the limits of the HTTP server (5.1, 7.4, 7.10).
 
 | Key | Type and range | Secret | Forms | Necessary when | Forbidden when | Reference value | Description |
 |---|---|---|---|---|---|---|---|
 | `server.listen` | an IP address and a port in canonical form | no | V | always | never | `"127.0.0.1:8080"` (volume), `"0.0.0.0:8080"` (postgres) | The main listener (5.1). The value is an IP address and a port in canonical form. |
 | `server.ops_listen` | an IP address and a port in canonical form | no | V | always | never | `"127.0.0.1:9090"` (volume), `"0.0.0.0:9090"` (postgres) | The ops listener (5.27). Its port is not the port of `server.listen` (C1). |
-| `server.base_path` | a text of 1 to 128 bytes with no control character | no | V | always | never | `"/"` | The prefix of the routes of the main listener (5.2). The value is `/`, or a path that starts and ends with `/`. A segment has 1 to 64 characters from `A-Z a-z 0-9 . _ ~ -`, and is not `.` or `..`. |
 | `server.allowed_hosts` | a list of 1 to 32 texts, each of 1 to 261 bytes with no space and no control character | no | V | `server.listen` is not a loopback address | never | absent (volume), `["pupitre.example.test"]` (postgres) | The values of the header `Host` that the main listener serves (7.4). Each entry is a host name, an IPv4 address or an IPv6 address in brackets, with an optional port. A request with another value gets `misdirected_request` (5.4). Absent: the default is `localhost`, `127.0.0.1`, `[::1]` and the address of `server.listen`. It applies only to a loopback address. |
 | `server.max_connections` | an integer from 16 to 65536 | no | V | never (the key is optional) | never | `1024` | The most open connections of the main listener (7.10). The default is 1024. |
 | `server.idle_timeout` | a duration from 1s to 10m | no | V | never (the key is optional) | never | `"75s"` | Pupitre closes a kept connection that is idle for this time (7.10). The default is `75s`. |

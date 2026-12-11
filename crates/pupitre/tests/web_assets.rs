@@ -4,7 +4,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use pupitre::web_assets::{ASSETS, MARKER_BASE_PATH, MARKER_BUILD, SHELL, build_id, find, render_shell};
+use pupitre::web_assets::{ASSETS, MARKER_BASE, MARKER_BUILD, SHELL, base_of, build_id, find, render_shell};
 use pupitre_core::etag::sha256_hex;
 
 fn web_dir() -> PathBuf {
@@ -83,9 +83,9 @@ fn each_file_of_the_web_folder_is_in_the_list() {
 
 #[test]
 fn the_shell_has_the_two_markers_and_no_other_marker() {
-    assert!(SHELL.contains(MARKER_BASE_PATH));
+    assert!(SHELL.contains(MARKER_BASE));
     assert!(SHELL.contains(MARKER_BUILD));
-    let rest = SHELL.replace(MARKER_BASE_PATH, "").replace(MARKER_BUILD, "");
+    let rest = SHELL.replace(MARKER_BASE, "").replace(MARKER_BUILD, "");
     assert!(!rest.contains("{{"), "the shell has another marker");
     assert_eq!(SHELL.matches("<base ").count(), 1, "the shell has one base element");
 }
@@ -113,10 +113,33 @@ fn the_shell_refers_only_to_files_in_the_list() {
 
 #[test]
 fn render_shell_replaces_each_marker() {
-    let page = render_shell("/console/");
-    assert!(page.contains("<base href=\"/console/\">"));
+    let page = render_shell("/");
+    assert!(page.contains("<base href=\"./\">"));
     assert!(page.contains(&format!("<meta name=\"pupitre-build\" content=\"{}\">", build_id())));
     assert!(!page.contains("{{"));
+    assert_eq!(SHELL.matches(MARKER_BASE).count(), 1);
+    assert!(render_shell("/a/b").contains("<base href=\"../\">"));
+}
+
+#[test]
+fn p5_28_the_base_is_the_relative_path_from_the_request_path_to_the_root() {
+    for (path, base) in [
+        ("/", "./"),
+        ("", "./"),
+        ("/a", "./"),
+        ("/a/", "../"),
+        ("/a/b", "../"),
+        ("/a/b/", "../../"),
+        ("/d/uid/slug", "../../"),
+        ("//", "../"),
+        ("/a//b", "../../"),
+    ] {
+        assert_eq!(base_of(path), base, "{path:?}");
+    }
+    // The shell of a path that is not the root keeps the page under its prefix.
+    assert!(render_shell("/x/y/z").contains("<base href=\"../../\">"));
+    // The value holds only `.` and `/`, so it needs no escape.
+    assert!(base_of("/a/b/c/d").bytes().all(|b| b == b'.' || b == b'/'));
 }
 
 #[test]

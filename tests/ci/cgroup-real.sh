@@ -42,7 +42,7 @@ ramdir=""
 cleanup() {
     docker rm --force --volumes "$name" >/dev/null 2>&1 || true
     rm -rf "$work"
-    [ -n "$ramdir" ] && rm -rf "$ramdir"
+    if [ -n "$ramdir" ]; then rm -rf "$ramdir"; fi
 }
 trap cleanup EXIT
 

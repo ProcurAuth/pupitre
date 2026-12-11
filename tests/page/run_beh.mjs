@@ -6,23 +6,29 @@
 // <list> is a comma list of section names (see beh/sections.json) or of groups (F0, F2, ...).
 // With no --base, the runner starts the fake API and the page comes from web/.
 // With --base <url>, the runner uses the real binary at that address.
+// With --prefix <path>, the runner puts a proxy in front of the fake API. The proxy removes the prefix (for example /pupitre) and the
+// page opens at <proxy>/<prefix>/. The run fails when the page asks a path outside the prefix. `--prefix /` opens the page at the root
+// of the proxy. The option needs the fake API (no --base).
 // With --mockup <file>, the fake API serves that one-file mockup: a test-only mode that proves the split of the checks.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { start } from './harness/index.mjs';
 import { createFake } from './fake/server.mjs';
+import { startProxy } from './fake/proxy.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 
 function args(argv) {
-  const a = { sections: '', base: '', mockup: '' };
+  const a = { sections: '', base: '', mockup: '', prefix: '' };
   for (let i = 0; i < argv.length; i++) {
     const k = argv[i];
-    if (k === '--sections' || k === '--base' || k === '--mockup') a[k.slice(2)] = argv[++i] ?? '';
+    if (k === '--sections' || k === '--base' || k === '--mockup' || k === '--prefix') a[k.slice(2)] = argv[++i] ?? '';
     else throw new Error(`unknown argument ${k}`);
   }
   if (!a.sections) throw new Error('give --sections <list|all>');
+  if (a.prefix && (a.base || a.mockup)) throw new Error('--prefix needs the fake API: do not give --base or --mockup');
+  if (a.prefix && a.prefix !== '/' && (!a.prefix.startsWith('/') || a.prefix.endsWith('/'))) throw new Error('--prefix has a leading / and no / at the end, for example /pupitre');
   return a;
 }
 
@@ -39,10 +45,14 @@ async function main() {
   const a = args(process.argv.slice(2));
   const meta = JSON.parse(fs.readFileSync(path.join(here, 'beh', 'sections.json'), 'utf8'));
   const chosen = pick(a.sections, meta.sections);
-  let fake = null; let base = a.base; let mode = 'real'; let html = ''; let seedScript = '';
+  let fake = null; let proxy = null; let base = a.base; let mode = 'real'; let html = ''; let seedScript = '';
   if (!base) {
     fake = await createFake({ mockupFile: a.mockup || undefined });
     base = fake.url; mode = a.mockup ? 'mockup' : 'fake';
+    if (a.prefix) {
+      proxy = await startProxy({ target: fake.url, prefixes: [a.prefix] });
+      base = proxy.url + (a.prefix === '/' ? '' : a.prefix);
+    }
   }
   if (a.mockup) html = fs.readFileSync(a.mockup, 'utf8');
   else if (fake) html = fake.pageText();
@@ -64,9 +74,15 @@ async function main() {
     }
   } finally {
     await h.close();
+    if (proxy) await proxy.close();
     if (fake) await fake.close();
   }
   let pass = 0;
+  if (proxy) {
+    const ok = proxy.misses.length === 0;
+    console.log((ok ? 'PASS ' : 'FAIL ') + 'each request of the page is below the prefix' + (ok ? '' : '  -> ' + JSON.stringify(proxy.misses.slice(0, 5))));
+    if (ok) pass++; else failed++;
+  }
   console.log('--- counts by section');
   for (const s of chosen) {
     const c = h.counts()[s.name] || { pass: 0, fail: 0 };

@@ -25,7 +25,7 @@ site = load("build_site", "build-site.py")
 
 FRAGMENT = 'command "x" {\n  label = "X"\n}\n'
 COMPLETE = (
-    'server {\n  listen = "127.0.0.1:8080"\n  base_path = "/"\n}\n'
+    'server {\n  listen = "127.0.0.1:8080"\n}\n'
     'storage {\n  secret_key_file = "/etc/p/key"\n}\n'
     'access {\n  mode = "authzen"\n  identity {\n    public_keys_file = "/etc/p/edge.pem"\n  }\n}\n'
     'runner {\n  secrets_dir = "/run/pupitre"\n}\n'
@@ -47,7 +47,7 @@ class Prepare(unittest.TestCase):
             root = Path(tmp)
             text, env = check.prepare_example(COMPLETE, root)
             self.assertIn(f'"{root}/etc/p/key"', text)
-            self.assertIn('base_path = "/"', text)  # a base path is not a file path
+            self.assertIn('listen = "127.0.0.1:8080"', text)  # an address is not a file path
             self.assertEqual((root / "etc/p/key").read_text().strip(), check.STORE_KEY)
             self.assertEqual((root / "etc/p/edge.pem").read_text(), check.PUBLIC_KEY_PEM)
             self.assertEqual(env, {})

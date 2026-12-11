@@ -528,7 +528,7 @@ test('the command line of a run has the form of 4.16', () => withFake(async (f, 
 
 test('a run moves through starting, running and a final status', () => withFake(async (f, { get, post }) => {
   const s = await post('/api/runs', runBody()); assert.equal(s.status, 201);
-  sameMembers(s.json, example('run-start.json'), 'start'); assert.match(s.headers.get('location'), /\/api\/runs\/[0-9a-f-]{36}$/);
+  sameMembers(s.json, example('run-start.json'), 'start'); assert.match(s.headers.get('location'), /^runs\/[0-9a-f-]{36}$/);
   assert.equal(s.json.max_signatures, 8); assert.deepEqual(s.json.users, [{ host: 'cron-eu-01', user: 'deploy' }]);
   assert.ok(s.json.command.startsWith('ansible-playbook --check --diff'));
   const seen = new Set(); let rec;
@@ -731,7 +731,7 @@ test('the ops routes', () => withFake(async (f, { get }) => {
 
 test('the shell and the static files follow 5.28', () => withFake(async (f, { get, call }) => {
   const sh = await get('/'); assert.equal(sh.status, 200); assert.equal(sh.headers.get('cache-control'), 'no-cache'); assert.match(sh.headers.get('content-type'), /^text\/html; charset=utf-8$/);
-  const build = f.fake.web.build; assert.match(sh.text, /<base href="\/">/); assert.ok(sh.text.includes(`content="${build}"`)); assert.ok(!sh.text.includes('{{'));
+  const build = f.fake.web.build; assert.match(sh.text, /<base href=".\/">/); assert.ok(sh.text.includes(`content="${build}"`)); assert.ok(!sh.text.includes('{{'));
   assert.equal((await get('/?a=b')).text, sh.text, 'the shell ignores its query');
   const asset = f.fake.web.assets.find(a => a.path.endsWith('.svg')); const rel = asset.path;
   const js = await get(`/static/${build}/${rel}`); assert.equal(js.status, 200); assert.equal(js.headers.get('cache-control'), 'private, max-age=31536000, immutable');

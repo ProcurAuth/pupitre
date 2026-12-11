@@ -4,6 +4,47 @@ This file follows the layout of [Keep a Changelog](https://keepachangelog.com/en
 
 Each version has a section `## <version> - <YYYY-MM-DD>`. The newest version is first. The release workflow reads the section of the version as the notes of the release. The section `## Unreleased` holds the changes that no version has yet, when it exists. A version that waits for its release can have the heading `## <version> - Unreleased`. The release replaces the word `Unreleased` with the date.
 
+## 0.1.3 - 2026-12-11
+
+Version 0.1.3 removes the key `server.base_path`. Pupitre serves each route from the root `/`, and a proxy can publish it under a path prefix that the proxy removes. Before, a proxy that removed the prefix gave a page that asked `/static/...` and got `404`. The store does not change, so a store of 0.1.2 still works. Each 0.1.2 file has this key, so each 0.1.2 file does not start, and the proxy needs a change in the same step.
+
+### Breaking changes
+
+Each line starts with `BREAKING:`. A step for the operator ends each line.
+
+- `BREAKING:` the key `server.base_path` is removed. Each 0.1.2 file has this key, and a file that has the key stops the start with `server.base_path: unknown attribute`. Remove the key from the file.
+  - Make the proxy remove the prefix. For `base_path = "/console/"`, a proxy that kept `/console/` in the path must now remove it.
+  - Change the proxy and the binary in the same step. The binary of 0.1.2 needs the prefix in the path. The binary of 0.1.3 needs the path with no prefix.
+  - [Operations](docs/OPERATIONS.md#path-prefixes) gives an example for nginx and one for Traefik (5.2, 6.35).
+- `BREAKING:` the header `Location` of the answer `201` of `POST /api/runs` is a relative reference: `runs/<id>`. Before, it was an absolute path that began with the base path. A script that reads `Location` as an absolute path fails. The request `POST https://pupitre.example.test/pupitre/api/runs` gives `https://pupitre.example.test/pupitre/api/runs/<id>` (RFC 9110 section 10.2.2, 5.21). Resolve `Location` against the URL of the request.
+
+### Changed
+
+- The `<base href>` of the shell of the page comes from the path of the request: `./` for the path `/` (the server gives the shell only for `/`). The page makes each URL relative to the document, so it works at the root and under a path prefix (5.28, 12.1).
+- The action document and the options route stay at `/.well-known/procurauth/` of the root, with no prefix. When a proxy publishes Pupitre under a prefix, the edge maps this path of the origin to the same path of Pupitre (5.26).
+- The path `/` gives the shell. A path that is not a route, for example `/pupitre/static/<build>/js/main.js`, gives `404 not_found`. Pupitre has no knowledge of a prefix.
+- The rule that the page needs an origin of its own stays (7.2 rule 15). A path prefix does not make a separate origin.
+
+### Added
+
+- The section "Path prefixes" in the operations guide, with the proxy examples and the check of the result.
+- The steps to go from 0.1.2 to 0.1.3 in the section "Upgrade" of the operations guide.
+- The section "Run in a container" in the operations guide. It gives the settings that were checked with a runner node in a Kubernetes pod.
+  - The image `FROM scratch` needs the files of the locale `C.utf8`.
+  - With these items, the runner node passes the start checks of 6.15.
+  - `runner.work_dir` and `runner.secrets_dir` name sub-folders that Pupitre makes.
+  - `runner.cgroup` is `none`.
+- The part 6.15 and the table "Find a problem" now tell the start check of the user of `runner.work_dir` and `runner.secrets_dir`. The behaviour of the check does not change.
+
+### Rewrite a 0.1.2 file
+
+Section 6.35 of the specification gives the table.
+
+| In a 0.1.2 file | In a 0.1.3 file |
+|---|---|
+| `base_path = "/"` in the block `server` | Remove the line. |
+| `base_path = "/console/"` in the block `server` | Remove the line. Make the proxy remove the prefix `/console/`. |
+
 ## 0.1.2 - 2026-12-11
 
 Version 0.1.2 adds a read-only store and a seed for the profile `postgres`. It makes the keys of the block `storage` strict: none has a default. The base schema of the store stays 3, so a store of 0.1.1 still works. The configuration file of 0.1.1 does not start.

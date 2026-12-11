@@ -27,6 +27,13 @@ async fn local_fixture() -> Fixture {
     f
 }
 
+/// The merge of a relative reference that has no dot segment with a base URI (RFC 3986 5.2.3): the
+/// reference replaces the last segment of the path of the base.
+fn resolve(base: &str, reference: &str) -> String {
+    let cut = base.rfind('/').expect("a base with a path");
+    format!("{}/{reference}", &base[..cut])
+}
+
 fn error_paths(r: &Resp) -> Vec<String> {
     r.member("errors")
         .as_array()
@@ -44,7 +51,11 @@ async fn p5_21_a_check_on_local_hosts_gives_201_with_each_member() {
     let j = r.json();
     let m = obj(&j);
     let id = m["id"].as_str().unwrap().to_string();
-    assert_eq!(r.header("location"), Some(format!("/api/runs/{id}").as_str()));
+    // The reference is relative to the request target `POST api/runs`, so it holds no prefix (5.2).
+    assert_eq!(r.header("location"), Some(format!("runs/{id}").as_str()));
+    assert_eq!(resolve("http://h/api/runs", &format!("runs/{id}")), format!("http://h/api/runs/{id}"));
+    // Behind a proxy that removes `/pupitre`, the browser resolves it against its own address.
+    assert_eq!(resolve("http://h/pupitre/api/runs", &format!("runs/{id}")), format!("http://h/pupitre/api/runs/{id}"));
     assert_eq!(m["users"], Json::Arr(Vec::new()));
     assert_eq!(m["hosts"], Json::Arr(vec![Json::str("web-01")]));
     assert_eq!(m["max_signatures"], Json::Int(0));

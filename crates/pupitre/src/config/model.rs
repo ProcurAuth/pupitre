@@ -39,8 +39,6 @@ pub struct ServerConfig {
     pub listen: SocketAddr,
     /// The ops listener.
     pub ops_listen: SocketAddr,
-    /// The prefix of the routes of the main listener.
-    pub base_path: String,
     /// The values of the header `Host` that the main listener serves (7.4).
     pub allowed_hosts: Vec<hosts::HostPattern>,
     /// The most open connections.

@@ -225,7 +225,7 @@ fn default_text(path: &str) -> Option<String> {
 #[test]
 fn p6_7_each_row_of_6_8_to_6_14_matches_the_table_of_keys_and_each_key_has_a_row() {
     let rows = spec_rows();
-    assert_eq!(rows.len(), 119);
+    assert_eq!(rows.len(), 118);
     assert_eq!(SCHEMA.keys.len(), rows.len());
     // Rows to table.
     for row in &rows {

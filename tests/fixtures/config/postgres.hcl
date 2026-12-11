@@ -1,7 +1,6 @@
 server {
   listen        = "0.0.0.0:8080"
   ops_listen    = "0.0.0.0:9090"
-  base_path     = "/"
   allowed_hosts = ["pupitre.example.test"]
 }
 

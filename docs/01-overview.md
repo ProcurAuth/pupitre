@@ -1,6 +1,6 @@
 # Pupitre specification
 
-Version 0.1.2, 2026-12-11. This document uses ASD-STE100 Simplified Technical English.
+Version 0.1.3, 2026-12-11. This document uses ASD-STE100 Simplified Technical English.
 
 The key words MUST, MUST NOT, SHOULD and MAY are as RFC 2119 and RFC 8174 define them. This applies when they are in capital letters.
 

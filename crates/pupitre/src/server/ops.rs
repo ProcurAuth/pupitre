@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The ops listener (5.1, 5.27): `/livez`, `/readyz` and `/metrics`. The routes have no base path,
+//! The ops listener (5.1, 5.27): `/livez`, `/readyz` and `/metrics`. The routes have no prefix,
 //! no token, no question and no host check. The edge never reaches this listener (7.2). The
 //! handlers of the three routes are in `handlers/ops.rs`.
 

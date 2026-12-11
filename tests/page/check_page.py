@@ -175,17 +175,30 @@ def check_javascript():
             fail("%s imports a module that is not a file of the page." % rel)
         for m in re.finditer(r"\bfetch\s*\(\s*[\"'](https?:|//)", source):
             fail("%s asks another origin." % rel)
+        # The proxy of the page can remove a path prefix, so each address that the page asks is relative to the document.
+        for m in re.finditer(r"""\b(fetch|EventSource|WebSocket|Worker|SharedWorker)\s*\(\s*[\"'`]/""", source):
+            fail("%s asks an absolute path with %s. Use a path relative to the document." % (rel, m.group(1)))
+        for m in re.finditer(r"""\b(href|src|action)\s*[:=]\s*[\"'`]/(?!/)""", source):
+            fail("%s sets %s to an absolute path. Use a path relative to the document." % (rel, m.group(1)))
+
+
+# --- the style sheets ----------------------------------------------------------------------------------------------------------------------
+
+def check_css_urls():
+    for rel in files():
+        if rel.endswith(".css") and re.search(r"""url\(\s*["']?/(?!/)""", text(rel)):
+            fail("%s has a url() with an absolute path. Each address is relative to the document." % rel)
 
 
 # --- the shell ---------------------------------------------------------------------------------------------------------------------------------
 
 def check_shell():
     s = text("shell.html")
-    if s.count("{{base_path}}") != 1:
-        fail("shell.html must have the marker {{base_path}} one time.")
+    if s.count("{{base}}") != 1:
+        fail("shell.html must have the marker {{base}} one time.")
     if s.count("{{build}}") < 1:
         fail("shell.html must have the marker {{build}}.")
-    rest = s.replace("{{base_path}}", "").replace("{{build}}", "")
+    rest = s.replace("{{base}}", "").replace("{{build}}", "")
     if "{{" in rest:
         fail("shell.html has another marker.")
     for m in re.finditer(r"<script\b([^>]*)>", s):
@@ -201,6 +214,8 @@ def check_shell():
         fail("shell.html has a javascript: address.")
     if re.search(r"<(link|script|img)[^>]+(src|href)=\"https?:", s):
         fail("shell.html asks another origin.")
+    if re.search(r"""\b(href|src|action)\s*=\s*["']/""", s):
+        fail("shell.html has an absolute path. Each address is relative to the document.")
     if "innerHTML" in s:
         fail("shell.html has innerHTML.")
     if "rel=\"icon\" href=\"static" in s:
@@ -422,6 +437,7 @@ def main():
     self_test()
     check_javascript()
     check_shell()
+    check_css_urls()
     check_text_rules()
     check_ascii()
     check_assets()

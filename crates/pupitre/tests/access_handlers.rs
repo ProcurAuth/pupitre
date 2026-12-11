@@ -87,7 +87,6 @@ fn state(mode: ModeSettings, access: AnyAccess) -> (tempfile::TempDir, State) {
     .unwrap();
     let (log, _memory) = Logger::memory(LogLevel::Info);
     let settings = Settings {
-        base_path: "/".to_owned(),
         allowed_hosts: Vec::new(),
         max_request_bytes: 1 << 20,
         max_inflight_bodies: 8,

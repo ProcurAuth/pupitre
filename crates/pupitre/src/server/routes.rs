@@ -82,9 +82,9 @@ pub enum RouteId {
 /// The listener of a route (5.1).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Listener {
-    /// `server.listen`: below `server.base_path` (5.2).
+    /// `server.listen` (5.2).
     Main,
-    /// `server.ops_listen`: no base path.
+    /// `server.ops_listen`.
     Ops,
 }
 
@@ -361,15 +361,8 @@ fn match_segments(segs: &[Seg], parts: &[&str]) -> Option<Params> {
     (i == parts.len()).then_some(Params(params))
 }
 
-/// Remove the base path from a request path (5.2). The result has no leading `/`. A path outside
-/// the base path gives `None`.
-pub fn strip_base<'a>(base_path: &str, path: &'a str) -> Option<&'a str> {
-    let rest = path.strip_prefix(base_path.trim_end_matches('/'))?;
-    rest.strip_prefix('/')
-}
-
-/// Match a method and a path below the base path (5.2). The ops listener has no base path: give
-/// the path with its leading `/` removed.
+/// Match a method and a path (5.2). Both listeners serve from the root: give the path with its
+/// leading `/` removed.
 pub fn route(listener: Listener, method: &Method, rel: &str) -> Matched {
     let parts: Vec<&str> = if rel.is_empty() { Vec::new() } else { rel.split('/').collect() };
     if parts.iter().any(|p| p.is_empty()) {
@@ -409,14 +402,12 @@ mod tests {
     }
 
     #[test]
-    fn p5_2_the_base_path_is_removed() {
-        assert_eq!(strip_base("/", "/api/session"), Some("api/session"));
-        assert_eq!(strip_base("/", "/"), Some(""));
-        assert_eq!(strip_base("/console/", "/console/api/session"), Some("api/session"));
-        assert_eq!(strip_base("/console/", "/console/"), Some(""));
-        assert_eq!(strip_base("/console/", "/api/session"), None);
-        assert_eq!(strip_base("/console/", "/consolex/api"), None);
-        assert_eq!(strip_base("/console/", "/console"), None);
+    fn p5_2_a_route_is_matched_from_the_root_and_a_prefix_is_not_known() {
+        assert_eq!(found(Method::GET, "api/session").0, RouteId::Session);
+        assert_eq!(found(Method::GET, "").0, RouteId::Page);
+        for path in ["pupitre/api/session", "pupitre/static/abcdef123456/js/main.js", "pupitre"] {
+            assert!(matches!(route(Listener::Main, &Method::GET, path), Matched::NotFound), "{path}");
+        }
     }
 
     #[test]

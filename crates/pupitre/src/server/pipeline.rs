@@ -162,7 +162,7 @@ pub fn rule_or_refuse(
 /// The steps 1 to 5 of 3.13 for one request, then the handler.
 async fn process(state: &Arc<State>, request_id: &str, trace: &Arc<Trace>, req: hyper::Request<Incoming>) -> Handled {
     let (parts, body) = req.into_parts();
-    // Step 1: the limits of the head, the header `Host`, the base path and the route.
+    // Step 1: the limits of the head, the header `Host` and the route.
     if let Err(e) = check_head_limits(&parts.uri, &parts.headers) {
         return Handled::error("unmatched", e);
     }
@@ -171,7 +171,8 @@ async fn process(state: &Arc<State>, request_id: &str, trace: &Arc<Trace>, req: 
     if let Err(e) = super::guard::check_host(&state.settings.allowed_hosts, &parts.uri, &parts.headers) {
         return Handled::error("unmatched", if has_body(&parts.headers) { e.closing() } else { e });
     }
-    let Some(rel) = routes::strip_base(&state.settings.base_path, parts.uri.path()) else {
+    // The server serves from the root. A proxy that serves it under a prefix removes the prefix first.
+    let Some(rel) = parts.uri.path().strip_prefix('/') else {
         return Handled::error("unmatched", ApiError::not_found());
     };
     let (spec, params) = match routes::route(Listener::Main, &parts.method, rel) {

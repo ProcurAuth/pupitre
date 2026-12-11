@@ -248,7 +248,6 @@ pub(super) fn build_config(v: &View<'_>, stage2: &Stage2) -> Result<Config, Vec<
     let server = ServerConfig {
         listen: addr(&mut b, "server.listen"),
         ops_listen: addr(&mut b, "server.ops_listen"),
-        base_path: b.text("server.base_path"),
         allowed_hosts: allowed_hosts(v),
         max_connections: b.u32("server.max_connections"),
         idle_timeout: b.dur("server.idle_timeout"),

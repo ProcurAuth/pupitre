@@ -10,6 +10,7 @@ The page is the one web page of Pupitre. The server gives its shell at `/` (5.28
 
 - The page keeps its state in the query string (12.19). A link gives the same view.
 - The page calls only the routes of 5.7. It never calls another route.
+- Each URL of the page is relative to the document, and the `<base href>` of the shell gives the base (5.28). The page works at the root, and under a path prefix that the proxy removes (5.2).
 - Every Ansible value comes from the server (10.1). The page never parses an Ansible file and never resolves a variable.
 - The page never decides if a run is permitted (1.7). The server decides.
 - The page is plain HTML, CSS and JavaScript in the binary. It has no framework, no build step and no request to another origin.

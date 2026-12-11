@@ -18,7 +18,7 @@ export default async function (h) {
   const toasts = () => ev(`[...document.querySelectorAll('.toast,[role=alert],[role=status]')].map(x=>x.innerText.replace(/\\s+/g,' ').trim()).filter(Boolean).join('|')`);
   const typeInto = (label, value) => ev(`(()=>{const f=document.querySelector('input[aria-label=${label}]');f.focus();f.value=${JSON.stringify(value)};f.dispatchEvent(new Event('input',{bubbles:true}));f.dispatchEvent(new Event('change',{bubbles:true}))})()`);
   const cmd = () => ev(`document.querySelector('#tm-scr .tml--cmd').innerText.replace(/\\s+/g,' ')`);
-  const setVariant = body => ev(`fetch('/__fake/variant',{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}}).then(r=>r.status)`);
+  const setVariant = body => ev(`fetch('__fake/variant',{method:'POST',headers:{'content-type':'application/json'},body:${JSON.stringify(JSON.stringify(body))}}).then(r=>r.status)`);
 
   // ---- the session and the header: no button New (12.3, 12.15)
   await openReady(h, `${RUN}&read_only=1`);

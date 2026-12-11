@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: MIT OR Apache-2.0
-//! The page shell and the static files (5.28): the shell with its base path and its build id, each file
+//! The page shell and the static files (5.28): the shell with its relative base and its build id, each file
 //! below `/static/<build>/`, the cache headers, and the question `access` of the mode `authzen`.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
@@ -16,35 +16,35 @@ fn real_build() -> Opts {
 }
 
 #[tokio::test]
-async fn p5_28_the_shell_has_the_base_path_the_build_id_and_the_cache_header_no_cache() {
+async fn p5_28_the_shell_has_the_relative_base_the_build_id_and_the_cache_header_no_cache() {
     let f = start_fixture(real_build()).await;
     let r = f.get("/").await;
     assert_eq!(r.status, 200, "{}", r.text());
     assert_eq!(r.header("content-type"), Some("text/html; charset=utf-8"));
     assert_eq!(r.header("cache-control"), Some("no-cache"));
     let page = r.text();
-    assert!(page.contains("<base href=\"/\">"), "{page}");
+    assert!(page.contains("<base href=\"./\">"), "{page}");
+    // Every URL of the shell is relative to the document (5.28).
+    for absolute in ["href=\"/", "src=\"/", "action=\"/", "url(/"] {
+        assert!(!page.contains(absolute), "the shell has {absolute}: {page}");
+    }
     assert!(page.contains(&format!("<meta name=\"pupitre-build\" content=\"{}\">", build_id())), "{page}");
     assert!(!page.contains("{{"), "a marker stays in the shell");
-    assert_eq!(page, SHELL.replace("{{base_path}}", "/").replace("{{build}}", build_id()));
+    assert_eq!(page, SHELL.replace("{{base}}", "./").replace("{{build}}", build_id()));
     f.stop().await;
 }
 
 #[tokio::test]
-async fn p5_28_the_shell_follows_server_base_path_and_ignores_the_query_string() {
-    let f = start_fixture(real_build().tweak(|s| {
-        s.base_path = "/console/".to_owned();
-        s.build = build_id().to_string();
-    }))
-    .await;
-    let r = f.get("/console/").await;
+async fn p5_28_the_shell_ignores_the_query_string_and_no_other_path_gives_it() {
+    let f = start_fixture(real_build()).await;
+    let r = f.get("/").await;
     assert_eq!(r.status, 200, "{}", r.text());
-    assert!(r.text().contains("<base href=\"/console/\">"));
-    let with_query = f.get("/console/?pair=x&mode=check").await;
+    assert!(r.text().contains("<base href=\"./\">"));
+    let with_query = f.get("/?pair=x&mode=check").await;
     assert_eq!(with_query.status, 200);
     assert_eq!(with_query.body, r.body);
-    // No other path gives the shell.
-    for path in ["/", "/console", "/console/index.html", "/console/runs", "/console/api"] {
+    // No other path gives the shell, also a path below a prefix that a proxy would remove.
+    for path in ["/index.html", "/runs", "/api", "/pupitre", "/pupitre/", "/pupitre/static/x"] {
         let other = f.get(path).await;
         assert_ne!(other.body, r.body, "{path} gives the shell");
         assert_eq!(other.status, 404, "{path}: {}", other.text());

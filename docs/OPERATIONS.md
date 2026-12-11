@@ -71,6 +71,71 @@ The ops listener has no check of `Host`. Put it on a network that no browser rea
 
 In the mode `open`, a reverse proxy must authenticate each person before the main listener. Pupitre then trusts each request.
 
+### Path prefixes
+
+Pupitre serves each route from the root `/`. It has no key for a path prefix. A proxy can publish Pupitre under a prefix, for example `/pupitre/`. These rules apply:
+
+- The origin serves only this Pupitre (7.2 rule 15). A prefix on a host that serves another application is outside the security model.
+- The proxy removes the prefix before it calls Pupitre. The address `/pupitre/api/session` reaches Pupitre as `/api/session`.
+- The proxy redirects `/pupitre` to `/pupitre/`. Pupitre cannot tell the two addresses apart.
+- One Pupitre can have two prefixes. Give each prefix the same access rule in the proxy.
+- The proxy sends the public name in `Host`, and `server.allowed_hosts` lists it (7.4).
+- Pupitre reads no header that names a prefix, for example `X-Forwarded-Prefix`.
+- A proxy that keeps the prefix is an error. Pupitre gets `/pupitre/api/session`, which is not a route, and gives `404 not_found`. The page cannot load its files.
+- In the mode `authzen`, the edge reads the action document at `/.well-known/procurauth/actions` of Pupitre, with no prefix. Map this path of the origin to the same path of Pupitre.
+
+The example for nginx. The final `/` of the URL in `proxy_pass` makes nginx remove the prefix. The `location =` block redirects the address with no final `/` and keeps the query string. The line `Host $http_host` sends the host name with the port, so `server.allowed_hosts` matches it.
+
+```nginx
+location = /pupitre {
+    return 308 /pupitre/$is_args$args;
+}
+
+location /pupitre/ {
+    # Add the authentication of 7.2 rule 3 here in the mode open.
+    proxy_pass         http://pupitre-backend.example.test:8080/;
+    proxy_http_version 1.1;
+    proxy_set_header   Host $http_host;
+    proxy_set_header   X-Request-Id $request_id;
+}
+```
+
+The example for Traefik, as a file of the dynamic configuration. The middleware `StripPrefix` removes `/pupitre`. The router of the strip has the prefix `/pupitre/`, so it does not match the address with no final `/`. A second router redirects that address and keeps the query string. Each router has `tls: {}`, so the router serves HTTPS.
+
+```yaml
+http:
+  routers:
+    pupitre:
+      rule: "Host(`pupitre.example.test`) && PathPrefix(`/pupitre/`)"
+      service: pupitre
+      middlewares: [pupitre-strip]
+      tls: {}
+    pupitre-slash:
+      rule: "Host(`pupitre.example.test`) && Path(`/pupitre`)"
+      service: noop@internal
+      middlewares: [pupitre-redirect]
+      tls: {}
+  middlewares:
+    pupitre-strip:
+      stripPrefix:
+        prefixes: ["/pupitre"]
+    pupitre-redirect:
+      redirectRegex:
+        regex: "^(https?)://pupitre\\.example\\.test/pupitre(\\?.*)?$"
+        replacement: "${1}://pupitre.example.test/pupitre/${2}"
+        permanent: true
+  services:
+    pupitre:
+      loadBalancer:
+        servers:
+          - url: "http://pupitre-backend.example.test:8080"
+```
+
+Change the proxy and the binary in the same step. The binary of 0.1.2 needs the prefix in the path. The binary of 0.1.3 needs the path with no prefix. Then check the result:
+
+1. Run `curl -s https://<host>/pupitre/ | grep '<base'`. The line shows `<base href="./">`.
+2. Request `https://<host>/pupitre/static/<build>/css/tokens.css`. The answer is `200`. `<build>` is the build id that the session answer and the shell give.
+
 ## Probes
 
 | Route | Answer |
@@ -273,6 +338,48 @@ The key `runner.cgroup` is `delegated` or `none`.
 
 At start, a node with `delegated` moves its own process to the cgroup `<base>/main`, enables `+pids +memory` and removes the empty cgroups of old runs. It stops when it cannot do this. In a container, the cgroup v2 folder must be writable for the user of Pupitre.
 
+### Run in a container
+
+These settings were checked with a runner node in a Kubernetes pod. The check covered the start checks of 6.15, the Landlock test, the folders and the locale. It did not cover a run.
+
+**The image.** With these items, the runner node passes the start checks of 6.15. The image can be `FROM scratch`. The items are all below `/usr`:
+
+- glibc.
+- The locale `C.utf8`, with its files.
+- The OpenSSH client.
+- A standalone CPython.
+- ansible-core 2.20.
+
+Each item is below `/usr`, so the sandbox needs no key `runner.sandbox_read_paths`. Pupitre sets `LC_ALL=C.UTF-8` for the child (4.19), so the locale must exist in the image. Without its files, `ansible-playbook` stops with the message `could not initialize the preferred locale`. The image also needs a line of `/etc/passwd` for the user of Pupitre. With the sandbox `landlock`, the start stops when the line is absent (6.15).
+
+**The pod.** These settings pass the start checks with `runner.sandbox = "landlock"`:
+
+- `runAsUser` is a user that is not root.
+- `capabilities` drops `ALL`.
+- `allowPrivilegeEscalation` is `false`.
+- `readOnlyRootFilesystem` is `true`.
+- `seccompProfile` is `RuntimeDefault`.
+- The pod has no `fsGroup` and no `supplementalGroups`. A supplementary group stops the start (6.15).
+
+The Landlock test at start passed on the kernels 6.12 and 7.1, with ABI 6.
+
+**The folders.** The mount point of a volume, for example an `emptyDir`, belongs to root. Pupitre needs a folder of the user of the process. So `runner.work_dir` and `runner.secrets_dir` must name a sub-folder that Pupitre makes itself. Pupitre makes it with the mode 0700 and the user of the process. A key that names the mount point gives an error that starts with `runner.work_dir: expected a folder of the user of the process, found the user 0` and ends with ` (path <path>)`.
+
+The parent folder must exist and be writable for the user of Pupitre. These keys pass the check:
+
+```hcl
+runner {
+  work_dir    = "/var/lib/pupitre/runner/w"
+  secrets_dir = "/run/ps/s"
+}
+```
+
+Mount a volume in which the user of Pupitre can make a folder, for example an `emptyDir`, at `/var/lib/pupitre/runner` for the first key. For the second key, mount an `emptyDir` with `medium: Memory` at `/run/ps`. The path of `runner.secrets_dir` has 25 bytes at most.
+
+**A mounted secret.** A file of a Secret volume belongs to root when the pod has no `fsGroup`. The user of Pupitre can then read it only with the mode 0444. Rule 6 of 7.2 asks the mode 0600 or 0400 for the configuration file and the key of the store. So give the key of the store with `storage.secret_key_env` from a Secret, and not with `storage.secret_key_file`. Rule 6 names only the configuration file and the key of the store. Other secrets, for example the PostgreSQL account and the PDP token, can have the mode 0444.
+
+**The cgroup.** The value `delegated` of `runner.cgroup` needs a writable cgroup v2 subtree. A normal pod has none. Use `none` in a pod. A run then has no bound of processes and memory (4.21). A process that leaves the tree of the child can live after the run. Bound the pod with the limits of the container runtime.
+
 ### Known hosts
 
 The broker connects only to hosts with a pinned key. It finds the key by the inventory host name. A line with a pattern, a hashed name, `@cert-authority` or `@revoked` is ignored. Pupitre does not check the lines at start. Remove the line of each host that you delete from the inventory. A line that gives one key to two names joins those names.
@@ -369,6 +476,16 @@ To go from 0.1.1 to 0.1.2:
 4. Profile `volume`: for a folder that Pupitre cannot write, set `read_only = true` and remove `history_keep`. Or make the folder writable for the user of `serve`.
 5. Run `pupitre check-config`, then restart. The command `check-config` compares the paths as the file writes them. The start of `serve` compares them again after `realpath`. No check sees a bind mount of the data folder in a second place.
 
+**Go from 0.1.2 to 0.1.3.** The store keeps its schema, so you keep the SQLite file or the database. Each 0.1.2 file has the key `server.base_path`, so each file stops the start of 0.1.3.
+
+To go from 0.1.2 to 0.1.3:
+
+1. Remove the line `base_path` from each configuration file.
+2. Run `pupitre check-config` for each file.
+3. Change the proxy and the binary in the same step. The binary of 0.1.2 needs the prefix in the path. The binary of 0.1.3 needs the path with no prefix. The section "Path prefixes" gives the examples.
+4. With a prefix in the profile `postgres`, stop all old instances before the new instances start. The old instances need the prefix, and the new instances need none.
+5. In the mode `authzen`, the edge reads the action document at `/.well-known/procurauth/actions` with no prefix. Change the path in the edge.
+
 For a later upgrade in the same schema:
 
 1. Download the new archive and check it against `SHA256SUMS`.
@@ -388,6 +505,8 @@ A store of a later schema stops the start with the message `the store is newer t
 | The start stops on `runner.sandbox` | The kernel has no Landlock of ABI 6, or ansible-core is 2.21 or later. |
 | The start stops on `runner.ansible_python` | The key is not the interpreter that `ansible-playbook --version` shows. |
 | The start stops on `runner.cgroup` | The service manager gave no delegated subtree with `pids` and `memory`. Check `Delegate=yes`. |
+| The start stops with `runner.work_dir: expected a folder of the user of the process, found the user 0` | The key names a mount point, which root owns. Name a sub-folder of the mount point. Pupitre makes it. Do the same for `runner.secrets_dir`. See "Run in a container". |
+| `ansible-playbook` stops with `could not initialize the preferred locale` | The image has no files of the locale `C.utf8`. Add them below `/usr`. See "Run in a container". |
 | `503 runner_unavailable` | `runner.enabled` is `false`, or no node holds the lease. |
 | `409 host_busy` | A live run holds a host of this run. Wait for it, or stop it. |
 | `409 runner_busy` | The count of live runs is at `runner.max_parallel`. Start the run again later. |

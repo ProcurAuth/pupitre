@@ -50,21 +50,6 @@ pub(crate) fn rel_inside(inner: &str, outer: &str) -> bool {
     inner == outer || (inner.starts_with(outer) && inner.as_bytes().get(outer.len()) == Some(&b'/'))
 }
 
-fn base_path_ok(text: &str) -> bool {
-    if text == "/" {
-        return true;
-    }
-    let Some(inner) = text.strip_prefix('/').and_then(|t| t.strip_suffix('/')) else {
-        return false;
-    };
-    inner.split('/').all(|seg| {
-        (1..=64).contains(&seg.len())
-            && seg != "."
-            && seg != ".."
-            && seg.bytes().all(|b| b.is_ascii_alphanumeric() || matches!(b, b'.' | b'_' | b'~' | b'-'))
-    })
-}
-
 fn tchar(b: u8) -> bool {
     b.is_ascii_alphanumeric() || b"!#$%&'*+-.^_`|~".contains(&b)
 }
@@ -222,18 +207,6 @@ pub(crate) fn stage2(v: &View<'_>, read_cas: bool) -> Result<Stage2, Vec<ConfigE
             ));
         }
     }
-    // 2.
-    if let (Some(key), Some(text)) = (v.key("server.base_path"), v.text("server.base_path"))
-        && !base_path_ok(text)
-    {
-        errors.push(err(
-            key,
-            format!(
-                "expected `/` or a path that starts and ends with `/` with segments of 1 to 64 characters from `A-Z a-z 0-9 . _ ~ -`, found {}",
-                shown(key)
-            ),
-        ));
-    }
     // 3.
     if let (Some(key), Some(text)) = (v.key("storage.secret_key"), v.text("storage.secret_key"))
         && !(text.len() == 64 && text.bytes().all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)))
@@ -372,14 +345,6 @@ mod tests {
         assert!(rel_inside("a/b", "a"));
         assert!(rel_inside("a", "a"));
         assert!(!rel_inside("ab", "a"));
-    }
-
-    #[test]
-    fn p6_15_base_paths() {
-        assert!(base_path_ok("/"));
-        assert!(base_path_ok("/console/"));
-        assert!(!base_path_ok("/console"));
-        assert!(!base_path_ok("/../"));
     }
 
     #[test]

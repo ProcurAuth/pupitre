@@ -104,7 +104,7 @@ A range of a size is in bytes. A range of a duration uses the suffixes of 6.4.
 
 ### 6.8 The block `server`
 
-The block holds the two listeners (5.1), the base path (5.2), the host names (7.4) and the limits of the HTTP server (7.10).
+The block holds the two listeners (5.1), the host names (7.4) and the limits of the HTTP server (7.10). It has no key for a path prefix: the proxy removes the prefix (5.2).
 
 `server.allowed_hosts` is a closed list of the values of `Host` that the main listener serves (7.4). It is optional when `server.listen` is a loopback address, and necessary for any other address. The default list is `localhost`, `127.0.0.1`, `[::1]` and the address of `server.listen`. It applies only to a loopback address.
 
@@ -112,7 +112,6 @@ The block holds the two listeners (5.1), the base path (5.2), the host names (7.
 |---|---|---|---|---|---|
 | `server.listen` | IP address and port, canonical form | none | V | both | The main listener (5.1). |
 | `server.ops_listen` | IP address and port, canonical form; the port is not the port of `server.listen` | none | V | both | The ops listener (5.27). |
-| `server.base_path` | text of 1 to 128 bytes, no control character; `/`, or a path that starts and ends with `/` | none | V | both | The prefix of the routes of the main listener (5.2). |
 | `server.allowed_hosts` | list of 1 to 32 texts of 1 to 261 bytes, no space, no control character | loopback list | V | both | The `Host` values that the main listener serves; a request with another `Host` gets the code `misdirected_request` (5.4, 7.4). Necessary when `server.listen` is not a loopback address. |
 | `server.max_connections` | integer 16 to 65536 | `1024` | V | both | The most open connections of the main listener (7.10). |
 | `server.idle_timeout` | duration `1s` to `10m` | `75s` | V | both | Pupitre closes a kept connection that is idle for this time (7.10). |
@@ -299,7 +298,7 @@ The block `limits` and each of its keys are optional. 7.10 gives the effect of e
 Stage 2 runs after the table of keys. It checks what the table cannot express:
 
 1. Each path is canonical (6.6).
-2. `server.base_path` is `/`, or a path that starts and ends with `/`. A segment has 1 to 64 characters from `A-Z a-z 0-9 . _ ~ -` and is not `.` or `..`.
+2. This number is not used. The key `server.base_path` does not exist, so a file that has it stops at stage 1 with `server.base_path: unknown attribute`.
 3. `storage.secret_key` has exactly 64 lower-case hexadecimal characters. The error never shows the value.
 4. `telemetry.otlp_endpoint` is a URL with the scheme `http` or `https`, a host and an optional port, with no path, query, fragment or user info. `access.pdp.url` has the same form, and it can have a path.
 5. `access.identity.header` has 1 to 64 token characters of RFC 9110, and it does not name a reserved header.
@@ -352,6 +351,7 @@ These checks also stop the start of an instance with `runner.enabled = true`:
 
 - After `realpath`, two paths of C6 overlap. For a path that does not exist, `realpath` resolves the longest part of the path that exists. The error names the key, the path and the other path. It tells the place: `inside` or `which holds`.
 - On the runner node, `runner.secrets_dir` is not on `tmpfs` or `ramfs`, is below `/dev/shm`, or does not have the mode 0700. The error names the key, the expected file system and the path.
+- `runner.work_dir` and `runner.secrets_dir` name a folder of the user of the process. Pupitre makes an absent folder with the mode 0700. A folder of another user, for example the mount point of a volume that root owns, stops the start. The error starts with `<key>: expected a folder of the user of the process, found the user <uid>` and ends with ` (path <path>)`. Name a sub-folder of the mount point. The parent folder must exist and be writable for the user of Pupitre.
 - `/run/user/<uid>/bus` or `/run/user/<uid>/systemd/private` exists for the user of Pupitre. The error names `runner.sandbox` and the path (7.2).
 - With `runner.sandbox = "landlock"`, the user of Pupitre is root, or the process has a capability in its effective, permitted or ambient set. The error names `runner.sandbox` and the user or the set.
 - With `runner.sandbox = "landlock"`, the process of Pupitre has a supplementary group. The error names `runner.sandbox` and the group.
@@ -444,7 +444,6 @@ The profile `volume` serves one Ansible folder on disk. One instance runs. It ne
 server {
   listen     = "127.0.0.1:8080"
   ops_listen = "127.0.0.1:9090"
-  base_path  = "/"
 }
 
 log {
@@ -522,7 +521,6 @@ An instance that is not a candidate for the runner node has `runner.execute = fa
 server {
   listen        = "0.0.0.0:8080"
   ops_listen    = "0.0.0.0:9090"
-  base_path     = "/"
   allowed_hosts = ["pupitre.example.test"]
 }
 
@@ -911,3 +909,14 @@ storage {
 ```
 
 Run `pupitre check-config` after the rewrite. It gives the errors of one stage at a time (6.21). Run it again after each fix, until it prints `the configuration is valid`.
+
+### 6.35 Rewrite a 0.1.2 file
+
+Version 0.1.3 removes the key `server.base_path`. Each 0.1.2 file has this key, so each file stops at start with `server.base_path: unknown attribute`. Pupitre has no alias.
+
+| In a 0.1.2 file | In a 0.1.3 file |
+|---|---|
+| `base_path = "/"` in the block `server` | Remove the line. Pupitre serves from the root. |
+| `base_path = "/console/"` in the block `server` | Remove the line. Make the proxy remove the prefix `/console/` (5.2). |
+
+The proxy and the binary change in the same step. The binary of 0.1.2 needs the prefix in the path, and the binary of 0.1.3 needs the path with no prefix. A proxy that keeps the prefix gives `404 not_found` to each request of the new binary.

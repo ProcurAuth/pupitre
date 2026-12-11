@@ -90,13 +90,13 @@ fn p6_2_rule_9_and_6_21_a_stage_runs_only_when_the_stage_before_has_no_error() {
     let f = Fixture::new();
     let base = f.reference(VOLUME);
     // A stage 1 error and a stage 2 error: the list holds the stage 1 error only.
-    let text = set(&set(&base, "server", "max_connections", "5"), "server", "base_path", "\"/x\"");
+    let text = set(&set(&base, "server", "max_connections", "5"), "runner", "work_dir", "\"/var//lib\"");
     let all = errors_of(&f, &text);
-    assert!(all.contains("server.max_connections") && !all.contains("server.base_path"), "{all}");
+    assert!(all.contains("server.max_connections") && !all.contains("runner.work_dir"), "{all}");
     // A stage 2 error and a contradiction: the list holds the stage 2 error only.
-    let text = set(&set(&base, "server", "base_path", "\"/x\""), "server", "ops_listen", "\"127.0.0.1:8080\"");
+    let text = set(&set(&base, "runner", "work_dir", "\"/var//lib\""), "server", "ops_listen", "\"127.0.0.1:8080\"");
     let all = errors_of(&f, &text);
-    assert!(all.contains("server.base_path") && !all.contains("server.ops_listen"), "{all}");
+    assert!(all.contains("runner.work_dir") && !all.contains("server.ops_listen"), "{all}");
     // Several errors of one stage are all in the list, in the order of the file.
     let text = set(&set(&base, "log", "level", "\"x\""), "server", "max_connections", "5");
     let all = errors_of(&f, &text);
@@ -125,17 +125,15 @@ fn p6_15_item_1_each_path_is_canonical() {
 }
 
 #[test]
-fn p6_15_item_2_the_base_path() {
+fn p6_15_item_2_the_key_base_path_is_gone() {
+    // 6.8: the main listener serves each route from the root. A file with the old key stops the start.
     let f = Fixture::new();
     let base = f.reference(VOLUME);
-    for bad in ["", "/console", "console/", "/a//b/", "/a/../", "/a b/", "/é/"] {
-        expect(&f, &set(&base, "server", "base_path", &format!("\"{bad}\"")), "server.base_path");
+    assert!(!base.contains("base_path"), "{base}");
+    for value in ["\"/\"", "\"/console/\""] {
+        let all = errors_of(&f, &set(&base, "server", "base_path", value));
+        assert!(all.contains("server.base_path") && all.contains("unknown attribute"), "{value}: {all}");
     }
-    for good in ["/", "/console/", "/a.b_c~d-e/f/"] {
-        assert!(f.load_text(&set(&base, "server", "base_path", &format!("\"{good}\""))).is_ok(), "{good}");
-    }
-    let long = format!("\"/{}/\"", "a".repeat(65));
-    expect(&f, &set(&base, "server", "base_path", &long), "server.base_path");
 }
 
 #[test]

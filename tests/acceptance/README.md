@@ -36,7 +36,7 @@ The script runs the unit tests of the harness first. Then it runs the stages. At
 
 | Group | What it proves |
 |---|---|
-| `volume` | Check, Apply, Stop, a busy host, the cap, the loss of the page, a reload of the page, a restart of Pupitre during a run, each key type, the vault password, a short `LoginGraceTime`, and the method of the key exchange. |
+| `volume` | Check, Apply, Stop, a busy host, the cap, the loss of the page, a reload of the page, a restart of Pupitre during a run, each key type, the vault password, a short `LoginGraceTime`, the method of the key exchange, and the page behind a proxy that removes a path prefix. |
 | `postgres` | The page on one instance and the runner on another. A takeover during a sign wait. A node that pauses before a start. The end of the TTL. A flood of rows. A wrong MAC. Two Applies on one host. |
 | `seed` | The seed of the profile `postgres` from `storage.postgres.seed_path` (2.29). The first start, a restart with no change, an edited file that stays, a deleted file that the seed does not create again, two instances that start at once, and each stop rule. Each scenario has its own database. |
 | `check-files` | The command `check-files` (6.33): `ok: N files`, one line for each fault, the byte order, a limit as the last line, the owner rule, the exit codes, and the profile `volume`. |

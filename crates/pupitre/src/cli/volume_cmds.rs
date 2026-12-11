@@ -419,7 +419,6 @@ mod tests {
 server {
   listen        = "127.0.0.1:18080"
   ops_listen    = "127.0.0.1:19090"
-  base_path     = "/"
   allowed_hosts = ["pupitre.example.test"]
 }
 log {

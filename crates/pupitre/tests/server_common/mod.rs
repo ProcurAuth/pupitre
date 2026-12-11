@@ -78,7 +78,6 @@ pub fn settings(authzen: bool, runner: bool) -> Settings {
     };
     let rel = |t: &str| RelPath::parse(t, 8).unwrap();
     Settings {
-        base_path: "/".to_owned(),
         allowed_hosts: vec![HostPattern::parse("127.0.0.1").unwrap(), HostPattern::parse("localhost").unwrap()],
         max_request_bytes: 1 << 16,
         max_inflight_bodies: 8,

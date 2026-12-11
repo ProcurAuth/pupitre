@@ -683,7 +683,7 @@ def check_hygiene_text(rel: str, text: str, report: Report) -> None:
         if Path(rel).suffix in (".md", ".html", ".sh", ".py", ".hcl", ".yml", ".yaml", ".toml") and not code:
             for match in URL_HOST.finditer(line):
                 host = match.group(1).rstrip(".")
-                if not (host in ALLOWED_HOSTS or host.endswith((".example.org", ".example.com", ".invalid", ".example"))):
+                if not (host in ALLOWED_HOSTS or host.endswith((".example.org", ".example.com", ".invalid", ".example", ".example.test"))):
                     report.add("hygiene", f"{rel}:{number}: a host name that is not on the list: {host}")
     if rel in PRODUCT_TEXTS:
         for number, line in enumerate(text.splitlines(), 1):
@@ -762,7 +762,7 @@ def prepare_example(text: str, root: Path) -> tuple[str, dict[str, str]]:
     lines = []
     for line in text.splitlines():
         match = ABS_VALUE.match(line)
-        if match and match.group(2) != "base_path":
+        if match:
             indent, key, equals, value, rest = match.groups()
             target = root / value.lstrip("/")
             if key == "secrets_dir":

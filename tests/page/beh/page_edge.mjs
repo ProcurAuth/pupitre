@@ -60,7 +60,7 @@ export default async function (h) {
     T('12.6 a Run variable that a host file of a selected host also defines has the mark "-e" and a tooltip that names the host file', put === 200 && r.length === 1 && r[0].name === 'job_image' && r[0].host === 'job-us-01' && r[0].txt === '-e' && /inventories\/production\/host_vars\/job-us-01\.yml/.test(r[0].label), [put, r]);
     await ev(`(()=>{const m=document.querySelector('[data-host-mark]');m.dispatchEvent(new Event('mouseenter'));})()`); await sleep(150);
     T('12.6 the tooltip of the mark says that the run value wins', /The run value wins/.test(await ev(`(document.querySelector('.tip')||{textContent:''}).textContent`)), await ev(`(document.querySelector('.tip')||{textContent:'none'}).textContent`));
-    await h.send('Page.navigate', { url: (await ev('location.origin')) + '/?inv=production&pb=playbooks/job/update-job.yml&tab=run&hosts=job-eu-01&theme=light' }); await sleep(700);
+    await h.send('Page.navigate', { url: h.base + '/?inv=production&pb=playbooks/job/update-job.yml&tab=run&hosts=job-eu-01&theme=light' }); await sleep(700);
     await waitFor(h, `!!document.querySelector('.vr[data-var=job_image]')`, 4000); await sleep(300);
     T('12.6 the mark follows the selected hosts: with only job-eu-01 selected the variable has no mark', await ev(`document.querySelectorAll('.vr [data-host-mark]').length===0`), null);
 

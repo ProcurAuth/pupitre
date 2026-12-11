@@ -411,7 +411,6 @@ fn p6_2_a_key_that_sets_exposure_identity_storage_access_or_the_runner_has_no_de
     for path in [
         "server.listen",
         "server.ops_listen",
-        "server.base_path",
         "storage.volume.path",
         "storage.sqlite.path",
         "access.mode",

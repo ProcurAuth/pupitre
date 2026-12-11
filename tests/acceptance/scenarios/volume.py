@@ -1,8 +1,10 @@
 # SPDX-License-Identifier: MIT OR Apache-2.0
 """The scenarios of the profile `volume` (8.12 row Acceptance, 11.16, 4.31): one instance, SQLite, the folder of the fixture."""
+import http.client
 import time
 
 from harness.lab import KEY_SPECS
+from harness.prefix_proxy import PrefixProxy
 
 from .common import expect, expect_equal, scenario, wait_for, api_code, host_result_states
 
@@ -417,3 +419,42 @@ def cap(ctx):
         inst.options.pop("runner", None)
         inst.write_config()
         inst.restart()
+
+
+@scenario("volume.prefix_proxy", GROUP)
+def prefix_proxy(ctx):
+    """The page works behind a proxy that removes the prefix `/pupitre`: the shell, a static file and the API (5.2, 5.28)."""
+    from urllib.parse import urljoin
+    import re
+
+    inst = ctx.volume()
+    client = inst.client()
+    with PrefixProxy("/pupitre", client.address, client.port) as proxy:
+        def get(path: str):
+            answer = http.client.HTTPConnection("127.0.0.1", proxy.port, timeout=30)
+            answer.request("GET", path, headers={"Host": client.host_header})
+            response = answer.getresponse()
+            body = response.read()
+            answer.close()
+            return response.status, body
+
+        status, shell = get("/pupitre/")
+        expect_equal(status, 200, "the shell below the prefix")
+        page = shell.decode()
+        expect('<base href="./">' in page, "the shell has the base ./: %r" % page[:300])
+        document = "http://example.invalid/pupitre/"
+        refs = [r for r in re.findall(r'(?:href|src)="([^"]+)"', page) if not r.startswith("data:") and r != "./"]
+        expect(len(refs) > 5, "the shell names its static files")
+        for ref in refs:
+            url = urljoin(urljoin(document, "./"), ref)
+            expect(url.startswith("http://example.invalid/pupitre/static/"), "%s resolves below the prefix: %s" % (ref, url))
+            path = url[len("http://example.invalid"):]
+            expect_equal(get(path)[0], 200, "static file %s" % path)
+        css = "/pupitre/static/%s/css/tokens.css" % re.search(r'name="pupitre-build" content="([0-9a-f]{12})"', page).group(1)
+        expect_equal(get(css)[0], 200, css)
+        status, session = get("/pupitre/api/session")
+        expect_equal(status, 200, "the API through the prefix")
+        expect("mode" in session.decode(), "the session answer is the document of 5.8")
+        # The old failure: a page that asks `/static/...` at the root gets 404 from the proxy, which has no route there.
+        expect_equal(get("/static/x/css/tokens.css")[0], 404, "a path outside the prefix")
+        expect_equal(proxy.misses, ["GET /static/x/css/tokens.css"], "the only request outside the prefix is the probe")

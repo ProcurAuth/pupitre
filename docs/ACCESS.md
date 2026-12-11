@@ -179,7 +179,7 @@ Pupitre asks this question at each request and never uses a kept answer. The `40
 | `GET /.well-known/procurauth/actions` | The action document. It needs no token. Pupitre builds it one time at start. |
 | `GET /.well-known/procurauth/resources` | The options route. It lists the children of a node, page by page, for the nodes that the subject can see. |
 
-Both routes give `404 not_found` in the mode `open`. They are below `server.base_path`.
+Both routes give `404 not_found` in the mode `open`. They are at the root of the listener, with no path prefix. When a proxy publishes Pupitre under a prefix, the edge maps the path `/.well-known/procurauth/` of the origin to the same path of Pupitre.
 
 ## Routes with no action
 

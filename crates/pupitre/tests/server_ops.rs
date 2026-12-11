@@ -18,7 +18,7 @@ async fn p5_27_livez_answers_ok_and_the_other_paths_are_not_found() {
     assert_eq!((r.status, r.text().as_str()), (200, "ok"));
     let r = f.ops_get("/readyz").await;
     assert_eq!((r.status, r.text().as_str()), (200, "ok"));
-    // The routes of the ops listener have no base path and no token. Other paths give 404.
+    // The routes of the ops listener have no token. Other paths give 404.
     assert_eq!(f.ops_get("/api/session").await.status, 404);
     assert_eq!(f.ops_get("/").await.status, 404);
     let r = send(f.ops, Req::post("/livez")).await;

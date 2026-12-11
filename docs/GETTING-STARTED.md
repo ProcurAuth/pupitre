@@ -21,7 +21,7 @@ The user of Pupitre has no login session and no user manager of systemd. The sta
 Download the archive and the checksum file. Check the archive, then unpack it. Put the binary in a folder of your `PATH`.
 
 ```sh
-VERSION=0.1.2
+VERSION=0.1.3
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/pupitre_${VERSION}_linux_amd64.tar.gz"
 curl -fsSLO "https://github.com/ProcurAuth/pupitre/releases/download/v${VERSION}/SHA256SUMS"
 sha256sum --check --ignore-missing SHA256SUMS
@@ -30,7 +30,7 @@ sudo install -m 0755 "pupitre_${VERSION}_linux_amd64/pupitre" /usr/local/bin/pup
 pupitre --version
 ```
 
-The last command prints `pupitre 0.1.2` and the licence. The binary is static. It needs no library. To build it from the source, read [DEVELOPMENT.md](DEVELOPMENT.md).
+The last command prints `pupitre 0.1.3` and the licence. The binary is static. It needs no library. To build it from the source, read [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## 2. Make the user and the folders
 

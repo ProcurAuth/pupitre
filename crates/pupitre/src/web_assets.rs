@@ -3,8 +3,9 @@
 //!
 //! The folder `web/` of the repository holds the files. [`ASSETS`] lists each file below
 //! `/static/<build>/`, in the byte order of the paths. [`SHELL`] is the HTML of each page, with the
-//! markers `{{base_path}}` and `{{build}}`. The server answers a page path with [`render_shell`]
-//! and a static path with [`find`].
+//! markers `{{base}}` and `{{build}}`. The server answers the shell with `pages::render`,
+//! which sets the build id of the server, and a static path with [`find`]. [`render_shell`] is the
+//! function that the tests use.
 //!
 //! The list [`ASSETS`] is written by `tests/page/gen_assets.py`. The test `web_assets` and the script
 //! `tests/page/check_page.py` fail when a file of `web/` is not in the list.
@@ -122,11 +123,11 @@ pub const ASSETS: &[Asset] = &[
     // ASSETS END
 ];
 
-/// The shell of the page (5.28), with the markers `{{base_path}}` and `{{build}}`.
+/// The shell of the page (5.28), with the markers `{{base}}` and `{{build}}`.
 pub const SHELL: &str = include_str!("../../../web/shell.html");
 
-/// The marker of the base path in [`SHELL`].
-pub const MARKER_BASE_PATH: &str = "{{base_path}}";
+/// The marker of the relative path to the root in [`SHELL`].
+pub const MARKER_BASE: &str = "{{base}}";
 
 /// The marker of the build identifier in [`SHELL`].
 pub const MARKER_BUILD: &str = "{{build}}";
@@ -151,10 +152,20 @@ pub fn build_id() -> &'static str {
     })
 }
 
-/// The shell of a page for a base path (5.2). The base path is a value that the configuration
-/// checked (6.6): it has no character that needs an escape in an HTML attribute.
-pub fn render_shell(base_path: &str) -> String {
-    SHELL.replace(MARKER_BASE_PATH, base_path).replace(MARKER_BUILD, build_id())
+/// The relative path from the path of a request to the root `/` (5.28).
+///
+/// A path with one `/` gives `./`. A path with n `/`, n of 2 or more, gives `../` n - 1 times. The
+/// function counts each `/` of the path that the server received, also an empty segment. A path
+/// with no `/` gives `./`. The result holds only `.` and `/`, so it needs no escape.
+pub fn base_of(path: &str) -> String {
+    let slashes = path.bytes().filter(|b| *b == b'/').count();
+    if slashes <= 1 { "./".to_owned() } else { "../".repeat(slashes - 1) }
+}
+
+/// The shell of a page for the path of a request (5.28). The element `<base href>` is the relative
+/// path from this path to the root, so the page stays below the prefix of its address.
+pub fn render_shell(path: &str) -> String {
+    SHELL.replace(MARKER_BASE, &base_of(path)).replace(MARKER_BUILD, build_id())
 }
 
 /// The static file for a path below `/static/<build>/`. It gives `None` for a path that is not in

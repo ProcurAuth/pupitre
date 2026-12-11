@@ -72,6 +72,10 @@ These rules apply:
 
 The [reference](configuration-reference.md) shows in the column Forms which keys accept V, E and F. A key with only V accepts no `_env` and no `_file`.
 
+## No path prefix
+
+The block `server` has no key for a path prefix. Pupitre serves each route from the root `/`. A proxy can publish Pupitre under a prefix, for example `/pupitre/`. The proxy removes the prefix before it calls Pupitre. [Operations](OPERATIONS.md#path-prefixes) has an example for nginx and one for Traefik. A file that has the key `server.base_path` stops the start with the error `server.base_path: unknown attribute`.
+
 ## Paths
 
 A path of a key is absolute and canonical. It has no `.` or `..` segment, no repeated `/` and no `/` at the end. It has 1 to 4,096 bytes.

@@ -114,12 +114,16 @@ async fn p7_4_the_configured_list_decides_with_names_and_ports() {
 }
 
 #[tokio::test]
-async fn p5_2_the_base_path_is_a_prefix_of_each_route_except_the_ops_routes() {
-    let f = start_fixture(Opts::open().tweak(|s| s.base_path = "/pupitre".to_owned())).await;
-    assert_eq!(f.get("/pupitre/api/session").await.status, 200);
-    assert_eq!(f.get("/api/session").await.status, 404);
-    assert_eq!(f.get("/pupitre/api/tree").await.status, 200);
-    // The ops routes have no base path.
+async fn p5_2_each_route_of_the_main_listener_is_served_from_the_root_and_the_ops_routes_stay_apart() {
+    let f = start_fixture(Opts::open()).await;
+    assert_eq!(f.get("/api/session").await.status, 200);
+    assert_eq!(f.get("/api/tree").await.status, 200);
+    // The server does not know a prefix: a proxy removes it before the request arrives.
+    for path in
+        ["/pupitre/api/session", "/pupitre/api/tree", "/pupitre/", "/pupitre/static/abcdef123456/css/tokens.css"]
+    {
+        assert_eq!(f.get(path).await.status, 404, "{path}");
+    }
     assert_eq!(f.ops_get("/livez").await.status, 200);
     f.stop().await;
 }
